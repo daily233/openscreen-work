@@ -1,7 +1,7 @@
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
 	cursorSidecarExists,
 	cursorSidecarPath,
@@ -62,6 +62,27 @@ describe("cursorSidecarStore", () => {
 		await expect(fs.readFile(video, "utf-8")).resolves.toBe("not really a video");
 	});
 
+	onWindows("preserves both copies when the ADS stat fails", async () => {
+		const legacy = legacyCursorPath(video);
+		const stream = cursorStreamPath(video);
+		await fs.writeFile(legacy, "legacy");
+		await fs.writeFile(stream, "existing");
+		const stat = fs.stat.bind(fs);
+		const mockedStat = vi.spyOn(fs, "stat").mockImplementation((target, options) => {
+			if (target === stream) {
+				return Promise.reject(Object.assign(new Error("access denied"), { code: "EACCES" }));
+			}
+			return stat(target, options);
+		});
+		try {
+			await expect(migrateVisibleCursorSidecars(dir)).resolves.toEqual({ moved: 0, removed: 0 });
+			await expect(fs.readFile(legacy, "utf-8")).resolves.toBe("legacy");
+			await expect(fs.readFile(stream, "utf-8")).resolves.toBe("existing");
+		} finally {
+			mockedStat.mockRestore();
+		}
+	});
+
 	onWindows("moves a visible sidecar into its video and removes the file", async () => {
 		await fs.writeFile(legacyCursorPath(video), '{"samples":[1]}', "utf-8");
 
@@ -72,14 +93,14 @@ describe("cursorSidecarStore", () => {
 		await expect(fs.stat(legacyCursorPath(video))).rejects.toThrow();
 	});
 
-	onWindows("deletes a sidecar whose video is gone", async () => {
+	onWindows("preserves a legacy file whose video is missing", async () => {
 		const orphan = path.join(dir, "gone.mp4.cursor.json");
 		await fs.writeFile(orphan, "{}", "utf-8");
 
 		const result = await migrateVisibleCursorSidecars(dir);
 
-		expect(result).toEqual({ moved: 0, removed: 1 });
-		await expect(fs.stat(orphan)).rejects.toThrow();
+		expect(result).toEqual({ moved: 0, removed: 0 });
+		await expect(fs.readFile(orphan, "utf-8")).resolves.toBe("{}");
 	});
 
 	it("reports a take with no telemetry as having none", async () => {

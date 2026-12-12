@@ -175,6 +175,36 @@ describe("export cancellation", () => {
 		expect(toast.error).toHaveBeenCalledWith("导出失败", { description: message });
 	});
 
+	it("uses the same cancellation ID while transcoding audio", async () => {
+		const mp4 = pendingMp4Export();
+		let finish!: (result: { success: false; canceled: true }) => void;
+		const transcode = vi.fn(
+			() =>
+				new Promise<{ success: false; canceled: true }>((resolve) => {
+					finish = resolve;
+				}),
+		);
+		window.electronAPI.transcodeAudio = transcode;
+		render(
+			<I18nProvider>
+				<ExportDialog open onClose={onClose} document={DOC} />
+			</I18nProvider>,
+		);
+		fireEvent.click(screen.getByRole("button", { name: "Audio" }));
+		fireEvent.click(screen.getByRole("button", { name: "Export audio" }));
+		await waitFor(() => expect(exportMultiNative).toHaveBeenCalledOnce());
+		const [, intermediate, , , exportId] = vi.mocked(exportMultiNative).mock.calls[0];
+		await act(async () => mp4.resolve(STATS));
+		expect(transcode).toHaveBeenCalledWith(
+			expect.objectContaining({ input: intermediate, exportId }),
+		);
+		fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+		await waitFor(() => expect(cancelExportNative).toHaveBeenCalledWith(exportId));
+		await act(async () => finish({ success: false, canceled: true }));
+		expect(screen.getByRole("button", { name: "Export audio" })).toBeVisible();
+		expect(toast.error).not.toHaveBeenCalled();
+	});
+
 	it("enables Cancel immediately, waits for cleanup and returns to the same options", async () => {
 		const job = pendingExport();
 		const { id } = await start();

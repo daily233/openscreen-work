@@ -101,33 +101,25 @@ export async function migrateVisibleCursorSidecars(
 		return { moved: 0, removed: 0 };
 	}
 	let moved = 0;
-	let removed = 0;
 	for (const name of names) {
 		if (!name.endsWith(".cursor.json")) continue;
 		const full = path.join(directory, name);
 		const videoPath = full.slice(0, -".cursor.json".length);
 		try {
 			const videoStatus = await statStatus(videoPath);
-			if (videoStatus === "error") {
-				// Transient/permission error: leave the sidecar untouched.
-				continue;
-			}
-			if (videoStatus === "missing") {
-				// Keep orphaned sidecars untouched rather than risking data loss on renamed/moved videos.
-				continue;
-			}
+			if (videoStatus !== "exists") continue;
 			const streamPath = cursorStreamPath(videoPath);
-			if ((await statStatus(streamPath)) === "exists") {
-				// Do not overwrite an already-existing ADS stream; leave legacy file intact for safety.
+			if ((await statStatus(streamPath)) !== "missing") {
+				// Migrate only when the stream is confirmed missing.
 				continue;
 			}
 			const payload = await fs.readFile(full, "utf-8");
-			await fs.writeFile(streamPath, payload, "utf-8");
+			await fs.writeFile(streamPath, payload, { encoding: "utf-8", flag: "wx" });
 			await fs.rm(full, { force: true });
 			moved += 1;
 		} catch (error) {
 			console.warn("[sidecar] could not move", name, "into its video:", error);
 		}
 	}
-	return { moved, removed };
+	return { moved, removed: 0 };
 }

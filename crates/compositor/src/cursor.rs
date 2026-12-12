@@ -130,27 +130,38 @@ fn follow_step(from: (f32, f32), to: (f32, f32), dt_ms: f32) -> (f32, f32) {
     (from.0 + dx * factor, from.1 + dy * factor)
 }
 
-/// Lit un sidecar de curseur, en acceptant la copie rangée dans le flux NTFS du fichier vidéo
-/// (`clip.mp4:openscreen.cursor`). L'app y duplique la télémétrie pour que le fichier emporte son
-/// curseur quand il est déplacé, mais la convention `<clip>.cursor.json` garde la priorité : les
-/// projets existants et les exports qui réécrivent le sidecar passent par elle.
-fn read_sidecar(path: &str) -> std::io::Result<String> {
+/// Charge le JSON du flux NTFS, avec repli sur le sidecar visible.
+fn read_sidecar(path: &str) -> Result<serde_json::Value> {
     #[cfg(windows)]
-    if let Some(base) = path.strip_suffix(".cursor.json") {
-        if let Ok(text) = std::fs::read_to_string(format!("{base}:openscreen.cursor")) {
-            return Ok(text);
+    {
+        const STREAM_SUFFIX: &str = ":openscreen.cursor";
+        if let Some(base) = path.strip_suffix(STREAM_SUFFIX) {
+            return read_sidecar(&format!("{base}.cursor.json"));
+        }
+        if let Some(base) = path.strip_suffix(".cursor.json") {
+            if let Ok(text) = std::fs::read_to_string(format!("{base}{STREAM_SUFFIX}")) {
+                match serde_json::from_str(&text) {
+                    Ok(value) => return Ok(value),
+                    Err(error) => {
+                        let legacy = std::fs::read_to_string(path).map_err(|_| error)?;
+                        return Ok(serde_json::from_str(&legacy)?);
+                    }
+                }
+            }
         }
     }
-    match std::fs::read_to_string(path) {
-        Ok(text) => Ok(text),
+    let text = match std::fs::read_to_string(path) {
+        #[cfg(not(windows))]
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
             match path.strip_suffix(".cursor.json") {
                 Some(base) => std::fs::read_to_string(format!("{base}:openscreen.cursor")),
                 None => Err(error),
             }
         }
-        Err(error) => Err(error),
+        result => result,
     }
+    .with_context(|| format!("lecture {path}"))?;
+    Ok(serde_json::from_str(&text)?)
 }
 
 impl CursorTrack {
@@ -212,8 +223,7 @@ impl CursorTrack {
 
     /// Charge la fenêtre [offset_ms, offset_ms + dur_s*1000] et la ramène à t=0.
     pub fn load(path: &str, offset_ms: f64, dur_s: f64) -> Result<CursorTrack> {
-        let txt = read_sidecar(path).with_context(|| format!("lecture {path}"))?;
-        let v: serde_json::Value = serde_json::from_str(&txt)?;
+        let v = read_sidecar(path)?;
         let arr = v["samples"].as_array().context("samples[]")?;
         let mut samples = Vec::new();
         let mut clicks = Vec::new();
@@ -886,11 +896,9 @@ mod tests {
         ));
         std::fs::write(&video, b"video").expect("write placeholder video");
         let stream = format!("{}:openscreen.cursor", video.display());
-        std::fs::write(
-            &stream,
-            r#"{"samples":[{"timeMs":0,"cx":0.25,"cy":0.75},{"timeMs":1000,"cx":0.5,"cy":0.5}]}"#,
-        )
-        .expect("write telemetry stream");
+        let telemetry =
+            r#"{"samples":[{"timeMs":0,"cx":0.25,"cy":0.75},{"timeMs":1000,"cx":0.5,"cy":0.5}]}"#;
+        std::fs::write(&stream, telemetry).expect("write telemetry stream");
         let legacy = format!("{}.cursor.json", video.display());
         assert!(
             std::fs::metadata(&legacy).is_err(),
@@ -900,6 +908,14 @@ mod tests {
         let track = CursorTrack::load(&legacy, 0.0, 2.0).expect("load from stream");
 
         assert_eq!(track.sample_count(), 2);
+
+        std::fs::write(&stream, "{").expect("corrupt telemetry stream");
+        std::fs::write(&legacy, telemetry).expect("write legacy telemetry");
+        for path in [&legacy, &stream] {
+            let track = CursorTrack::load(path, 0.0, 2.0).expect("recover legacy telemetry");
+            assert_eq!(track.sample_count(), 2);
+        }
+        let _ = std::fs::remove_file(&legacy);
         let _ = std::fs::remove_file(&video);
     }
 

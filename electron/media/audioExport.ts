@@ -8,6 +8,7 @@
 // picture — the MP4 the user could have exported is the source of truth.
 
 import { spawn } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import { renameSync, rmSync } from "node:fs";
 import path from "node:path";
 import {
@@ -86,7 +87,7 @@ export async function exportAudioTrack(input: {
 	const parsed = path.parse(input.output);
 	const tmpOutput = path.join(
 		parsed.dir,
-		`.${parsed.name}.openscreen-tmp-${process.pid}-${Date.now()}${parsed.ext || `.${input.format}`}`,
+		`.${parsed.name}.openscreen-tmp-${randomUUID()}${parsed.ext || `.${input.format}`}`,
 	);
 
 	try {
@@ -149,6 +150,7 @@ export async function transcodeAndDiscardIntermediate(input: {
 	output: string;
 	format: AudioExportFormat;
 	ffmpeg: string | null;
+	signal?: AbortSignal;
 }): Promise<void> {
 	try {
 		await exportAudioTrack(input);

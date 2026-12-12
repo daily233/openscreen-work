@@ -1,7 +1,7 @@
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
 	deleteSessionManifest,
 	migrateSessionManifests,
@@ -75,6 +75,27 @@ describe("sessionManifestStore", () => {
 		});
 	});
 
+	it.skipIf(!onWindows)("preserves both copies when the ADS stat fails", async () => {
+		const legacy = sessionManifestPath(video);
+		const stream = sessionStreamPath(video);
+		await fs.writeFile(legacy, "legacy");
+		await fs.writeFile(stream, "existing");
+		const stat = fs.stat.bind(fs);
+		const mockedStat = vi.spyOn(fs, "stat").mockImplementation((target, options) => {
+			if (target === stream) {
+				return Promise.reject(Object.assign(new Error("access denied"), { code: "EACCES" }));
+			}
+			return stat(target, options);
+		});
+		try {
+			await expect(migrateSessionManifests(dir)).resolves.toEqual({ moved: 0, removed: 0 });
+			await expect(fs.readFile(legacy, "utf-8")).resolves.toBe("legacy");
+			await expect(fs.readFile(stream, "utf-8")).resolves.toBe("existing");
+		} finally {
+			mockedStat.mockRestore();
+		}
+	});
+
 	it.skipIf(!onWindows)("migrates existing manifests into the stream", async () => {
 		await fs.writeFile(sessionManifestPath(video), '{"version":1}', "utf-8");
 		const result = await migrateSessionManifests(dir);
@@ -83,9 +104,11 @@ describe("sessionManifestStore", () => {
 		expect(await readSessionManifest(sessionManifestPath(video))).toBe('{"version":1}');
 	});
 
-	it("removes an orphan manifest whose video is gone", async () => {
-		await fs.writeFile(path.join(dir, "gone.session.json"), "{}", "utf-8");
+	it("preserves a legacy file whose video is missing", async () => {
+		const orphan = path.join(dir, "gone.session.json");
+		await fs.writeFile(orphan, "{}", "utf-8");
 		const result = await migrateSessionManifests(dir);
-		expect(result).toEqual({ moved: 0, removed: 1 });
+		expect(result).toEqual({ moved: 0, removed: 0 });
+		await expect(fs.readFile(orphan, "utf-8")).resolves.toBe("{}");
 	});
 });

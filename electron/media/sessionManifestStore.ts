@@ -143,14 +143,14 @@ export async function migrateSessionManifests(
 				continue;
 			}
 			const streamPath = sessionStreamPath(videoPath);
-			if ((await statStatus(streamPath)) === "exists") {
-				// Do not overwrite an existing ADS stream.
+			if ((await statStatus(streamPath)) !== "missing") {
+				// Migrate only when the stream is confirmed missing.
 				continue;
 			}
 			const contents = await fs.readFile(manifestPath, "utf-8");
-			if ((await writeSessionManifest(videoPath, contents)) === "stream") {
-				result.moved += 1;
-			}
+			await fs.writeFile(streamPath, contents, { encoding: "utf-8", flag: "wx" });
+			await fs.rm(manifestPath, { force: true });
+			result.moved += 1;
 		} catch (error) {
 			console.warn("[session-manifest] migration skipped for", name, ":", error);
 		}

@@ -1,9 +1,15 @@
-import { describe, expect, it } from "vitest";
+import { spawn } from "node:child_process";
+import { EventEmitter } from "node:events";
+import { mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { describe, expect, it, vi } from "vitest";
 import {
 	AUDIO_EXPORT_FORMATS,
 	audioExportArgs,
 	audioExportExtension,
 	audioSiblingPath,
+	transcodeAndDiscardIntermediate,
 	wavSiblingPath,
 } from "./audioExport";
 
@@ -54,4 +60,52 @@ describe("wavSiblingPath", () => {
 	it("does not mistake a directory with a dot for an extension", () => {
 		expect(wavSiblingPath("/tmp/os.takes/take")).toBe("/tmp/os.takes/take.wav");
 	});
+});
+
+vi.mock("node:child_process", () => ({ spawn: vi.fn() }));
+
+it("kills ffmpeg on cancellation and removes uniquely named temporary files", async () => {
+	const dir = mkdtempSync(path.join(tmpdir(), "audio-export-"));
+	const output = path.join(dir, "out.wav");
+	const controller = new AbortController();
+	const outputs: string[] = [];
+	const kill = vi.fn<(signal: string) => void>();
+	vi.mocked(spawn).mockImplementation((_exe, args) => {
+		const temp = args?.at(-1);
+		if (typeof temp !== "string") throw new Error("Missing ffmpeg output path");
+		outputs.push(temp);
+		writeFileSync(temp, "partial output");
+		const child = new EventEmitter();
+		return Object.assign(child, {
+			kill: (signal: string) => {
+				kill(signal);
+				child.emit("close", null);
+			},
+		}) as ReturnType<typeof spawn>;
+	});
+	try {
+		const jobs = ["first.mp4", "second.mp4"].map((name) => {
+			const input = path.join(dir, name);
+			writeFileSync(input, "intermediate");
+			return transcodeAndDiscardIntermediate({
+				input,
+				output,
+				format: "wav",
+				ffmpeg: "ffmpeg",
+				signal: controller.signal,
+			});
+		});
+		controller.abort();
+		const results = await Promise.allSettled(jobs);
+		expect(results).toEqual([
+			{ status: "rejected", reason: new Error("Audio export cancelled.") },
+			{ status: "rejected", reason: new Error("Audio export cancelled.") },
+		]);
+		expect(new Set(outputs).size).toBe(2);
+		expect(kill.mock.calls).toEqual([["SIGKILL"], ["SIGKILL"]]);
+		expect(readdirSync(dir)).toEqual([]);
+	} finally {
+		vi.mocked(spawn).mockReset();
+		rmSync(dir, { recursive: true, force: true });
+	}
 });

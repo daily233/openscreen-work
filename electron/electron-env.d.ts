@@ -322,7 +322,8 @@ interface Window {
 			input: string;
 			output: string;
 			format: "mp3" | "m4a" | "wav" | "flac";
-		}) => Promise<{ success: boolean; path: string }>;
+			exportId: string;
+		}) => Promise<{ success: true; path: string } | { success: false; canceled: true }>;
 		openVideoFilePicker: () => Promise<{
 			success: boolean;
 			path?: string;

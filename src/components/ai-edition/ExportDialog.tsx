@@ -459,7 +459,7 @@ export function ExportDialog({ open, onClose, document }: ExportDialogProps) {
 				// compositor has no audio-only muxer, and giving it one would mean rebuilding the
 				// Rust addon. Same clips, same scene — only the container is thrown away.
 				const renderPath =
-					format === "audio" ? `${pickedPath}.openscreen-tmp.mp4` : pickedPath;
+					format === "audio" ? `${pickedPath}.openscreen-tmp-${job.id}.mp4` : pickedPath;
 				const stats =
 					format === "gif"
 						? await exportGifNative(
@@ -491,17 +491,23 @@ export function ExportDialog({ open, onClose, document }: ExportDialogProps) {
 								job.id,
 							);
 				if (format === "audio") {
-					// Main runs ffmpeg and deletes `renderPath`; a failure here leaves the user with
-					// the MP4 still on disk, which is reported rather than hidden.
 					const transcode = window.electronAPI?.transcodeAudio;
 					if (!transcode) {
 						throw new Error(t("exportDialog.exportFailedGeneric"));
 					}
-					await transcode({
+					const result = await transcode({
 						input: renderPath,
 						output: pickedPath,
 						format: audioFormat,
+						exportId: job.id,
 					});
+					if (!result.success) {
+						throw new NativeBridgeRequestError({
+							code: "CANCELLED",
+							message: "Audio export cancelled.",
+							retryable: false,
+						});
+					}
 				}
 				if (activeExport.current !== job) return;
 				setSavedPath(pickedPath);

@@ -77,7 +77,12 @@ function ensureChild(): ChildProcessWithoutNullStreams | null {
 				newline = buffer.indexOf("\n");
 			}
 		});
-		spawned.on("error", (error) => logProbe(`child error: ${String(error)}`));
+		const onError = (error: Error) => {
+			logProbe(`child error: ${String(error)}`);
+			if (child === spawned) stopWindowProbe();
+		};
+		spawned.on("error", onError);
+		spawned.stdin.on("error", onError);
 		spawned.on("exit", (code) => {
 			logProbe(`child exit code=${String(code)}`);
 			if (child === spawned) {
@@ -95,25 +100,23 @@ function ensureChild(): ChildProcessWithoutNullStreams | null {
 
 /** The window under a physical screen point, or null when nothing was found in time. */
 export function probeWindowAt(x: number, y: number): Promise<Rect | null> {
+	// One probe in flight: the picker asks at pointer speed, and a queue would answer stale points.
+	if (pending) return Promise.resolve(null);
 	const process_ = ensureChild();
 	if (!process_) {
 		logProbe("no sampler available");
 		return Promise.resolve(null);
 	}
-	// One probe in flight: the picker asks at pointer speed, and a queue would answer stale points.
-	if (pending) return Promise.resolve(null);
 	return new Promise((resolve) => {
 		pending = resolve;
 		// A wedged child must not leave the caller hanging: the preview is optional.
 		pendingTimer = setTimeout(() => {
-			if (pending === resolve) {
-				clearPending(null);
-			}
+			if (pending === resolve) stopWindowProbe();
 		}, 200);
 		try {
 			process_.stdin.write(`${Math.round(x)} ${Math.round(y)}\n`);
 		} catch {
-			clearPending(null);
+			stopWindowProbe();
 		}
 	});
 }

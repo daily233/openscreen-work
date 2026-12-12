@@ -28,6 +28,7 @@ import { ChatRuns } from "./chatRuns";
 import { ExportJobs, isExportId } from "./exportJobs";
 
 export interface NativeBridgeContext {
+	exportJobs?: ExportJobs;
 	getPlatform: () => NodeJS.Platform;
 	getCurrentProjectPath: () => string | null;
 	getCurrentVideoPath: () => string | null;
@@ -259,7 +260,7 @@ export function registerNativeBridgeHandlers(context: NativeBridgeContext) {
 		deleteSession: context.deleteAiEditionChatSession,
 	});
 
-	const exportJobs = new ExportJobs();
+	const exportJobs = context.exportJobs ?? new ExportJobs();
 	const chatRuns = new ChatRuns<Electron.WebContents>();
 	ipcMain.handle(NATIVE_BRIDGE_CHANNEL, async (event, request: unknown) => {
 		if (!isBridgeRequest(request)) {

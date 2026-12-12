@@ -3,6 +3,7 @@
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { NativeBridgeResponse } from "../../src/native/contracts";
+import { ExportJobs } from "./exportJobs";
 import { type NativeBridgeContext, registerNativeBridgeHandlers } from "./nativeBridge";
 
 const electron = vi.hoisted(() => ({ handle: vi.fn() }));
@@ -29,13 +30,16 @@ const sender = {
 	once: vi.fn(),
 	removeListener: vi.fn(),
 };
+let exportJobs: ExportJobs;
 let invoke: (action: string, payload: unknown) => Promise<NativeBridgeResponse>;
 
 beforeEach(() => {
 	electron.handle.mockClear();
 	sender.send.mockClear();
 	for (const fn of Object.values(compositor)) fn.mockReset();
+	exportJobs = new ExportJobs();
 	registerNativeBridgeHandlers({
+		exportJobs,
 		getPlatform: () => "linux",
 		getAiEditionDocuments: () => ({}),
 		getAiEditionLlmConfig: () => ({}),
@@ -74,6 +78,30 @@ describe("native bridge MP4 export", () => {
 
 		fail(new Error("MP4_EXPORT_CANCELLED"));
 		expect(await running).toMatchObject({ ok: false, error: { code: "CANCELLED" } });
+	});
+
+	it("cancels work registered by the audio IPC handler in the shared registry", async () => {
+		const controller = new AbortController();
+		const running = exportJobs.run(
+			sender,
+			"audio-1",
+			() => ({
+				result: new Promise<void>((resolve) => {
+					controller.signal.addEventListener("abort", () => resolve(), { once: true });
+				}),
+				cancel: () => {
+					controller.abort();
+					return true;
+				},
+			}),
+			() => undefined,
+		);
+		expect(await invoke("cancelExport", { exportId: "audio-1" })).toMatchObject({
+			ok: true,
+			data: { accepted: true },
+		});
+		await running;
+		expect(controller.signal.aborted).toBe(true);
 	});
 
 	it("runs an export without an ID outside the job registry, as the CLI does", async () => {

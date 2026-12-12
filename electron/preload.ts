@@ -364,8 +364,10 @@ contextBridge.exposeInMainWorld("electronAPI", {
 	},
 	// Audio-only export: transcode the MP4 the compositor just wrote into the target the save
 	// dialog returned, then let main delete that intermediate.
-	transcodeAudio: (request: { input: string; output: string; format: string }) => {
-		return ipcRenderer.invoke("audio:transcode", request);
+	transcodeAudio: (request: { input: string; output: string; format: string; exportId: string }) => {
+		return ipcRenderer.invoke("audio:transcode", request) as Promise<
+			{ success: true; path: string } | { success: false; canceled: true }
+		>;
 	},
 	openVideoFilePicker: () => {
 		return ipcRenderer.invoke("open-video-file-picker");

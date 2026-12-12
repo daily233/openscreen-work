@@ -148,6 +148,7 @@ import {
 import { findPipeWireCursorHelperPath } from "../native-bridge/cursor/recording/pipeWireCursorRecordingSession";
 import type { CursorRecordingSession } from "../native-bridge/cursor/recording/session";
 import { toHelperRect } from "../native-bridge/helperCoordinates";
+import { intersectRegion } from "../regionIntersection";
 import {
 	getRegionPickerBounds,
 	getRegionPickerHandle,
@@ -213,6 +214,7 @@ import {
 	WINDOWS_UPDATE_PENDING_MESSAGE,
 } from "../windows-update";
 import { getSourcesByType, shouldEnumerateSourceTypesSeparately } from "./desktopSourceTypes";
+import { ExportJobs, isExportId } from "./exportJobs";
 import { registerNativeBridgeHandlers } from "./nativeBridge";
 import { createNativeMacMidCaptureErrorWatch } from "./nativeMacMidCaptureErrorWatch";
 import { registerRecordingPrefsHandlers } from "./recordingPrefs";
@@ -2047,6 +2049,7 @@ export function registerIpcHandlers(
 ) {
 	/** The HUD is recording a take, the user's or an MCP client's. Set by `setAppRecording` only. */
 	let appRecording = false;
+	const exportJobs = new ExportJobs();
 	/**
 	 * Every start and stop of a take goes through here: the browser path's `set-recording-state`
 	 * and the native paths, which start and stop in this process. The MCP recorder waits on it
@@ -3194,33 +3197,31 @@ export function registerIpcHandlers(
 			// A region is a slice of a monitor, so picking one overrides whatever source was selected
 			// before -- including a remembered window, whose own rect is a different frame entirely and
 			// would silently record the wrong thing ('region and window selection conflict').
+			let regionIntersection: Rectangle | null = null;
+			let regionDisplayBounds: Rectangle | null = null;
 			if (request.region) {
-				const allDisplays = screen.getAllDisplays();
-				let regionDisplay = allDisplays[0] ?? screen.getPrimaryDisplay();
-				let bestOverlap = -1;
-				const rLeft = request.region.x;
-				const rTop = request.region.y;
-				const rRight = rLeft + request.region.width;
-				const rBottom = rTop + request.region.height;
-				for (const d of allDisplays) {
-					const phys = toHelperRect(d.bounds);
-					const ox = Math.max(0, Math.min(rRight, phys.x + phys.width) - Math.max(rLeft, phys.x));
-					const oy = Math.max(0, Math.min(rBottom, phys.y + phys.height) - Math.max(rTop, phys.y));
-					const area = ox * oy;
+				let regionDisplay: Electron.Display | undefined;
+				let bestOverlap = 0;
+				for (const display of screen.getAllDisplays()) {
+					const bounds = toHelperRect(display.bounds);
+					const overlap = intersectRegion(request.region, bounds);
+					if (!overlap) continue;
+					const area = overlap.width * overlap.height;
 					if (area > bestOverlap) {
 						bestOverlap = area;
-						regionDisplay = d;
+						regionDisplay = display;
+						regionDisplayBounds = bounds;
+						regionIntersection = overlap;
 					}
 				}
-				if (bestOverlap <= 0) {
-					const dipRegion =
-						process.platform === "win32"
-							? screen.screenToDipRect(null, request.region)
-							: request.region;
-					regionDisplay = screen.getDisplayNearestPoint({
-						x: Math.round(dipRegion.x + dipRegion.width / 2),
-						y: Math.round(dipRegion.y + dipRegion.height / 2),
-					});
+				if (!regionDisplay || !regionIntersection) {
+					return { success: false, error: "The recording region does not overlap any display." };
+				}
+				if (regionIntersection.width < 2 || regionIntersection.height < 2) {
+					return {
+						success: false,
+						error: "The recording region is too small on the selected display.",
+					};
 				}
 				request = {
 					...request,
@@ -3231,15 +3232,6 @@ export function registerIpcHandlers(
 					},
 				};
 			}
-			const region = request.region;
-			// A window take is already normalised against the window's own rect, so a region left
-			// armed from an earlier display take must not reach it.
-			activeRegionDip =
-				request.source.type === "display" && region && region.width >= 2 && region.height >= 2
-					? process.platform === "win32"
-						? screen.screenToDipRect(null, region)
-						: region
-					: null;
 			if (isWindowsUpdatePending()) {
 				return { success: false, error: WINDOWS_UPDATE_PENDING_MESSAGE };
 			}
@@ -3286,30 +3278,14 @@ export function registerIpcHandlers(
 				// (getopenscreen/openscreen#346). Converted here, at the wire, and not in
 				// `getSelectedSourceBounds` — the cursor session shares that getter and
 				// converts on its own side.
-				const helperBounds = toHelperRect(bounds);
-				// Region capture: the helper captures the display whole and encodes a rectangle of
-				// it, so the crop is relative to the display's physical origin and clamped to the
-				// display — a region picked on another monitor must not silently record the wrong
-				// corner of this one.
-				const regionCrop =
-					region && request.source.type === "display"
-						? (() => {
-								const x = Math.max(
-									0,
-									Math.min(region.x - helperBounds.x, helperBounds.width - 2),
-								);
-								const y = Math.max(
-									0,
-									Math.min(region.y - helperBounds.y, helperBounds.height - 2),
-								);
-								return {
-									x,
-									y,
-									width: Math.max(0, Math.min(region.width, helperBounds.width - x)),
-									height: Math.max(0, Math.min(region.height, helperBounds.height - y)),
-								};
-							})()
-						: null;
+				const helperBounds = regionDisplayBounds ?? toHelperRect(bounds);
+				const regionCrop = regionIntersection && {
+					x: regionIntersection.x - helperBounds.x,
+					y: regionIntersection.y - helperBounds.y,
+					width: regionIntersection.width,
+					height: regionIntersection.height,
+				};
+				activeRegionDip = regionIntersection && screen.screenToDipRect(null, regionIntersection);
 				const displayId =
 					typeof request.source.displayId === "number" && Number.isFinite(request.source.displayId)
 						? request.source.displayId
@@ -4724,22 +4700,43 @@ export function registerIpcHandlers(
 	// cannot leave a stray .mp4 in the user's folder.
 	ipcMain.handle(
 		"audio:transcode",
-		async (_event, request: { input?: unknown; output?: unknown; format?: unknown }) => {
+		async (
+			event,
+			request: { input?: unknown; output?: unknown; format?: unknown; exportId?: unknown },
+		) => {
 			const input = typeof request?.input === "string" ? request.input : "";
 			const output = typeof request?.output === "string" ? request.output : "";
 			const format = AUDIO_EXPORT_FORMATS.find((candidate) => candidate === request?.format);
-			if (!input || !output || !format) {
-				throw new Error("audio:transcode needs an input path, an output path and a format");
+			const exportId = request?.exportId;
+			if (!input || !output || !format || !isExportId(exportId)) {
+				throw new Error("audio:transcode needs input and output paths, a format and an export ID");
 			}
-			await transcodeAndDiscardIntermediate({
-				input,
-				output,
-				format,
-				// Resolved per call: the bundled ffmpeg's path depends on how the app was
-				// installed, and a portable copy can appear beside the executable between runs.
-				ffmpeg: resolveFfmpeg(),
-			});
-			return { success: true, path: output };
+			const controller = new AbortController();
+			try {
+				await exportJobs.run(
+					event.sender,
+					exportId,
+					() => ({
+						result: transcodeAndDiscardIntermediate({
+							input,
+							output,
+							format,
+							ffmpeg: resolveFfmpeg(),
+							signal: controller.signal,
+						}),
+						cancel: () => {
+							if (controller.signal.aborted) return false;
+							controller.abort();
+							return true;
+						},
+					}),
+					() => undefined,
+				);
+				return { success: true, path: output };
+			} catch (error) {
+				if (controller.signal.aborted) return { success: false, canceled: true };
+				throw error;
+			}
 		},
 	);
 
@@ -5711,6 +5708,7 @@ export function registerIpcHandlers(
 	});
 
 	registerNativeBridgeHandlers({
+		exportJobs,
 		getPlatform: () => process.platform,
 		getCurrentProjectPath: () => currentProjectPath,
 		getCurrentVideoPath: () => currentVideoPath,
