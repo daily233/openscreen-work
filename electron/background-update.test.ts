@@ -13,12 +13,7 @@ describe("background update policy", () => {
 		expect(shouldStartBackgroundUpdateTimer({ isPackaged: false, ownsItsUpdates: true })).toBe(
 			false,
 		);
-		// Upstream would start one here; this build never does, because the checker is removed
-		// (updates-disabled.ts): a background download would fetch an official installer that
-		// reverts the local modifications.
-		expect(shouldStartBackgroundUpdateTimer({ isPackaged: true, ownsItsUpdates: true })).toBe(
-			false,
-		);
+		expect(shouldStartBackgroundUpdateTimer({ isPackaged: true, ownsItsUpdates: true })).toBe(true);
 	});
 
 	it("does not call quitAndInstall until Restart Now returns 0", async () => {

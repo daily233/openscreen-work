@@ -27,7 +27,9 @@ import {
 	checkForSelfUpdate,
 	downloadSelfUpdate,
 	installSelfUpdate,
+	rollingWindows,
 	type UpdateOutcome,
+	updatePreferences,
 } from "./auto-updater";
 import {
 	BACKGROUND_UPDATE_FIRST_CHECK_MS,
@@ -73,6 +75,8 @@ import {
 import { describeChildProcessGone, describeRenderProcessGone } from "./processGoneLog";
 import { setDisplaySleepBlocked } from "./recording/displaySleepBlocker";
 import { RecordingsDirManager } from "./recording/recordingsDirManager";
+import { rollingRelease } from "./snipCore";
+import { registerSnips } from "./snips";
 import { offersStarPrompt, REPO_URL, storeReviewUrl } from "./star-prompt";
 import { registerSttIpc, shutdownStt } from "./stt";
 import { checkLatestRelease } from "./update-checker";
@@ -507,6 +511,11 @@ function getTrayIcon(filename: string, size: number) {
 		});
 }
 
+const fetchRelease: Parameters<typeof checkLatestRelease>[0]["fetchLatest"] = (url, init) => {
+	const headers = { ...init.headers };
+	if (updatePreferences.token) headers.Authorization = "Bearer " + updatePreferences.token;
+	return net.fetch(url, { ...init, headers });
+};
 let updateCheckInFlight = false;
 /** Aborted on quit so a pending check cannot outlive the app and pop a dialog on the way out —  *  or reject into `main-process-errors`, which re-throws and would take the process with it. */
 let updateCheckAbort: AbortController | null = null;
@@ -762,7 +771,9 @@ async function downloadAndInstall(latestVersion: string) {
 		install: installWhenReady,
 	});
 	if (result.status === "failed") {
-		await showMessageBox({
+		const answer = await showMessageBox({
+			buttons: ["打开 Release 页面", "取消"],
+			cancelId: 1,
 			type: "error",
 			title: PRODUCT_NAME,
 			// Not `updates.failed`: the CHECK succeeded — that is how we got here — and telling
@@ -770,6 +781,10 @@ async function downloadAndInstall(latestVersion: string) {
 			message: mainT("common", "updates.downloadFailed"),
 			detail: result.error.message,
 		});
+		if (answer.response === 0)
+			await shell.openExternal(
+				rollingWindows ? rollingRelease : "https://github.com/daily233/openscreen-work/releases",
+			);
 		return;
 	}
 	// Downloaded, then left for later: the button now restarts straight into it.
@@ -795,7 +810,7 @@ async function runBackgroundUpdateCheck() {
 			console.warn("[updates] background self-update probe failed", outcome.error.message);
 			const release = await checkLatestRelease({
 				currentVersion: app.getVersion(),
-				fetchLatest: (url, init) => net.fetch(url, init),
+				fetchLatest: fetchRelease,
 				signal: AbortSignal.timeout(10_000),
 			});
 			if (release.kind === "available") {
@@ -907,11 +922,31 @@ async function checkForUpdates(onVerdict?: () => void) {
 	updateCheckAbort = new AbortController();
 	const signal = AbortSignal.any([updateCheckAbort.signal, AbortSignal.timeout(10_000)]);
 	try {
-		const result = await checkLatestRelease({
-			currentVersion: app.getVersion(),
-			fetchLatest: (url, init) => net.fetch(url, init),
-			signal,
-		});
+		const rolling =
+			rollingWindows && ownsItsUpdates(getInstallChannel()) ? await probeSelfUpdate() : null;
+		if (rolling?.kind === "failed") {
+			const answer = await showMessageBox({
+				type: "error",
+				message: mainT("common", "updates.failed"),
+				buttons: ["打开 Release 页面", "取消"],
+				cancelId: 1,
+			});
+			if (answer.response === 0) await shell.openExternal(rollingRelease);
+			return;
+		}
+		const result: Awaited<ReturnType<typeof checkLatestRelease>> =
+			rolling?.kind === "downloaded" || rolling?.kind === "current"
+				? {
+						kind: rolling.kind === "current" ? "current" : "available",
+						currentVersion: app.getVersion(),
+						latestVersion: rolling.kind === "downloaded" ? rolling.version : app.getVersion(),
+						releaseUrl: rollingRelease,
+					}
+				: await checkLatestRelease({
+						currentVersion: app.getVersion(),
+						fetchLatest: fetchRelease,
+						signal,
+					});
 		if (result.kind === "current") {
 			await showMessageBox({
 				type: "info",
@@ -927,7 +962,7 @@ async function checkForUpdates(onVerdict?: () => void) {
 		// payload, and every macOS install predating Developer ID signing, which Squirrel can
 		// never update — can only be pointed at the download page. Ask the updater first so the
 		// buttons offered match what this install can actually do.
-		const selfUpdate = await probeSelfUpdate();
+		const selfUpdate = rolling ?? (await probeSelfUpdate());
 		const canSelfUpdate = selfUpdate.kind === "downloaded";
 		if (selfUpdate.kind === "failed") {
 			// A release published before the update feeds existed has no latest*.yml. Not worth a
@@ -1556,6 +1591,7 @@ appReady?.then(async () => {
 		showMainWindow();
 	}
 
+	registerSnips(updatePreferences, () => mainWindow);
 	const { mcpController, mcpAppChannel } = registerIpcHandlers(
 		createEditorWindowWrapper,
 		createSourceSelectorWindowWrapper,

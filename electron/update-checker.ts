@@ -1,6 +1,6 @@
-const LATEST_RELEASE_API = "https://api.github.com/repos/getopenscreen/openscreen/releases/latest";
-const RELEASES_API = "https://api.github.com/repos/getopenscreen/openscreen/releases?per_page=30";
-const OFFICIAL_RELEASE_PREFIX = "/getopenscreen/openscreen/releases/tag/";
+const LATEST_RELEASE_API = "https://api.github.com/repos/daily233/openscreen-work/releases/latest";
+const RELEASES_API = "https://api.github.com/repos/daily233/openscreen-work/releases?per_page=30";
+const OFFICIAL_RELEASE_PREFIX = "/daily233/openscreen-work/releases/tag/";
 
 interface ReleaseResponse {
 	ok: boolean;
@@ -145,6 +145,7 @@ function newestRelease(payload: unknown): Release {
 	}
 	return payload
 		.map((entry) => asRelease(entry, true))
+		.filter((release) => release.tag_name !== "win-x64-latest")
 		.reduce((newest, release) =>
 			compareVersions(release.tag_name, newest.tag_name) > 0 ? release : newest,
 		);

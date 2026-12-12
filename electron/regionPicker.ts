@@ -96,7 +96,7 @@ export function virtualDesktopBounds(): Rect {
  * Opens the picker across every display and resolves with the chosen rectangle in physical screen
  * pixels of the display it belongs to, or null when it was dismissed.
  */
-export function openRegionPicker(): Promise<RegionRect | null> {
+export function openRegionPicker(mode: "record" | "snip" = "record"): Promise<RegionRect | null> {
 	// A second click on the button while a pick is in flight must not orphan the first promise.
 	logRegion("open: requested");
 	if (settlePick) {
@@ -114,7 +114,7 @@ export function openRegionPicker(): Promise<RegionRect | null> {
 			// Warm reuse: same window, new bounds, no window construction and no DWM repaint.
 			pickerWindow.setBounds(desktop, false);
 			setWindowProbeOverlay(getRegionPickerHandle());
-			pickerWindow.webContents.send("region-picker-reset");
+			pickerWindow.webContents.send("region-picker-reset", mode);
 			pickerWindow.show();
 			pickerWindow.focus();
 			return;
@@ -152,10 +152,12 @@ export function openRegionPicker(): Promise<RegionRect | null> {
 			}
 		});
 		if (VITE_DEV_SERVER_URL) {
-			void win.loadURL(`${VITE_DEV_SERVER_URL}?windowType=${REGION_PICKER_WINDOW_TYPE}`);
+			void win.loadURL(
+				`${VITE_DEV_SERVER_URL}?windowType=${REGION_PICKER_WINDOW_TYPE}&mode=${mode}`,
+			);
 		} else {
 			void win.loadFile(path.join(RENDERER_DIST, "index.html"), {
-				query: { windowType: REGION_PICKER_WINDOW_TYPE },
+				query: { windowType: REGION_PICKER_WINDOW_TYPE, mode },
 			});
 		}
 		win.once("ready-to-show", () => {

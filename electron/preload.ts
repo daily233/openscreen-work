@@ -548,11 +548,12 @@ contextBridge.exposeInMainWorld("electronAPI", {
 			height: number;
 			displayId: number;
 		} | null>,
-	onRegionPickerReset: (callback: () => void) => {
-		const handler = () => callback();
+	onRegionPickerReset: (callback: (mode: "record" | "snip") => void) => {
+		const handler = (_event: Electron.IpcRendererEvent, mode: "record" | "snip") => callback(mode);
 		ipcRenderer.on("region-picker-reset", handler);
 		return () => ipcRenderer.removeListener("region-picker-reset", handler);
 	},
+	snip: (cmd: import("./snipCore").SnipCommand) => ipcRenderer.invoke("snip", cmd),
 	/** The picker's two answers, called from its own window. */
 	regionPickerConfirm: (rect: { x: number; y: number; width: number; height: number }) =>
 		ipcRenderer.invoke("region-picker-confirm", rect),

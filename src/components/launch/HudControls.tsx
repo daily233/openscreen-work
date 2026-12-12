@@ -5,6 +5,7 @@ import {
 	FolderOpen,
 	Languages,
 	NotepadText,
+	Scissors,
 	Settings,
 } from "lucide-react";
 import {
@@ -963,3 +964,19 @@ export const HudNotice = memo(function HudNotice({
 		</div>
 	);
 });
+export function HudSnipButton() {
+	return (
+		<HudTooltip content="截屏">
+			<button
+				type="button"
+				title="截屏"
+				aria-label="截屏"
+				data-hud-interactive="true"
+				className={hudIconBtnClasses}
+				onClick={() => void window.electronAPI.snip({ action: "start" })}
+			>
+				<Scissors size={ICON_SIZE} />
+			</button>
+		</HudTooltip>
+	);
+}

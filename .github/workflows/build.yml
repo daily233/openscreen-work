@@ -64,6 +64,10 @@ jobs:
             }
           }
 
+          $feed = Join-Path $installers[0].DirectoryName "latest.yml"
+          if (!(Test-Path $feed)) { throw "Missing electron-builder update feed" }
+          $assets = @($assets) + $feed
+
           if ($env:GITHUB_REF_TYPE -eq 'tag') {
             $tag = $env:GITHUB_REF_NAME
             $createFlags = @('--verify-tag')

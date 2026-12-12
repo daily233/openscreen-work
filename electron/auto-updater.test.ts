@@ -17,6 +17,7 @@ const mocks = vi.hoisted(() => ({
 	// false proves our configuration ran rather than reading a value that was never touched.
 	autoUpdater: {
 		autoDownload: true,
+		setFeedURL: vi.fn(),
 		autoInstallOnAppQuit: true,
 		logger: {} as unknown,
 		checkForUpdates: vi.fn(),
