@@ -3195,10 +3195,33 @@ export function registerIpcHandlers(
 			// before -- including a remembered window, whose own rect is a different frame entirely and
 			// would silently record the wrong thing ('region and window selection conflict').
 			if (request.region) {
-				const regionDisplay = screen.getDisplayNearestPoint({
-					x: request.region.x,
-					y: request.region.y,
-				});
+				const allDisplays = screen.getAllDisplays();
+				let regionDisplay = allDisplays[0] ?? screen.getPrimaryDisplay();
+				let bestOverlap = -1;
+				const rLeft = request.region.x;
+				const rTop = request.region.y;
+				const rRight = rLeft + request.region.width;
+				const rBottom = rTop + request.region.height;
+				for (const d of allDisplays) {
+					const phys = toHelperRect(d.bounds);
+					const ox = Math.max(0, Math.min(rRight, phys.x + phys.width) - Math.max(rLeft, phys.x));
+					const oy = Math.max(0, Math.min(rBottom, phys.y + phys.height) - Math.max(rTop, phys.y));
+					const area = ox * oy;
+					if (area > bestOverlap) {
+						bestOverlap = area;
+						regionDisplay = d;
+					}
+				}
+				if (bestOverlap <= 0) {
+					const dipRegion =
+						process.platform === "win32"
+							? screen.screenToDipRect(null, request.region)
+							: request.region;
+					regionDisplay = screen.getDisplayNearestPoint({
+						x: Math.round(dipRegion.x + dipRegion.width / 2),
+						y: Math.round(dipRegion.y + dipRegion.height / 2),
+					});
+				}
 				request = {
 					...request,
 					source: {

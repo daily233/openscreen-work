@@ -106,6 +106,7 @@ export function watchWindowBounds(handle: number): void {
 
 	let buffered = "";
 	child.stdout.on("data", (chunk: Buffer) => {
+		if (watcher !== child) return;
 		buffered += chunk.toString("utf8");
 		let newline = buffered.indexOf("\n");
 		while (newline !== -1) {
@@ -125,8 +126,20 @@ export function watchWindowBounds(handle: number): void {
 			}
 		}
 	});
-	child.on("error", (error) => log(`watcher error: ${error.message}`));
-	child.on("close", (code) => log(`watcher closed (${code})`));
+	child.on("error", (error) => {
+		log(`watcher error: ${error.message}`);
+		if (watcher === child) {
+			watcher = null;
+			watchedHandle = null;
+		}
+	});
+	child.on("close", (code) => {
+		log(`watcher closed (${code})`);
+		if (watcher === child) {
+			watcher = null;
+			watchedHandle = null;
+		}
+	});
 	loggedFirstBounds = false;
 }
 

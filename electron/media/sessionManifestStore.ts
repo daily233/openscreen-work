@@ -29,13 +29,20 @@ export function sessionStreamPath(videoPath: string): string {
 	return `${videoPath}:${SESSION_STREAM}`;
 }
 
-async function exists(target: string): Promise<boolean> {
+async function statStatus(target: string): Promise<"exists" | "missing" | "error"> {
 	try {
 		await fs.stat(target);
-		return true;
-	} catch {
-		return false;
+		return "exists";
+	} catch (error) {
+		if ((error as NodeJS.ErrnoException)?.code === "ENOENT") {
+			return "missing";
+		}
+		return "error";
 	}
+}
+
+async function exists(target: string): Promise<boolean> {
+	return (await statStatus(target)) === "exists";
 }
 
 /** The video a legacy `take.session.json` belongs to, or null when there is none. */
@@ -123,20 +130,29 @@ export async function migrateSessionManifests(
 	dir: string,
 ): Promise<{ moved: number; removed: number }> {
 	const result = { moved: 0, removed: 0 };
+	if (!ADS_SUPPORTED || !dir) return result;
 	for (const name of await namesIn(dir)) {
 		if (!name.endsWith(SESSION_SUFFIX)) {
 			continue;
 		}
 		const manifestPath = path.join(dir, name);
-		const videoPath = await videoForManifestPath(manifestPath);
-		if (!videoPath) {
-			await fs.rm(manifestPath, { force: true });
-			result.removed += 1;
-			continue;
-		}
-		const contents = await fs.readFile(manifestPath, "utf-8");
-		if ((await writeSessionManifest(videoPath, contents)) === "stream") {
-			result.moved += 1;
+		try {
+			const videoPath = await videoForManifestPath(manifestPath);
+			if (!videoPath) {
+				// Keep orphaned manifests untouched rather than risking data loss on transient errors.
+				continue;
+			}
+			const streamPath = sessionStreamPath(videoPath);
+			if ((await statStatus(streamPath)) === "exists") {
+				// Do not overwrite an existing ADS stream.
+				continue;
+			}
+			const contents = await fs.readFile(manifestPath, "utf-8");
+			if ((await writeSessionManifest(videoPath, contents)) === "stream") {
+				result.moved += 1;
+			}
+		} catch (error) {
+			console.warn("[session-manifest] migration skipped for", name, ":", error);
 		}
 	}
 	return result;

@@ -21,13 +21,20 @@ export function legacyCursorPath(videoPath: string): string {
 	return `${videoPath}.cursor.json`;
 }
 
-async function exists(target: string): Promise<boolean> {
+async function statStatus(target: string): Promise<"exists" | "missing" | "error"> {
 	try {
 		await fs.stat(target);
-		return true;
-	} catch {
-		return false;
+		return "exists";
+	} catch (error) {
+		if ((error as NodeJS.ErrnoException)?.code === "ENOENT") {
+			return "missing";
+		}
+		return "error";
 	}
+}
+
+async function exists(target: string): Promise<boolean> {
+	return (await statStatus(target)) === "exists";
 }
 
 /** True when the take has telemetry, in whichever place this volume can hold it. */
@@ -100,13 +107,22 @@ export async function migrateVisibleCursorSidecars(
 		const full = path.join(directory, name);
 		const videoPath = full.slice(0, -".cursor.json".length);
 		try {
-			if (!(await exists(videoPath))) {
-				await fs.rm(full, { force: true });
-				removed += 1;
+			const videoStatus = await statStatus(videoPath);
+			if (videoStatus === "error") {
+				// Transient/permission error: leave the sidecar untouched.
+				continue;
+			}
+			if (videoStatus === "missing") {
+				// Keep orphaned sidecars untouched rather than risking data loss on renamed/moved videos.
+				continue;
+			}
+			const streamPath = cursorStreamPath(videoPath);
+			if ((await statStatus(streamPath)) === "exists") {
+				// Do not overwrite an already-existing ADS stream; leave legacy file intact for safety.
 				continue;
 			}
 			const payload = await fs.readFile(full, "utf-8");
-			await fs.writeFile(cursorStreamPath(videoPath), payload, "utf-8");
+			await fs.writeFile(streamPath, payload, "utf-8");
 			await fs.rm(full, { force: true });
 			moved += 1;
 		} catch (error) {

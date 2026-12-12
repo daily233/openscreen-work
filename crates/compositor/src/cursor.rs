@@ -135,12 +135,16 @@ fn follow_step(from: (f32, f32), to: (f32, f32), dt_ms: f32) -> (f32, f32) {
 /// curseur quand il est déplacé, mais la convention `<clip>.cursor.json` garde la priorité : les
 /// projets existants et les exports qui réécrivent le sidecar passent par elle.
 fn read_sidecar(path: &str) -> std::io::Result<String> {
+    #[cfg(windows)]
+    if let Some(base) = path.strip_suffix(".cursor.json") {
+        if let Ok(text) = std::fs::read_to_string(format!("{base}:openscreen.cursor")) {
+            return Ok(text);
+        }
+    }
     match std::fs::read_to_string(path) {
         Ok(text) => Ok(text),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
             match path.strip_suffix(".cursor.json") {
-                // Sur un système sans flux de données alternatifs (macOS, Linux), cette lecture
-                // échoue elle aussi et l'erreur d'origine est rendue telle quelle.
                 Some(base) => std::fs::read_to_string(format!("{base}:openscreen.cursor")),
                 None => Err(error),
             }

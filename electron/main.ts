@@ -142,10 +142,14 @@ async function ensureRecordingsDir() {
 	// Then move the cursor telemetry of existing takes into each video's own NTFS stream, so such a
 	// sidecar stops being a file in the folder. The native compositor reads that stream when
 	// `<video>.cursor.json` is missing, which is why this can run on startup at all.
-	void migrateVisibleCursorSidecars(RECORDINGS_DIR);
+	void migrateVisibleCursorSidecars(RECORDINGS_DIR).catch((error) => {
+		console.warn("[sidecar] startup cursor migration failed:", error);
+	});
 	// The session manifest gets the same treatment: only this app reads it, so it can live in the
 	// video's stream and leave the folder holding nothing but media.
-	void migrateSessionManifests(RECORDINGS_DIR);
+	void migrateSessionManifests(RECORDINGS_DIR).catch((error) => {
+		console.warn("[session-manifest] startup migration failed:", error);
+	});
 }
 
 /**

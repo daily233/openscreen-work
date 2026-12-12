@@ -31,6 +31,7 @@ function logProbe(message: string): void {
 let child: ChildProcessWithoutNullStreams | null = null;
 let overlayHandle = "0";
 let pending: ((rect: Rect | null) => void) | null = null;
+let pendingTimer: ReturnType<typeof setTimeout> | null = null;
 let buffer = "";
 
 /** The overlay window whose process must be skipped, so the picker does not find itself. */
@@ -38,15 +39,23 @@ export function setWindowProbeOverlay(handle: number | null): void {
 	if (handle !== null) overlayHandle = String(handle);
 }
 
-function resolvePending(line: string) {
+function clearPending(result: Rect | null) {
+	if (pendingTimer) {
+		clearTimeout(pendingTimer);
+		pendingTimer = null;
+	}
 	const resolve = pending;
 	pending = null;
-	if (!resolve) return;
+	resolve?.(result);
+}
+
+function resolvePending(line: string) {
+	if (!pending) return;
 	try {
 		const parsed = JSON.parse(line) as { bounds: Rect | null };
-		resolve(parsed.bounds ?? null);
+		clearPending(parsed.bounds ?? null);
 	} catch {
-		resolve(null);
+		clearPending(null);
 	}
 }
 
@@ -58,6 +67,7 @@ function ensureChild(): ChildProcessWithoutNullStreams | null {
 		logProbe(`spawn ${exe} --window-at ${overlayHandle}`);
 		const spawned = spawn(exe, ["--window-at", overlayHandle], { stdio: ["pipe", "pipe", "pipe"] });
 		spawned.stdout.on("data", (chunk: Buffer) => {
+			if (child !== spawned) return;
 			buffer += chunk.toString("utf8");
 			let newline = buffer.indexOf("\n");
 			while (newline >= 0) {
@@ -70,9 +80,11 @@ function ensureChild(): ChildProcessWithoutNullStreams | null {
 		spawned.on("error", (error) => logProbe(`child error: ${String(error)}`));
 		spawned.on("exit", (code) => {
 			logProbe(`child exit code=${String(code)}`);
-			if (child === spawned) child = null;
-			pending?.(null);
-			pending = null;
+			if (child === spawned) {
+				child = null;
+				buffer = "";
+				clearPending(null);
+			}
 		});
 		child = spawned;
 		return spawned;
@@ -92,25 +104,23 @@ export function probeWindowAt(x: number, y: number): Promise<Rect | null> {
 	if (pending) return Promise.resolve(null);
 	return new Promise((resolve) => {
 		pending = resolve;
+		// A wedged child must not leave the caller hanging: the preview is optional.
+		pendingTimer = setTimeout(() => {
+			if (pending === resolve) {
+				clearPending(null);
+			}
+		}, 200);
 		try {
 			process_.stdin.write(`${Math.round(x)} ${Math.round(y)}\n`);
 		} catch {
-			pending = null;
-			resolve(null);
+			clearPending(null);
 		}
-		// A wedged child must not leave the caller hanging: the preview is optional.
-		setTimeout(() => {
-			if (pending === resolve) {
-				pending = null;
-				resolve(null);
-			}
-		}, 200);
 	});
 }
 
 /** Stops the probe process; called when the picker closes. */
 export function stopWindowProbe(): void {
-	pending = null;
+	clearPending(null);
 	buffer = "";
 	const running = child;
 	child = null;

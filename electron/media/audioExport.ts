@@ -8,7 +8,8 @@
 // picture — the MP4 the user could have exported is the source of truth.
 
 import { spawn } from "node:child_process";
-import { rmSync } from "node:fs";
+import { renameSync, rmSync } from "node:fs";
+import path from "node:path";
 import {
 	AUDIO_EXPORT_FORMATS,
 	type AudioExportFormat,
@@ -72,35 +73,70 @@ export async function exportAudioTrack(input: {
 	 * without an Electron runtime.
 	 */
 	ffmpeg: string | null;
+	signal?: AbortSignal;
 }): Promise<void> {
 	const ffmpeg = input.ffmpeg;
 	if (!ffmpeg) {
 		throw new Error("No bundled ffmpeg found: audio export is unavailable in this build.");
 	}
+	if (input.signal?.aborted) {
+		throw new Error("Audio export cancelled.");
+	}
 
-	await new Promise<void>((resolve, reject) => {
-		const child = spawn(ffmpeg, ["-i", input.input, ...audioExportArgs(input.format, input.output)], {
-			stdio: ["ignore", "ignore", "pipe"],
+	const parsed = path.parse(input.output);
+	const tmpOutput = path.join(
+		parsed.dir,
+		`.${parsed.name}.openscreen-tmp-${process.pid}-${Date.now()}${parsed.ext || `.${input.format}`}`,
+	);
+
+	try {
+		await new Promise<void>((resolve, reject) => {
+			const child = spawn(ffmpeg, ["-i", input.input, ...audioExportArgs(input.format, tmpOutput)], {
+				stdio: ["ignore", "ignore", "pipe"],
+			});
+			let stderr = "";
+			const onAbort = () => {
+				stderr += "\n(cancelled)";
+				child.kill("SIGKILL");
+			};
+			input.signal?.addEventListener("abort", onAbort, { once: true });
+
+			const timer = setTimeout(() => {
+				stderr += "\n(timed out)";
+				child.kill("SIGKILL");
+			}, TRANSCODE_TIMEOUT_MS);
+
+			child.stderr?.on("data", (chunk: Buffer) => {
+				// ffmpeg is chatty; the tail is what carries the actual error.
+				stderr = (stderr + chunk.toString("utf8")).slice(-8000);
+			});
+			child.on("error", (error) => {
+				clearTimeout(timer);
+				input.signal?.removeEventListener("abort", onAbort);
+				reject(error);
+			});
+			child.on("close", (code) => {
+				clearTimeout(timer);
+				input.signal?.removeEventListener("abort", onAbort);
+				if (input.signal?.aborted) {
+					reject(new Error("Audio export cancelled."));
+				} else if (code === 0) {
+					resolve();
+				} else {
+					reject(new Error(`ffmpeg exited ${code}${stderr.trim() ? `: ${stderr.trim()}` : ""}`));
+				}
+			});
 		});
-		let stderr = "";
-		const timer = setTimeout(() => {
-			stderr += "\n(timed out)";
-			child.kill("SIGKILL");
-		}, TRANSCODE_TIMEOUT_MS);
-		child.stderr?.on("data", (chunk: Buffer) => {
-			// ffmpeg is chatty; the tail is what carries the actual error.
-			stderr = (stderr + chunk.toString("utf8")).slice(-8000);
-		});
-		child.on("error", (error) => {
-			clearTimeout(timer);
-			reject(error);
-		});
-		child.on("close", (code) => {
-			clearTimeout(timer);
-			if (code === 0) resolve();
-			else reject(new Error(`ffmpeg exited ${code}${stderr.trim() ? `: ${stderr.trim()}` : ""}`));
-		});
-	});
+
+		renameSync(tmpOutput, input.output);
+	} catch (error) {
+		try {
+			rmSync(tmpOutput, { force: true });
+		} catch {
+			// Best-effort cleanup of partial output.
+		}
+		throw error;
+	}
 }
 
 /**
