@@ -1,5 +1,5 @@
-import { Check, X } from "lucide-react";
-import { memo, useEffect, useRef } from "react";
+import { Check, FolderOpen, RefreshCw, Scissors, X } from "lucide-react";
+import { memo, useEffect, useRef, useState } from "react";
 import { useAudioLevelMeter } from "../../hooks/useAudioLevelMeter";
 import type { CameraDevice } from "../../hooks/useCameraDevices";
 import { useCameraPreviewStream } from "../../hooks/useCameraPreviewStream";
@@ -15,6 +15,9 @@ const LEVEL_SEGMENT_KEYS = Array.from({ length: LEVEL_SEGMENTS }, (_, i) => `seg
 
 export interface HudDeviceSettingsLabels {
 	title: string;
+	folder?: string;
+	update?: string;
+	apply?: boolean;
 	close: string;
 	microphone: string;
 	camera: string;
@@ -148,6 +151,35 @@ export const HudDeviceSettings = memo(function HudDeviceSettings({
 		deviceId: activeCameraId,
 	});
 
+	const [folder, setFolder] = useState("");
+	const [error, setError] = useState("");
+	const [pending, setPending] = useState(false);
+	useEffect(() => {
+		void window.electronAPI
+			?.getRecordingsDir?.()
+			.then((info) => setFolder(info.path))
+			.catch((e) => setError(String(e)));
+	}, []);
+	async function perform(action: "update" | "folder") {
+		setPending(true);
+		setError("");
+		try {
+			if (action === "folder") {
+				const result = await window.electronAPI.chooseRecordingsDir();
+				if (result.success) setFolder(result.path);
+				else if (!result.canceled) setError(result.message ?? "无法更改录制目录");
+			} else {
+				onClose();
+				await (labels.apply
+					? window.electronAPI.applyUpdate()
+					: window.electronAPI.checkForUpdates());
+			}
+		} catch (e) {
+			setError(String(e));
+		} finally {
+			setPending(false);
+		}
+	}
 	return (
 		<div
 			ref={panelRef}
@@ -159,16 +191,6 @@ export const HudDeviceSettings = memo(function HudDeviceSettings({
 		>
 			<div className={styles.hudModalHeader}>
 				<span className={styles.hudModalTitle}>{labels.title}</span>
-				<button
-					type="button"
-					className="text-xs text-emerald-300"
-					onClick={() => {
-						onClose();
-						void window.electronAPI.snip({ action: "settings" });
-					}}
-				>
-					截屏与更新设置
-				</button>
 				{/* Beside the X, not above it: the panel is the tallest thing the window reserves
 				    room for, so there may be little left over its header. */}
 				<Tooltip content={labels.close} side="left">
@@ -183,6 +205,47 @@ export const HudDeviceSettings = memo(function HudDeviceSettings({
 				</Tooltip>
 			</div>
 
+			<button
+				type="button"
+				className={styles.languageMenuItem}
+				onClick={() => {
+					onClose();
+					void window.electronAPI.snip({ action: "settings" });
+				}}
+			>
+				截屏与贴图设置
+				<Scissors size={15} />
+			</button>
+			<button
+				type="button"
+				className={styles.languageMenuItem}
+				title={folder}
+				disabled={pending}
+				onClick={() => void perform("folder")}
+			>
+				<span className="min-w-0 text-left">
+					{labels.folder}
+					<span className="block truncate text-xs text-white/55">{folder}</span>
+				</span>
+				<FolderOpen className="shrink-0" size={15} />
+			</button>
+			{labels.update && (
+				<button
+					type="button"
+					data-testid="hud-check-for-updates"
+					disabled={pending}
+					className={styles.languageMenuItem}
+					onClick={() => void perform("update")}
+				>
+					{labels.update}
+					<RefreshCw size={15} />
+				</button>
+			)}
+			{error && (
+				<div role="alert" className={styles.hudModalHint}>
+					{error}
+				</div>
+			)}
 			{showMicrophone ? (
 				<>
 					<div className={styles.hudMenuSectionLabel}>{labels.microphone}</div>

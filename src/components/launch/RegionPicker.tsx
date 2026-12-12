@@ -12,9 +12,9 @@
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useScopedT } from "@/contexts/I18nContext";
+import { type Rect, SnipSelection } from "./SnipSelection";
 
 type Point = { x: number; y: number };
-type Rect = { x: number; y: number; width: number; height: number };
 
 /** A click without a drag is a slip; below this the snap window (or nothing) is confirmed. */
 const MIN_DRAG_PX = 8;
@@ -30,11 +30,35 @@ function rectFrom(a: Point, b: Point): Rect {
 	};
 }
 
+// Preview and export must use the same display, including at mixed DPI.
+function clipToDisplay(r: Rect, from: Point, frames: Rect[]) {
+	const frame = frames.find(
+		(f) => from.x >= f.x && from.x < f.x + f.width && from.y >= f.y && from.y < f.y + f.height,
+	);
+	if (!frame) return null;
+	const x = Math.max(frame.x, r.x),
+		y = Math.max(frame.y, r.y);
+	const width = Math.min(frame.x + frame.width, r.x + r.width) - x;
+	const height = Math.min(frame.y + frame.height, r.y + r.height) - y;
+	return {
+		bounds: { x: frame.x, y: frame.y, width: frame.width, height: frame.height },
+		rect: { x, y, width, height },
+	};
+}
+
 export function RegionPicker() {
 	const t = useScopedT("launch");
 	const [snipping, setSnipping] = useState(
 		() => new URLSearchParams(window.location.search).get("mode") === "snip",
 	);
+	const [frames, setFrames] = useState<(Rect & { url: string })[]>([]);
+	const [session, setSession] = useState(0);
+	const init = useRef<{ session: number; data: ReturnType<typeof window.electronAPI.snip> } | null>(
+		null,
+	);
+	const [selected, setSelected] = useState<Rect | null>(null);
+	const [bounds, setBounds] = useState<Rect | null>(null);
+	const [autoPin, setAutoPin] = useState(false);
 	const [start, setStart] = useState<Point | null>(null);
 	const [current, setCurrent] = useState<Point | null>(null);
 	/** Window under the pointer, in picker-relative DIPs. */
@@ -63,6 +87,10 @@ export function RegionPicker() {
 	useEffect(
 		() =>
 			window.electronAPI?.onRegionPickerReset?.((mode) => {
+				init.current = null;
+				setSession((n) => n + 1);
+				setSelected(null);
+				setFrames([]);
 				setSnipping(mode === "snip");
 				resetPick();
 			}),
@@ -70,6 +98,9 @@ export function RegionPicker() {
 	);
 
 	const cancel = useCallback(() => {
+		init.current = null;
+		setSelected(null);
+		setFrames([]);
 		resetPick();
 		void window.electronAPI?.regionPickerCancel?.();
 	}, [resetPick]);
@@ -86,16 +117,47 @@ export function RegionPicker() {
 	}, [cancel]);
 
 	useEffect(() => {
+		if (!snipping || !window.electronAPI?.snip) return;
+		let active = true;
+		if (init.current?.session !== session)
+			init.current = { session, data: window.electronAPI.snip({ action: "init" }) };
+		void init.current.data
+			.then((data) => {
+				if (active && init.current?.session === session) {
+					setFrames(data.frames ?? []);
+					setAutoPin(!!data.autoPin);
+				}
+			})
+			.catch(() => {
+				if (active && init.current?.session === session) cancel();
+			});
+		return () => {
+			active = false;
+		};
+	}, [snipping, session, cancel]);
+
+	useEffect(() => {
 		const onMouseUp = async (event: MouseEvent) => {
 			if (!dragRef.current) return;
 			dragRef.current = false;
 			const from = startRef.current ?? { x: event.clientX, y: event.clientY };
 			const dragged = rectFrom(from, { x: event.clientX, y: event.clientY });
+			function choose(r: Rect) {
+				if (!snipping) {
+					void window.electronAPI.regionPickerConfirm(r);
+					return;
+				}
+				const clipped = clipToDisplay(r, from, frames);
+				if (clipped && clipped.rect.width > 0 && clipped.rect.height > 0) {
+					setBounds(clipped.bounds);
+					setSelected(clipped.rect);
+				}
+			}
 			const moved = dragged.width >= MIN_DRAG_PX || dragged.height >= MIN_DRAG_PX;
 			if (moved) {
 				// A real drag is a rectangle: never silently upgraded to the window it happened over.
 				resetPick();
-				void window.electronAPI?.regionPickerConfirm?.(dragged);
+				choose(dragged);
 				return;
 			}
 			// Let the last hover probe finish before asking for the exact click position.
@@ -108,7 +170,7 @@ export function RegionPicker() {
 					?.regionWindowAt?.(event.clientX, event.clientY)
 					.catch(() => null);
 				if (revision === pickRevision.current && hit) {
-					void window.electronAPI?.regionPickerConfirm?.(hit);
+					choose(hit);
 				}
 			} finally {
 				if (revision === pickRevision.current) resetPick();
@@ -116,7 +178,7 @@ export function RegionPicker() {
 		};
 		window.addEventListener("mouseup", onMouseUp);
 		return () => window.removeEventListener("mouseup", onMouseUp);
-	}, [resetPick]);
+	}, [resetPick, snipping, frames]);
 
 	const onMouseMove = (event: React.MouseEvent) => {
 		if (dragRef.current) {
@@ -147,7 +209,9 @@ export function RegionPicker() {
 			});
 	};
 
-	const preview = rect ?? snap;
+	const preview =
+		selected ??
+		(snipping && start && rect ? clipToDisplay(rect, start, frames)?.rect : (rect ?? snap));
 	const dim = (style: React.CSSProperties) => (
 		<div className="absolute bg-black/35" style={{ ...style, pointerEvents: "none" }} />
 	);
@@ -155,16 +219,28 @@ export function RegionPicker() {
 	return (
 		<div
 			className="fixed inset-0 select-none overflow-hidden"
-			style={{ cursor: "crosshair", background: "rgba(0,0,0,0.35)" }}
+			style={{ cursor: "crosshair", background: snipping ? "#111827" : "rgba(0,0,0,0.35)" }}
 			onMouseDown={(event) => {
-				if (confirming.current || event.button !== 0) return;
+				if (selected || (snipping && !frames.length) || confirming.current || event.button !== 0)
+					return;
 				dragRef.current = true;
 				startRef.current = { x: event.clientX, y: event.clientY };
 				setStart({ x: event.clientX, y: event.clientY });
 				setCurrent({ x: event.clientX, y: event.clientY });
 			}}
-			onMouseMove={onMouseMove}
+			onMouseMove={selected ? undefined : onMouseMove}
 		>
+			{frames.map((f) => (
+				<img
+					key={f.x + "," + f.y}
+					alt=""
+					draggable={false}
+					src={f.url}
+					className="pointer-events-none absolute max-w-none"
+					style={{ left: f.x, top: f.y, width: f.width, height: f.height }}
+				/>
+			))}
+			{snipping && !preview && dim({ inset: 0 })}
 			{preview ? (
 				<>
 					{/* Four plain strips instead of one huge box-shadow: a 9999px rounded shadow
@@ -178,28 +254,40 @@ export function RegionPicker() {
 						right: 0,
 						height: preview.height,
 					})}
-					<div
-						className={`absolute rounded-sm border-2 ${
-							rect ? "border-emerald-400" : "border-sky-400 border-dashed"
-						}`}
-						style={{
-							left: preview.x,
-							top: preview.y,
-							width: preview.width,
-							height: preview.height,
-							pointerEvents: "none",
-						}}
-					/>
-					<div
-						className="absolute rounded bg-black/70 px-2 py-1 text-xs font-medium text-white"
-						style={{
-							left: preview.x,
-							top: preview.y > 28 ? preview.y - 26 : preview.y + preview.height + 6,
-							pointerEvents: "none",
-						}}
-					>
-						{Math.round(preview.width)} × {Math.round(preview.height)}
-					</div>
+					{selected && bounds ? (
+						<SnipSelection
+							rect={selected}
+							bounds={bounds}
+							change={setSelected}
+							cancel={cancel}
+							autoPin={autoPin}
+						/>
+					) : (
+						<>
+							<div
+								className={`absolute rounded-sm border-2 ${
+									rect ? "border-emerald-400" : "border-sky-400 border-dashed"
+								}`}
+								style={{
+									left: preview.x,
+									top: preview.y,
+									width: preview.width,
+									height: preview.height,
+									pointerEvents: "none",
+								}}
+							/>
+							<div
+								className="absolute rounded bg-black/70 px-2 py-1 text-xs font-medium text-white"
+								style={{
+									left: preview.x,
+									top: preview.y > 28 ? preview.y - 26 : preview.y + preview.height + 6,
+									pointerEvents: "none",
+								}}
+							>
+								{Math.round(preview.width)} × {Math.round(preview.height)}
+							</div>
+						</>
+					)}
 				</>
 			) : (
 				<div className="absolute inset-0 flex items-center justify-center">

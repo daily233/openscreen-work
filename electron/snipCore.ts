@@ -2,6 +2,7 @@ export const releaseRepo = "daily233/openscreen-work";
 export const rollingRelease = "https://github.com/" + releaseRepo + "/releases/tag/win-x64-latest";
 export const defaults = {
 	shortcut: "F1",
+	pinShortcut: "F3",
 	base: "",
 	key: "",
 	model: "",
@@ -76,13 +77,14 @@ export async function translate(source: string, config: Preferences, request = f
 	}
 	throw Error("翻译失败，请检查网络或 API 设置");
 }
-export type SnipMode = "pin" | "toolbar" | "ocr" | "translate" | "settings";
+export type SnipMode = "pin" | "ocr" | "translate" | "settings";
 export interface SnipState {
 	mode: SnipMode;
 	image?: string;
 	config?: Preferences;
 }
 export interface SnipCommand {
+	rect?: import("electron").Rectangle;
 	action:
 		| "start"
 		| "settings"
@@ -105,4 +107,10 @@ export interface SnipCommand {
 	text?: string;
 	config?: Preferences;
 }
-export type SnipApi = (command: SnipCommand) => Promise<{ state?: SnipState; text?: string }>;
+export type SnipApi = (command: SnipCommand) => Promise<{
+	autoPin?: boolean;
+	frames?: Array<import("electron").Rectangle & { url: string }>;
+	done?: boolean;
+	state?: SnipState;
+	text?: string;
+}>;

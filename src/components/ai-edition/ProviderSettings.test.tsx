@@ -73,7 +73,6 @@ function TopBar({ mode }: { mode: EditorMode }) {
 				toggleChat: noop,
 				openProviderSettings: () => openDialog("providers"),
 				showAbout: noop,
-				checkForUpdates: noop,
 				undo: noop,
 				redo: noop,
 				backToRecordBar: () => undefined,

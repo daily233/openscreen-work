@@ -15,7 +15,7 @@ import {
 	safeStorage,
 	screen,
 } from "electron";
-import { getRegionPickerBounds, openRegionPicker } from "./regionPicker";
+import { activePicker, getRegionPickerBounds, openRegionPicker } from "./regionPicker";
 import { type Preferences, pinScale, type SnipCommand, type SnipMode, translate } from "./snipCore";
 import { recognize } from "./winOcr";
 
@@ -41,58 +41,53 @@ export function registerSnips(config: Preferences, main: () => BrowserWindow | n
 		}
 	}
 	let picking = false;
-	async function capture() {
+	let autoPin = false;
+	let frozen: Shot[] = [];
+	function pinShortcut() {
+		const picker = activePicker();
+		if (picker && frozen.length) picker.webContents.send("pin-selection");
+		else start(true);
+	}
+	async function capture(pinImmediately: boolean) {
 		if (picking || getRegionPickerBounds()) return;
 		picking = true;
 		const hud = main();
 		const hide = hud?.isVisible() && hud.webContents.getURL().includes("windowType=hud-overlay");
 		try {
-			if (hide && hud) hud.hide();
-			const selection = await openRegionPicker("snip");
-			if (!selection) return;
-			await new Promise((resolve) => setTimeout(resolve, 100));
-			const display = screen.getAllDisplays().find((d) => d.id === selection.displayId);
-			if (!display) throw Error("显示器已断开");
-			const bounds = display.bounds;
-			const rect =
-				process.platform === "win32" ? screen.screenToDipRect(null, selection) : selection;
+			if (hide) hud?.hide();
+			const displays = screen.getAllDisplays();
 			const sources = await desktopCapturer.getSources({
 				types: ["screen"],
 				thumbnailSize: {
-					width: Math.round(bounds.width * display.scaleFactor),
-					height: Math.round(bounds.height * display.scaleFactor),
+					width: Math.max(...displays.map((d) => Math.round(d.bounds.width * d.scaleFactor))),
+					height: Math.max(...displays.map((d) => Math.round(d.bounds.height * d.scaleFactor))),
 				},
 			});
-			const source =
-				sources.find((s) => s.display_id === String(display.id)) ??
-				(sources.length === 1 ? sources[0] : null);
-			if (!source || source.thumbnail.isEmpty()) throw Error("无法获取屏幕，请检查录屏权限");
-			const size = source.thumbnail.getSize();
-			const sx = size.width / bounds.width,
-				sy = size.height / bounds.height;
-			const x = Math.max(0, Math.round((rect.x - bounds.x) * sx)),
-				y = Math.max(0, Math.round((rect.y - bounds.y) * sy));
-			const image = source.thumbnail.crop({
-				x,
-				y,
-				width: Math.min(size.width - x, Math.round(rect.width * sx)),
-				height: Math.min(size.height - y, Math.round(rect.height * sy)),
+			if (getRegionPickerBounds()) return;
+			frozen = displays.map((d) => {
+				const source =
+					sources.find((s) => s.display_id === String(d.id)) ??
+					(displays.length === 1 ? sources[0] : undefined);
+				if (!source || source.thumbnail.isEmpty()) throw Error("无法获取屏幕，请检查录屏权限");
+				return { image: source.thumbnail, rect: d.bounds };
 			});
-			open("toolbar", { image, rect });
+			autoPin = pinImmediately;
+			await openRegionPicker("snip");
 		} finally {
 			picking = false;
+			frozen = [];
 			if (hide && hud && !hud.isDestroyed()) hud.showInactive();
 		}
 	}
-	function start() {
-		void capture().catch((error) => dialog.showErrorBox("截屏失败", String(error)));
+	function start(pinImmediately = false) {
+		void capture(pinImmediately).catch((error) => dialog.showErrorBox("截屏失败", String(error)));
 	}
-	function bind(shortcut: string) {
+	function bind(shortcut: string, callback: () => void = start) {
 		try {
 			return (
 				Boolean(shortcut) &&
 				!globalShortcut.isRegistered(shortcut) &&
-				globalShortcut.register(shortcut, start)
+				globalShortcut.register(shortcut, callback)
 			);
 		} catch {
 			return false;
@@ -101,6 +96,10 @@ export function registerSnips(config: Preferences, main: () => BrowserWindow | n
 	if (!bind(config.shortcut)) {
 		config.shortcut = bind("Alt+Shift+A") ? "Alt+Shift+A" : "";
 		dialog.showErrorBox("截屏快捷键", "快捷键被占用或无效，请在截屏设置中确认");
+	}
+	if (!bind(config.pinShortcut, pinShortcut)) {
+		config.pinShortcut = "";
+		dialog.showErrorBox("贴图快捷键", "快捷键被占用或无效，请在截屏设置中确认");
 	}
 	function configure(next: Preferences) {
 		for (const value of [next.base, next.mirror]) {
@@ -112,36 +111,27 @@ export function registerSnips(config: Preferences, main: () => BrowserWindow | n
 		const data = JSON.stringify({ ...next, key: protect(next.key), token: protect(next.token) });
 		const changed = next.shortcut !== config.shortcut;
 		if (changed && !bind(next.shortcut)) throw Error("快捷键无效或已被占用");
+		const pinChanged = next.pinShortcut !== config.pinShortcut;
+		let registered = false;
 		try {
+			if (pinChanged) registered = bind(next.pinShortcut, pinShortcut);
+			if (pinChanged && !registered) throw Error("贴图快捷键无效或已被占用");
 			fs.writeFileSync(file, data, { mode: 0o600 });
 		} catch (error) {
+			if (registered) globalShortcut.unregister(next.pinShortcut);
 			if (changed) globalShortcut.unregister(next.shortcut);
 			throw error;
 		}
 		if (changed && config.shortcut) globalShortcut.unregister(config.shortcut);
+		if (pinChanged && config.pinShortcut) globalShortcut.unregister(config.pinShortcut);
 		Object.assign(config, next);
 	}
 	function open(mode: SnipMode, shot?: Shot) {
-		const pin = mode === "pin",
-			toolbar = mode === "toolbar";
+		const pin = mode === "pin";
 		const rect = shot?.rect;
-		const width = pin && rect ? rect.width : toolbar ? 398 : 480;
-		const height = pin && rect ? rect.height : toolbar ? 52 : mode === "settings" ? 600 : 452;
-		const area = screen.getDisplayNearestPoint(rect ?? screen.getCursorScreenPoint()).workArea;
-		const position =
-			rect && (toolbar || pin)
-				? {
-						x: pin
-							? rect.x
-							: Math.max(
-									area.x,
-									Math.min(rect.x + rect.width - width, area.x + area.width - width),
-								),
-						y: pin
-							? rect.y
-							: Math.max(area.y, Math.min(rect.y + rect.height + 6, area.y + area.height - height)),
-					}
-				: {};
+		const width = pin && rect ? rect.width : 480;
+		const height = pin && rect ? rect.height : mode === "settings" ? 620 : 452;
+		const position = pin && rect ? { x: rect.x, y: rect.y } : {};
 		const win = new BrowserWindow({
 			width,
 			height,
@@ -211,7 +201,6 @@ export function registerSnips(config: Preferences, main: () => BrowserWindow | n
 				await fs.promises.writeFile(filePath, shot.image.toPNG());
 			} else if (action === "pin" || action === "ocr" || action === "translate") open(action, shot);
 			else return;
-			if (toolbar) win.close();
 		}
 		const id = win.webContents.id;
 		handlers.set(id, handle);
@@ -241,6 +230,68 @@ export function registerSnips(config: Preferences, main: () => BrowserWindow | n
 		else void win.loadFile(path.join(here, "../dist/index.html"), { query });
 	}
 	ipcMain.handle("snip", async (event, cmd: SnipCommand) => {
+		const picker = activePicker();
+		const desktop = getRegionPickerBounds();
+		if (picker && desktop && event.sender === picker.webContents && frozen.length) {
+			const frames = frozen.map(({ rect, image }) => ({
+				...rect,
+				x: rect.x - desktop.x,
+				y: rect.y - desktop.y,
+				image,
+			}));
+			if (cmd.action === "init")
+				return {
+					autoPin,
+					frames: frames.map(({ image, ...rect }) => ({ ...rect, url: image.toDataURL() })),
+				};
+			if (cmd.action === "submit") return { text: await translate(cmd.text ?? "", config) };
+			const r = cmd.rect;
+			if (!r) return {};
+			const frame = frames.find(
+				(f) =>
+					r.x >= f.x &&
+					r.y >= f.y &&
+					r.x + r.width <= f.x + f.width &&
+					r.y + r.height <= f.y + f.height,
+			);
+			if (!frame || r.width < 1 || r.height < 1) throw Error("请选择单个显示器内的区域");
+			const size = frame.image.getSize();
+			const sx = size.width / frame.width,
+				sy = size.height / frame.height;
+			const x = Math.floor((r.x - frame.x) * sx),
+				y = Math.floor((r.y - frame.y) * sy);
+			const image = frame.image.crop({
+				x,
+				y,
+				width: Math.min(size.width - x, Math.max(1, Math.round(r.width * sx))),
+				height: Math.min(size.height - y, Math.max(1, Math.round(r.height * sy))),
+			});
+			const rect = { ...r, x: r.x + desktop.x, y: r.y + desktop.y };
+			switch (cmd.action) {
+				case "read":
+					return { text: await recognize(image.toPNG()) };
+
+				case "copy":
+					clipboard.writeImage(image);
+					break;
+				case "save": {
+					const { filePath } = await dialog.showSaveDialog(picker, {
+						defaultPath: "截图-" + Date.now() + ".png",
+						filters: [{ name: "PNG", extensions: ["png"] }],
+					});
+					if (!filePath) return {};
+					await fs.promises.writeFile(filePath, image.toPNG());
+					break;
+				}
+				case "pin":
+				case "ocr":
+					open(cmd.action, { image, rect });
+					break;
+				default:
+					return {};
+			}
+			return { done: true };
+		}
 		if (event.sender === main()?.webContents) {
 			if (cmd.action === "start") start();
 			if (cmd.action === "settings") open("settings");

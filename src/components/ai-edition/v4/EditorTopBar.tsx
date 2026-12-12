@@ -1,7 +1,6 @@
 import {
 	AppWindow,
 	ChevronDown,
-	CircleArrowDown,
 	Download,
 	FolderOpen,
 	FolderPlus,
@@ -11,7 +10,6 @@ import {
 	Moon,
 	PanelLeft,
 	Redo2,
-	RefreshCw,
 	Save,
 	Sparkles,
 	Star,
@@ -24,7 +22,6 @@ import { Tooltip } from "@/components/ui/tooltip";
 import { useI18n, useScopedT } from "@/contexts/I18nContext";
 import { useShortcuts } from "@/contexts/ShortcutsContext";
 import { useTheme } from "@/hooks/useTheme";
-import { useUpdateBadge } from "@/hooks/useUpdateBadge";
 import { getAvailableLocales, getLocaleName } from "@/i18n/loader";
 import { moveMenuFocus } from "@/lib/menuKeyboard";
 import { formatFirstFixedBinding } from "@/lib/shortcuts";
@@ -43,7 +40,6 @@ export interface TopBarActions {
 	toggleChat: () => void;
 	openProviderSettings: () => void;
 	showAbout: () => void;
-	checkForUpdates: () => void;
 	undo: () => void;
 	redo: () => void;
 	/**
@@ -66,14 +62,6 @@ interface EditorTopBarProps {
 	actions: TopBarActions;
 }
 
-/** The update button's click. The main process answers at once; the dialogs or the restart that
- *  follow are its own. */
-function applyUpdate() {
-	void window.electronAPI?.applyUpdate?.().catch(() => {
-		// The main process logs and reports its own failures.
-	});
-}
-
 const MODES: Array<{ id: EditorMode; labelKey: string }> = [
 	{ id: "media", labelKey: "topbar.modes.media" },
 	{ id: "edit", labelKey: "topbar.modes.edit" },
@@ -93,10 +81,8 @@ export function EditorTopBar({
 }: EditorTopBarProps) {
 	const t = useScopedT("editor");
 	const tShortcuts = useScopedT("shortcuts");
-	const tCommon = useScopedT("common");
 	const { isMac } = useShortcuts();
 	const savedLabel = dirty ? t("topbar.unsaved") : t("topbar.saved");
-	const updateBadge = useUpdateBadge();
 
 	// ponytail: the left side panel only renders in "edit" mode (see
 	// NewEditorShell body), so its toggle is meaningless in Media/Rec —
@@ -194,19 +180,6 @@ export function EditorTopBar({
 				</button>
 			</Tooltip>
 			<StylePresetsMenu />
-			{updateBadge ? (
-				<Tooltip content={tCommon("actions.updateTo", { version: updateBadge.version })}>
-					<button
-						type="button"
-						className={styles.updateBtn}
-						aria-label={tCommon("actions.updateTo", { version: updateBadge.version })}
-						onClick={applyUpdate}
-					>
-						<CircleArrowDown size={15} />
-						<span className={styles.updateLabel}>{tCommon("actions.update")}</span>
-					</button>
-				</Tooltip>
-			) : null}
 			<button
 				type="button"
 				className={styles.exportBtn}
@@ -280,37 +253,6 @@ function ProjectNameField({
 	);
 }
 
-/** The brand doubles as the application menu.
- *
- *  Windows and Linux have no visible menu bar to put About and the update check in: this bar
- *  IS the titlebar (createEditorWindow passes titleBarStyle:"hidden"), and the native menu is
- *  behind setAutoHideMenuBar(true) — so those two items were reachable only from the tray, or
- *  by holding Alt, which is to say not reachable. Hanging them off the wordmark is what Figma,
- *  Linear and Slack do under the same constraint.
- *
- *  It costs the bar no width, which is the reason it is the wordmark and not a new button:
- *  .modeSwitch is the only flex-shrink:1 element in the topbar, so any control added here is
- *  paid for out of the mode labels, in the most verbose of 13 locales, at the 800px minimum
- *  window width.
- *
- *  No row invents a label. Each one reuses the key of the thing it opens: `common.actions.*`
- *  for the rows electron/main.ts also builds native menu items from (About, Check for
- *  Updates), and the dialog's own title key for the rows that open a dialog (`shortcuts.title`,
- *  `editor.providerSettings.title`). That is what stops this menu from drifting away from the
- *  native menu on one side and from what its rows actually open on the other — and it is why
- *  this component adds no translation work. */
-/** Shared by the mount seed and the per-open refresh below. A rejection — no preload, browser
- *  mode — resolves to "no", which hides the item rather than shipping a button whose click the
- *  main process would refuse without saying so. */
-async function readUpdateVeto(cancelled: () => boolean, apply: (allowed: boolean) => void) {
-	try {
-		const allowed = await window.electronAPI?.canCheckForUpdatesNow?.();
-		if (!cancelled()) apply(allowed === true);
-	} catch {
-		if (!cancelled()) apply(false);
-	}
-}
-
 function AppMenu({ actions }: { actions: TopBarActions }) {
 	const tCommon = useScopedT("common");
 	const tEditor = useScopedT("editor");
@@ -322,14 +264,10 @@ function AppMenu({ actions }: { actions: TopBarActions }) {
 	// anchored inline for the no-drag reason above, and a nested surface would need the same.
 	const [languagesOpen, setLanguagesOpen] = useState(false);
 	const [version, setVersion] = useState<string | null>(null);
-	const [canUpdate, setCanUpdate] = useState(false);
 	const ref = useRef<HTMLDivElement | null>(null);
 	const menuRef = useRef<HTMLDivElement | null>(null);
 	const triggerRef = useRef<HTMLButtonElement | null>(null);
 
-	// At mount: the version, which never changes while the process lives, and a first read of
-	// the update veto so the item does not pop in a frame late on the first open and shove the
-	// row under the pointer.
 	useEffect(() => {
 		let cancelled = false;
 		window.electronAPI
@@ -341,23 +279,10 @@ function AppMenu({ actions }: { actions: TopBarActions }) {
 				// Leaves the version off the About row. The row itself still works, and the tray
 				// and native menu still reach the same box, so there is nothing to report.
 			});
-		void readUpdateVeto(() => cancelled, setCanUpdate);
 		return () => {
 			cancelled = true;
 		};
 	}, []);
-
-	// And again on every open, unlike the version: this answer includes the transient veto —
-	// no update check mid-take — so the seed above goes stale the moment a recording starts.
-	// A cached "yes" would offer a check that the main process then silently refuses.
-	useEffect(() => {
-		if (!open) return;
-		let cancelled = false;
-		void readUpdateVeto(() => cancelled, setCanUpdate);
-		return () => {
-			cancelled = true;
-		};
-	}, [open]);
 
 	useEffect(() => {
 		if (!open) setLanguagesOpen(false);
@@ -529,21 +454,6 @@ function AppMenu({ actions }: { actions: TopBarActions }) {
 						</div>
 					) : null}
 					<div className={styles.appMenuSep} aria-hidden />
-					{/* Only the PERMANENT half of the veto is applied here. A Store/Flathub/Snap/Nix
-					    copy never offers the check at all; the transient half — not during a take —
-					    stays with the main process, which re-checks it on the IPC, because this
-					    window is not the one that knows a recording is running. */}
-					{canUpdate ? (
-						<button
-							type="button"
-							role="menuitem"
-							className={styles.appMenuRow}
-							onClick={run(actions.checkForUpdates)}
-						>
-							<RefreshCw size={15} />
-							{tCommon("actions.checkForUpdates")}
-						</button>
-					) : null}
 					<button
 						type="button"
 						role="menuitem"
@@ -554,10 +464,6 @@ function AppMenu({ actions }: { actions: TopBarActions }) {
 						{tCommon("actions.about")}
 						{version ? <span className={styles.appMenuVersion}>{version}</span> : null}
 					</button>
-					{/* The permanent way to reach the repo, as opposed to the one-time ask after an
-					    export. Unconditional: unlike the update check above, a link to the repo root
-					    is safe on every channel, the Store included. Main opens the URL, so this row
-					    and the export prompt can never point at different pages. */}
 					<button
 						type="button"
 						role="menuitem"

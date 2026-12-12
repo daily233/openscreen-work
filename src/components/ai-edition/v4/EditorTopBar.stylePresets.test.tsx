@@ -117,7 +117,6 @@ function renderPane() {
 							toggleChat: noop,
 							openProviderSettings: noop,
 							showAbout: noop,
-							checkForUpdates: noop,
 							undo: noop,
 							redo: noop,
 							backToRecordBar: () => undefined,

@@ -3,16 +3,9 @@ import type { Preferences, SnipCommand, SnipState } from "../electron/snipCore";
 import "./snip.css";
 
 const send = (command: SnipCommand) => window.electronAPI.snip(command);
-const actions: [string, SnipCommand["action"]][] = [
-	["复制", "copy"],
-	["保存 PNG", "save"],
-	["贴图", "pin"],
-	["提取文字", "ocr"],
-	["翻译", "translate"],
-	["取消", "close"],
-];
 const fields: [keyof Preferences, string, string][] = [
-	["shortcut", "全局快捷键", "F1 或 Alt+Shift+A"],
+	["shortcut", "截屏快捷键", "F1 或 Alt+Shift+A"],
+	["pinShortcut", "贴图快捷键", "F3"],
 	["base", "Base URL", "https://api.openai.com/v1"],
 	["key", "API Key", "可选"],
 	["model", "Model", "gpt-4o-mini"],
@@ -101,20 +94,6 @@ export function SnipWindow() {
 				}}
 				onDoubleClick={() => void send({ action: "close" })}
 			/>
-		);
-	if (state?.mode === "toolbar")
-		return (
-			<main className="snip toolbar">
-				{actions.map(([name, action]) => (
-					<button
-						type="button"
-						key={action}
-						onClick={() => void send({ action }).catch((error) => window.alert(String(error)))}
-					>
-						{name}
-					</button>
-				))}
-			</main>
 		);
 	return (
 		<main className="snip">

@@ -30,10 +30,10 @@ describe("HudRecordButton countdown", () => {
 		expect(screen.getByTestId("launch-record-countdown").textContent).toBe("3");
 	});
 
-	it("reserves the clock width throughout the countdown", () => {
+	it("stays compact throughout the countdown", () => {
 		renderButton({ starting: true, countdown: 2 });
 		const button = screen.getByTestId("launch-record-button");
-		expect(button.className).toContain("w-[78px]");
+		expect(button.className).toContain("size-[34px]");
 		// No clock and no spinner yet: one thing at a time.
 		expect(button.textContent).toBe("2");
 	});
@@ -49,16 +49,20 @@ describe("HudRecordButton countdown", () => {
 	it("keeps the same width between the click and the first digit", () => {
 		renderButton({ starting: true, countdown: null, countingDone: false });
 		const button = screen.getByTestId("launch-record-button");
-		expect(button.className).toContain("w-[78px]");
+		expect(button.className).toContain("size-[34px]");
 		expect(button.textContent ?? "").not.toContain("00:00");
 	});
 
 	it.each([false, true])("uses a compact vertical layout when recording is %s", (recording) => {
 		renderButton({ vertical: true, recording });
 		const button = screen.getByTestId("launch-record-button");
+		if (!recording) {
+			expect(button.className).toContain("size-[34px]");
+			return;
+		}
 		expect(button.className).toContain("flex-col");
 		expect(button.className).toContain("w-[38px]");
-		expect(button.className).toContain("h-[68px]");
+		expect(button.className).toContain("h-[58px]");
 	});
 
 	it("runs the clock once the take is actually recording", () => {

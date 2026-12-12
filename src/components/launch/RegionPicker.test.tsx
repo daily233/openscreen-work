@@ -54,3 +54,49 @@ it("switches hints when the same picker is reused for a screenshot and a recordi
 	act(() => reset?.("record"));
 	expect(container).toHaveTextContent("recording.regionHint");
 });
+
+it("keeps a frozen selection through translation, comparison and pinning", async () => {
+	let reset: ((mode: "snip") => void) | undefined;
+	const copyToClipboard = vi.fn(async () => undefined);
+	const regionPickerCancel = vi.fn();
+	const snip = vi.fn(async ({ action }: { action: string }) => {
+		if (action === "init")
+			return { frames: [{ x: 0, y: 0, width: 800, height: 600, url: "frozen.png" }] };
+		if (action === "read") return { text: "hello" };
+		if (action === "submit") return { text: "你好" };
+		return { done: true };
+	});
+	vi.stubGlobal("electronAPI", {
+		snip,
+		regionPickerCancel,
+		copyToClipboard,
+		onRegionPickerReset: (fn: typeof reset) => {
+			reset = fn;
+		},
+	});
+	const view = render(<RegionPicker />);
+	act(() => reset?.("snip"));
+	await waitFor(() =>
+		expect(view.container.querySelector("img")).toHaveAttribute("src", "frozen.png"),
+	);
+	const picker = view.container.firstElementChild as HTMLElement;
+	fireEvent.mouseDown(picker, { clientX: 20, clientY: 50 });
+	fireEvent.mouseUp(picker, { clientX: 400, clientY: 300 });
+	expect(view.container.querySelectorAll("[data-edge]")).toHaveLength(8);
+	fireEvent.click(view.getByLabelText("翻译"));
+	await view.findByText("你好");
+	expect(view.getByText("hello")).toBeVisible();
+	fireEvent.click(view.getByRole("switch"));
+	expect(view.queryByText("hello")).toBeNull();
+	fireEvent.click(view.getByText("复制"));
+	await view.findByText("已复制");
+	expect(copyToClipboard).toHaveBeenCalledWith("你好");
+	fireEvent.click(view.getByText("返回"));
+	expect(regionPickerCancel).not.toHaveBeenCalled();
+	fireEvent.keyDown(window, { key: "p" });
+	await waitFor(() => expect(regionPickerCancel).toHaveBeenCalledOnce());
+	expect(snip).toHaveBeenLastCalledWith({
+		action: "pin",
+		rect: { x: 20, y: 50, width: 380, height: 250 },
+	});
+});

@@ -502,6 +502,7 @@ interface Window {
 			displayId: number;
 		} | null>;
 		onRegionPickerReset: (callback: (mode: "record" | "snip") => void) => () => void;
+		onPinSelection: (callback: () => void) => () => void;
 		snip: import("./snipCore").SnipApi;
 		/** Called by the picker window itself when the user confirms a rectangle. */
 		regionPickerConfirm: (rect: {
