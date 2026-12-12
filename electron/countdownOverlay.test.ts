@@ -4,6 +4,7 @@ import {
 	COUNTDOWN_OVERLAY_CLEAR_TIMEOUT_MS,
 	COUNTDOWN_OVERLAY_CLEARED_CHANNEL,
 	hideCountdownOverlay,
+	positionCountdownOverlay,
 } from "./countdownOverlay";
 
 /** Records every call on the overlay in order, which is what this suite is about. */
@@ -36,6 +37,25 @@ function fakeOverlay({ visible = true } = {}) {
 
 /** Lets the hide's pending awaits run without advancing any timer. */
 const settle = () => vi.advanceTimersByTimeAsync(0);
+
+describe("positionCountdownOverlay", () => {
+	it("centres on a moving window on a display left of the primary display", () => {
+		const overlay = {
+			getSize: () => [420, 260],
+			getPosition: vi.fn().mockReturnValue([0, 0]),
+			setPosition: vi.fn(),
+		};
+		positionCountdownOverlay(overlay, { x: -1200, y: 100, width: 800, height: 520 });
+		expect(overlay.setPosition).toHaveBeenCalledWith(-1010, 230);
+
+		overlay.getPosition.mockReturnValue([-1010, 230]);
+		positionCountdownOverlay(overlay, { x: -1200, y: 100, width: 800, height: 520 });
+		expect(overlay.setPosition).toHaveBeenCalledTimes(1);
+
+		positionCountdownOverlay(overlay, { x: -1100, y: 200, width: 800, height: 520 });
+		expect(overlay.setPosition).toHaveBeenLastCalledWith(-910, 330);
+	});
+});
 
 describe("hideCountdownOverlay", () => {
 	beforeEach(() => {

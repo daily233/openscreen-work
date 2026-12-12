@@ -1,7 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, type MockInstance, vi } from "vitest";
 
 import { planChunks } from "./chunking";
+import { resolveBinaryPath } from "./gpuDetector";
 import { _resetSttManagerForTests, getSttManager, SttManager, shutdownStt } from "./index";
+import { ensureModels } from "./modelManager";
 import type { SttStatusEvent, SttTranscribeResponse } from "./transcriptionContract";
 
 // We swap the long-lived modules for fakes so the manager's `init()` and
@@ -83,6 +85,17 @@ describe("SttManager", () => {
 		_resetSttManagerForTests();
 		infoSpy.mockRestore();
 		warnSpy.mockRestore();
+	});
+
+	it("reports a missing helper before downloading models and allows a retry", async () => {
+		vi.mocked(ensureModels).mockClear();
+		vi.mocked(resolveBinaryPath).mockResolvedValueOnce({ path: null, backend: "whispercpp-cpu" });
+		const mgr = new SttManager();
+
+		await expect(mgr.init()).rejects.toThrow("whisper-stt-server binary not found");
+		expect(ensureModels).not.toHaveBeenCalled();
+		expect(fakeWhisperServer.start).not.toHaveBeenCalled();
+		await expect(mgr.init()).resolves.toBeUndefined();
 	});
 
 	it("init() forwards model + transcribe phases to the sink", async () => {

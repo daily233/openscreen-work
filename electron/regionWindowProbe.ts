@@ -36,7 +36,10 @@ let buffer = "";
 
 /** The overlay window whose process must be skipped, so the picker does not find itself. */
 export function setWindowProbeOverlay(handle: number | null): void {
-	if (handle !== null) overlayHandle = String(handle);
+	const next = String(handle ?? 0);
+	if (next === overlayHandle) return;
+	stopWindowProbe();
+	overlayHandle = next;
 }
 
 function clearPending(result: Rect | null) {
@@ -65,7 +68,11 @@ function ensureChild(): ChildProcessWithoutNullStreams | null {
 	if (!exe) return null;
 	try {
 		logProbe(`spawn ${exe} --window-at ${overlayHandle}`);
-		const spawned = spawn(exe, ["--window-at", overlayHandle], { stdio: ["pipe", "pipe", "pipe"] });
+		const spawned = spawn(exe, ["--window-at", overlayHandle], {
+			stdio: ["pipe", "pipe", "pipe"],
+			windowsHide: true,
+		});
+		spawned.stderr?.resume();
 		spawned.stdout.on("data", (chunk: Buffer) => {
 			if (child !== spawned) return;
 			buffer += chunk.toString("utf8");

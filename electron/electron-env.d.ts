@@ -490,6 +490,7 @@ interface Window {
 			width: number;
 			height: number;
 		} | null>;
+		onArmedRegionChanged: (callback: (region: Electron.Rectangle | null) => void) => () => void;
 		/** The on-screen countdown's digit, mirrored into the bar; null when the countdown ends. */
 		onCountdownValue: (callback: (value: number | null) => void) => () => void;
 		/** Drag-select the rectangle to record; resolves with physical screen pixels, or null. */
@@ -500,6 +501,7 @@ interface Window {
 			height: number;
 			displayId: number;
 		} | null>;
+		onRegionPickerReset: (callback: () => void) => () => void;
 		/** Called by the picker window itself when the user confirms a rectangle. */
 		regionPickerConfirm: (rect: {
 			x: number;
@@ -509,7 +511,7 @@ interface Window {
 		}) => Promise<void>;
 		/** Called by the picker window itself on Escape or a click without a drag. */
 		regionPickerCancel: () => Promise<void>;
-		/** The top-level window under a desktop point (absolute DIPs), for the snap preview. */
+		/** The window under a picker-relative point, in picker-relative DIPs. */
 		regionWindowAt: (
 			x: number,
 			y: number,

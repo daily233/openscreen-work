@@ -523,6 +523,12 @@ contextBridge.exposeInMainWorld("electronAPI", {
 			width: number;
 			height: number;
 		} | null>,
+	onArmedRegionChanged: (callback: (region: Electron.Rectangle | null) => void) => {
+		const handler = (_event: Electron.IpcRendererEvent, region: Electron.Rectangle | null) =>
+			callback(region);
+		ipcRenderer.on("armed-region-changed", handler);
+		return () => ipcRenderer.removeListener("armed-region-changed", handler);
+	},
 	/** The on-screen countdown's current digit, mirrored into the bar; null when it ends. */
 	onCountdownValue: (callback: (value: number | null) => void) => {
 		const handler = (_event: Electron.IpcRendererEvent, value: number | null) => {
@@ -542,11 +548,16 @@ contextBridge.exposeInMainWorld("electronAPI", {
 			height: number;
 			displayId: number;
 		} | null>,
+	onRegionPickerReset: (callback: () => void) => {
+		const handler = () => callback();
+		ipcRenderer.on("region-picker-reset", handler);
+		return () => ipcRenderer.removeListener("region-picker-reset", handler);
+	},
 	/** The picker's two answers, called from its own window. */
 	regionPickerConfirm: (rect: { x: number; y: number; width: number; height: number }) =>
 		ipcRenderer.invoke("region-picker-confirm", rect),
 	regionPickerCancel: () => ipcRenderer.invoke("region-picker-cancel"),
-	/** The top-level window under a desktop point (absolute DIPs), for the snap preview. */
+	/** The window under a picker-relative point, in picker-relative DIPs. */
 	regionWindowAt: (x: number, y: number) =>
 		ipcRenderer.invoke("region-picker-window-at", x, y) as Promise<{
 			x: number;

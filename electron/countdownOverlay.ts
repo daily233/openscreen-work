@@ -13,6 +13,18 @@
 // frame without the digit has been painted. Whatever the compositor animates after that is
 // transparent, for however long its animation runs. Windows and macOS keep the immediate hide.
 
+/** Keep the centre of the countdown window on the target centre, in DIPs. */
+export function positionCountdownOverlay(
+	overlay: Pick<Electron.BrowserWindow, "getSize" | "getPosition" | "setPosition">,
+	target: Electron.Rectangle,
+): void {
+	const [width, height] = overlay.getSize();
+	const x = Math.round(target.x + (target.width - width) / 2);
+	const y = Math.round(target.y + (target.height - height) / 2);
+	const [currentX, currentY] = overlay.getPosition();
+	if (x !== currentX || y !== currentY) overlay.setPosition(x, y);
+}
+
 /** Sent by the overlay's renderer once a frame without the digit has been painted. */
 export const COUNTDOWN_OVERLAY_CLEARED_CHANNEL = "countdown-overlay-cleared";
 

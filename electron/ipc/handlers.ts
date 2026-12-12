@@ -78,7 +78,7 @@ import { LlmConfigStore } from "../ai-edition/llm-config-store";
 import { StylePresetService } from "../ai-edition/style-preset-service";
 import { AppSettingsStore } from "../app-settings";
 import { createRunnerHost } from "../cli/runnerHost";
-import { hideCountdownOverlay } from "../countdownOverlay";
+import { hideCountdownOverlay, positionCountdownOverlay } from "../countdownOverlay";
 import { isDiagnosticModeEnabled, mainLogBuffer } from "../diagnostics/main-log-buffer";
 import { mainT } from "../i18n";
 import { getInstallChannel } from "../install-channel";
@@ -185,14 +185,15 @@ import {
 import { intersectRegion } from "../regionIntersection";
 import {
 	getRegionPickerBounds,
-	getRegionPickerHandle,
+	getRegionPickerGeneration,
 	openRegionPicker,
 	registerRegionPickerIpc,
 } from "../regionPicker";
-import { probeWindowAt, setWindowProbeOverlay, stopWindowProbe } from "../regionWindowProbe";
+import { probeWindowAt } from "../regionWindowProbe";
 import { logSourceFlow } from "../sourceFlowLog";
 import { getSttManager } from "../stt";
 import {
+	isWatchingWindowBounds,
 	logHighlightDecision,
 	stopWindowBoundsWatcher,
 	watchWindowBounds,
@@ -204,6 +205,7 @@ import {
 	hasArmedRegion,
 	hideWindowHighlight,
 	highlightMode,
+	onWindowHighlightBoundsChanged,
 	selectWindowHighlight,
 	setArmedRegion,
 } from "../windowHighlight";
@@ -2069,6 +2071,12 @@ export function registerIpcHandlers(
 			}
 		}
 	};
+	function armRecordingRegion(region: Parameters<typeof setArmedRegion>[0]) {
+		setArmedRegion(region);
+		const hud = getMainWindow();
+		if (hud && !hud.isDestroyed()) hud.webContents.send("armed-region-changed", region);
+	}
+
 	const sameSelectedSource = (left: SelectedSource | null, right: SelectedSource | null) =>
 		left?.id === right?.id && left?.name === right?.name && left?.display_id === right?.display_id;
 
@@ -2194,20 +2202,13 @@ export function registerIpcHandlers(
 	 */
 	function updateHighlightForSource(source: SelectedSource) {
 		const handle = parseWindowHandleFromSourceId(source?.id);
-		// Mutually exclusive BOTH ways. Arming a region cancels the window frame, and picking a
-		// window has to disarm the region or watchWindowBounds() refuses forever -- which is how
-		// "select a window" stopped working at all after one region had been dragged.
-		if (handle) {
-			setArmedRegion(null);
-			selectWindowHighlight();
-		}
 		if (!handle) {
 			stopWindowBoundsWatcher();
-			// A region outlives the source: the pick selects the region's display, and hiding the frame
-			// there is what made the selection vanish the moment it was made.
-			hideWindowHighlight();
+			clearHighlightSelection();
 			return;
 		}
+		if (appRecording || isWatchingWindowBounds(Number(handle))) return;
+		selectWindowHighlight();
 		watchWindowBounds(Number(handle));
 	}
 
@@ -2217,6 +2218,7 @@ export function registerIpcHandlers(
 	 * screen: the editor is not a place for a frame describing a window the user is not recording.
 	 */
 	function syncHighlightToSelectedSource() {
+		if (appRecording) return;
 		const hud = getMainWindow();
 		// A dragged region owns the frame. This sync runs on every selection read, including the
 		// one Record performs, and switching the frame back to the remembered window there is how
@@ -2255,10 +2257,9 @@ export function registerIpcHandlers(
 		// the last source pick named. The display is decided afterwards, from where the drag landed.
 		void displayId;
 		const picking = openRegionPicker();
-		// The window exists by now; hand its handle to the probe so it can skip our own process.
-		setWindowProbeOverlay(getRegionPickerHandle());
+		const generation = getRegionPickerGeneration();
 		const rect = await picking;
-		stopWindowProbe();
+		if (generation !== getRegionPickerGeneration()) return null;
 		// The selection has to stay visible, otherwise the only reminder that the next take is
 		// small is a green dot on the bar. Same always-on-top, content-protected frame the window
 		// highlight uses, so it is on screen but never in the recording.
@@ -2268,24 +2269,23 @@ export function registerIpcHandlers(
 		// The frame is exactly the rectangle the take will encode, cropped to the recorded display.
 		// A window half off screen therefore gets a frame on its visible part only -- "what the bar
 		// promises" and "what the file contains" have to be the same rectangle, or the frame lies.
-		setArmedRegion(rect);
+		armRecordingRegion(rect);
+		if (!rect) syncHighlightToSelectedSource();
 		return rect;
 	});
 	registerRegionPickerIpc();
 
-	// Which top-level window sits under a desktop point, for the picker's snap preview. Answered
-	// in absolute DIPs: the renderer draws with them and confirms with them.
+	// Resolve a picker-relative DIP point to a picker-relative preview rectangle.
 	ipcMain.handle("region-picker-window-at", async (_, x: number, y: number) => {
+		const generation = getRegionPickerGeneration();
 		if (process.platform !== "win32") return null;
-		// Window coordinates in, absolute DIPs out: the renderer cannot know where its window sits,
-		// and screenX from the DOM is not coherent across displays with different scale factors.
+		// Use the native window origin across displays with different scale factors.
 		const pickerBounds = getRegionPickerBounds();
 		if (!pickerBounds) return null;
 		const absolutePoint = { x: pickerBounds.x + x, y: pickerBounds.y + y };
-		const point =
-			process.platform === "win32" ? screen.dipToScreenPoint(absolutePoint) : absolutePoint;
+		const point = screen.dipToScreenPoint(absolutePoint);
 		const physical = await probeWindowAt(point.x, point.y);
-		if (!physical) return null;
+		if (!physical || generation !== getRegionPickerGeneration()) return null;
 		const dip = screen.screenToDipRect(null, physical);
 		// Relative to the overlay window: the renderer draws and confirms in its own space.
 		const picker = getRegionPickerBounds();
@@ -2329,7 +2329,13 @@ export function registerIpcHandlers(
 						describeRecordingSource(process.platform, live as Required<SelectedSource>),
 					);
 				},
-				broadcast: broadcastSelectedSource,
+				broadcast: (committedSource) => {
+					if (committedSource) {
+						if (hasArmedRegion()) armRecordingRegion(null);
+						updateHighlightForSource(committedSource);
+					}
+					broadcastSelectedSource(committedSource);
+				},
 				shouldPersist: shouldPersistSelectedSource,
 			},
 		);
@@ -2339,11 +2345,6 @@ export function registerIpcHandlers(
 			if (sourceSelectorWin) {
 				sourceSelectorWin.close();
 			}
-			// Attach the highlight frame to the chosen window NOW, not when a take starts: the
-			// frame answers "what am I about to record", and having to start a recording to see
-			// it made the answer arrive too late. The rect has to be probed (`GetWindowRect` via
-			// the cursor sampler) because Electron's desktopCapturer reports no bounds on Windows.
-			void updateHighlightForSource(next as SelectedSource);
 		}
 		return next;
 	}
@@ -2779,27 +2780,20 @@ export function registerIpcHandlers(
 	 * digit: the countdown is on screen for a few seconds, and a window that is moved during them
 	 * used to leave the digits behind (their window is placed once, at show time).
 	 */
-	function centerCountdownOnRecordedWindow(overlayWindow: BrowserWindow) {
-		const target = getWindowHighlightRect();
-		if (!target) return;
-		const [width, height] = overlayWindow.getSize();
-		const next = {
-			x: Math.round(target.x + (target.width - width) / 2),
-			y: Math.round(target.y + (target.height - height) / 2),
-			width,
-			height,
-		};
-		const current = overlayWindow.getBounds();
-		if (
-			Math.abs(current.x - next.x) < 2 &&
-			Math.abs(current.y - next.y) < 2 &&
-			current.width === width &&
-			current.height === height
-		) {
-			return;
-		}
-		overlayWindow.setBounds(next);
+	function centerCountdownOnRecordedWindow(
+		overlayWindow: BrowserWindow,
+		target = getWindowHighlightRect() ??
+			(getSelectedDisplay() ?? screen.getPrimaryDisplay()).workArea,
+	) {
+		positionCountdownOverlay(overlayWindow, target);
 	}
+
+	onWindowHighlightBoundsChanged((bounds) => {
+		const overlay = getCountdownOverlayWindow?.();
+		if (overlay && !overlay.isDestroyed() && overlay.isVisible()) {
+			centerCountdownOnRecordedWindow(overlay, bounds);
+		}
+	});
 
 	/**
 	 * Mirrors the on-screen countdown into the bar.
@@ -2821,10 +2815,8 @@ export function registerIpcHandlers(
 			return;
 		}
 
-		// Centre the countdown on the window being recorded, not on the screen: the user is
-		// looking at that window when the take starts, and a "3" in the middle of a 4K desktop is
-		// easy to miss. The rect comes from the highlight frame, which selection already placed.
-		centerCountdownOnRecordedWindow(overlayWindow);
+		// Ensure the idle sampler is following the selected source before the first digit.
+		syncHighlightToSelectedSource();
 
 		// Wait for the first frame before showing, else Chromium flashes a black
 		// rectangle because it hasn't rendered any pixels yet.
@@ -2834,6 +2826,8 @@ export function registerIpcHandlers(
 			});
 		}
 
+		if (overlayWindow.isDestroyed()) return;
+		centerCountdownOnRecordedWindow(overlayWindow);
 		if (!overlayWindow.isVisible()) {
 			overlayWindow.showInactive();
 		}
@@ -3843,8 +3837,7 @@ export function registerIpcHandlers(
 		hideWindowHighlight();
 		// The cursor goes back to normalising against the display, but an armed region stays armed:
 		// the frame is the only mark on screen of where the take was, and recording that same area
-		// again must not need a redrag. In region mode hideWindowHighlight() redraws it, so this
-		// keeps the frame and leaves the next start-region-recording call with a rect to use.
+		// again must not need a redrag. In region mode hideWindowHighlight() keeps the frame.
 		activeRegionDip = null;
 		const proc = nativeWindowsCaptureProcess;
 		const preferredPath = nativeWindowsCaptureTargetPath;

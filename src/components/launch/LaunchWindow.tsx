@@ -707,12 +707,6 @@ export function LaunchWindow() {
 			if (source) {
 				setSelectedSource(source.name);
 				setHasSelectedSource(true);
-				// Picking a window drops any armed region: the bar must not keep claiming a rectangle
-				// it is no longer going to record.
-				if (source.id.startsWith("window:")) {
-					setRegion(null);
-					setPendingRegion(null);
-				}
 				return;
 			}
 
@@ -787,6 +781,15 @@ export function LaunchWindow() {
 	// two IPC round-trips a second, forever, for a value that is event-driven.
 	useEffect(() => {
 		let cancelled = false;
+		let regionRevision = 0;
+		const applyRegion = (armed: Awaited<ReturnType<typeof window.electronAPI.getArmedRegion>>) => {
+			setRegion(armed);
+			setPendingRegion(armed);
+		};
+		const stopRegion = window.electronAPI?.onArmedRegionChanged?.((armed) => {
+			regionRevision++;
+			applyRegion(armed);
+		});
 
 		const refreshSelectedSource = async () => {
 			if (!window.electronAPI) {
@@ -800,14 +803,9 @@ export function LaunchWindow() {
 					// A region dragged in the last session was re-armed by the main process before
 					// this ran: adopt it as the selection, or the bar claims nothing is picked while
 					// a rectangle is on screen and Record would open the picker instead.
-					const armed = await window.electronAPI.getArmedRegion?.().catch(() => null);
-					if (!cancelled && armed) {
-						setRegion(armed);
-						setPendingRegion(armed);
-					} else if (!cancelled && source) {
-						// Picking a window earlier in this session cleared the region deliberately.
-						setRegion(null);
-					}
+					const revision = regionRevision;
+					const armed = await window.electronAPI.getArmedRegion?.();
+					if (!cancelled && revision === regionRevision) applyRegion(armed ?? null);
 					// Ask main to attach the highlight frame to whatever is selected, whoever picked
 					// it: a remembered source restored at launch never goes through the picker, and
 					// the frame has to be on the window before the user presses record.
@@ -823,9 +821,10 @@ export function LaunchWindow() {
 
 		return () => {
 			cancelled = true;
+			stopRegion?.();
 			window.removeEventListener("focus", refreshSelectedSource);
 		};
-	}, [applySelectedSource]);
+	}, [applySelectedSource, setPendingRegion]);
 
 	// The countdown on the recorded display, mirrored into the button. One tick in main feeds both,
 	// so the bar cannot drift a digit behind the number the user is watching on screen.
@@ -1203,23 +1202,10 @@ export function LaunchWindow() {
 	// then arms the hook: the next take records only the rectangle, and a cancelled pick (null)
 	// puts the bar back to recording the whole display.
 	const pickRegion = useCallback(() => {
-		// The picker opens over the display under the pointer: the HUD only knows the source NAME.
 		void window.electronAPI
 			?.openRegionPicker?.(null)
-			.then((rect) => {
-				setRegion(rect ?? null);
-				setPendingRegion(rect ?? null);
-				if (rect) {
-					const displayId = String(rect.displayId);
-					void window.electronAPI?.selectSource?.({
-						id: `screen:${displayId}:0`,
-						name: defaultSourceName,
-						display_id: displayId,
-					} as unknown as Parameters<NonNullable<typeof window.electronAPI.selectSource>>[0]);
-				}
-			})
 			.catch((err) => console.warn("[hud] region picker failed:", err));
-	}, [setPendingRegion]);
+	}, []);
 
 	const openRecordingsFolder = useCallback(() => {
 		void window.electronAPI

@@ -18,6 +18,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { app, BrowserWindow, ipcMain, screen } from "electron";
+import { setWindowProbeOverlay } from "./regionWindowProbe";
 
 const REGION_PICKER_WINDOW_TYPE = "region-picker";
 
@@ -39,6 +40,11 @@ type RegionRect = {
 type Rect = { x: number; y: number; width: number; height: number };
 
 let pickerWindow: BrowserWindow | null = null;
+let pickerGeneration = 0;
+
+export function getRegionPickerGeneration(): number {
+	return pickerGeneration;
+}
 /** Resolves the promise `openRegionPicker` handed out; null while no pick is in flight. */
 let settlePick: ((rect: RegionRect | null) => void) | null = null;
 /** The virtual desktop the picker covers, in DIPs, so a window-relative rect can be made absolute. */
@@ -66,6 +72,7 @@ function finish(rect: RegionRect | null) {
 	settlePick = null;
 	const win = pickerWindow;
 	pickerBounds = null;
+	setWindowProbeOverlay(null);
 	if (win && !win.isDestroyed()) {
 		// Hide, never destroy: a full-desktop transparent window being created and torn down is a
 		// DWM repaint of every monitor (visible as a flicker), and creating it again costs the
@@ -97,6 +104,7 @@ export function openRegionPicker(): Promise<RegionRect | null> {
 		finish(null);
 	}
 
+	pickerGeneration++;
 	const desktop = virtualDesktopBounds();
 
 	return new Promise((resolve) => {
@@ -105,6 +113,8 @@ export function openRegionPicker(): Promise<RegionRect | null> {
 		if (pickerWindow && !pickerWindow.isDestroyed()) {
 			// Warm reuse: same window, new bounds, no window construction and no DWM repaint.
 			pickerWindow.setBounds(desktop, false);
+			setWindowProbeOverlay(getRegionPickerHandle());
+			pickerWindow.webContents.send("region-picker-reset");
 			pickerWindow.show();
 			pickerWindow.focus();
 			return;
@@ -115,6 +125,7 @@ export function openRegionPicker(): Promise<RegionRect | null> {
 			width: desktop.width,
 			height: desktop.height,
 			frame: false,
+			show: false,
 			transparent: true,
 			resizable: false,
 			movable: false,
@@ -137,10 +148,7 @@ export function openRegionPicker(): Promise<RegionRect | null> {
 		win.on("closed", () => {
 			if (pickerWindow === win) {
 				pickerWindow = null;
-				pickerBounds = null;
-				const abandoned = settlePick;
-				settlePick = null;
-				abandoned?.(null);
+				finish(null);
 			}
 		});
 		if (VITE_DEV_SERVER_URL) {
@@ -151,10 +159,12 @@ export function openRegionPicker(): Promise<RegionRect | null> {
 			});
 		}
 		win.once("ready-to-show", () => {
+			if (pickerWindow !== win || !settlePick) return;
 			win.show();
 			win.focus();
 		});
 		pickerWindow = win;
+		setWindowProbeOverlay(getRegionPickerHandle());
 	});
 }
 
@@ -167,12 +177,7 @@ export function registerRegionPickerIpc(): void {
 			finish(null);
 			return;
 		}
-		// The renderer reports ABSOLUTE virtual-desktop DIPs (MouseEvent.screenX), not offsets inside
-		// the picker window: the window spans every display and the OS may move it, so adding its
-		// origin is what put the confirmed frame off screen.
-		// Window coordinates from the renderer, absolute here: the renderer cannot know where its
-		// window sits, and mixing in screenX is what made the offset grow with distance on a scaled
-		// display.
+		// Convert the renderer's client coordinates using the window's current DIP origin.
 		const origin = pickerWindow && !pickerWindow.isDestroyed() ? pickerWindow.getBounds() : bounds;
 		const absolute = {
 			x: Math.round(origin.x + rect.x),
@@ -230,12 +235,12 @@ export function registerRegionPickerIpc(): void {
 /** The overlay window's bounds in DIPs, or null when it is not open. */
 export function getRegionPickerBounds(): Electron.Rectangle | null {
 	const win = pickerWindow;
-	if (!win || win.isDestroyed()) return null;
+	if (!settlePick || !win || win.isDestroyed()) return null;
 	return win.getBounds();
 }
 
 /** The overlay's native window handle, for the window-at probe's process filter. */
-export function getRegionPickerHandle(): number | null {
+function getRegionPickerHandle(): number | null {
 	const win = pickerWindow;
 	if (!win || win.isDestroyed()) return null;
 	const buffer = win.getNativeWindowHandle();

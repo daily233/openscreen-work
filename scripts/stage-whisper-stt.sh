@@ -24,6 +24,8 @@ TAG="${1:?usage: stage-whisper-stt.sh <platform-arch tag>}"
 ARTIFACT="whisper-stt-${TAG}"
 DEST="electron/native/bin/${TAG}"
 REPO="${GITHUB_REPOSITORY:-getopenscreen/openscreen}"
+BIN="${DEST}/whisper-stt-server"
+if [[ "${TAG}" == win32-* ]]; then BIN+=".exe"; fi
 
 # Asserts that GCC's OpenMP runtime travelled with the binaries, on Linux only.
 #
@@ -67,7 +69,7 @@ EOF
 
 # A locally built binary wins: `npm run build:whisper-binaries` puts one here,
 # and a developer testing a change should not have it silently replaced by CI's.
-if compgen -G "${DEST}/whisper-stt-server*" > /dev/null; then
+if [ -f "${BIN}" ]; then
   echo "whisper-stt-server already present in ${DEST} — leaving it alone."
   # Checked on this path too: it is the one a developer takes, and a local
   # whisper build predating the staging change would otherwise package an
@@ -193,8 +195,7 @@ cp -v "${TMP}/${ARTIFACT}"/* "${DEST}/"
 
 # Verify what we actually staged rather than trusting the copy: this is the
 # check whose absence is the whole reason for this script.
-BIN="$(find "${DEST}" -maxdepth 1 -name 'whisper-stt-server*' -print -quit)"
-[ -n "${BIN}" ] || { echo "FATAL: no whisper-stt-server binary in ${DEST}" >&2; exit 1; }
+[ -f "${BIN}" ] || { echo "FATAL: missing ${BIN}" >&2; exit 1; }
 [ "${TAG#win32}" = "${TAG}" ] && chmod +x "${BIN}"
 
 # Before the load check below, not after: if libgomp did not travel with the

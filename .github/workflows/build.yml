@@ -27,15 +27,23 @@ jobs:
       - name: Setup Node.js & Rust
         uses: ./.github/actions/setup
 
-      - name: Stage whisper-stt binaries (optional if not yet built)
+      - name: Stage required whisper-stt binaries
         shell: bash
-        continue-on-error: true
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: bash scripts/stage-whisper-stt.sh win32-x64
 
       - name: Build Windows app (x64)
         run: npm run build:win -- --x64 --publish never
+
+      - name: Verify packaged whisper-stt helper
+        shell: pwsh
+        run: |
+          $version = (Get-Content -Raw package.json | ConvertFrom-Json).version
+          $helper = "release/$version/win-unpacked/resources/electron/native/bin/win32-x64/whisper-stt-server.exe"
+          if (!(Test-Path -LiteralPath $helper -PathType Leaf)) {
+            throw "Missing packaged STT helper: $helper"
+          }
 
       - name: Publish Windows x64 installer to GitHub Release
         shell: pwsh

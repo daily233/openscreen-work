@@ -100,6 +100,7 @@ export function watchWindowBounds(handle: number): void {
 	watchedHandle = handle;
 	const child = spawn(exe, [String(WATCH_INTERVAL_MS), String(handle)], {
 		stdio: ["ignore", "pipe", "ignore"],
+		windowsHide: true,
 	}) as Watcher;
 	watcher = child;
 	log(`watching handle=${handle} exe=${exe}`);
@@ -158,6 +159,6 @@ export function stopWindowBoundsWatcher(): void {
 	}
 }
 
-export function isWatchingWindowBounds(): boolean {
-	return Boolean(watcher && !watcher.killed);
+export function isWatchingWindowBounds(handle?: number): boolean {
+	return Boolean(watcher && !watcher.killed && (handle === undefined || watchedHandle === handle));
 }

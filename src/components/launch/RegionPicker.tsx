@@ -7,9 +7,8 @@
  * draws it as a snap preview; a click (a press and release without a real drag) selects that
  * window, while a drag still means "this exact rectangle".
  *
- * Coordinates: the preview is drawn in client space, but the ANSWER is absolute virtual-desktop
- * DIPs (MouseEvent.screenX). The window can be moved or resized by the OS mid-session, so
- * window-relative coordinates cannot be trusted to describe a position on the desktop.
+ * The preview and confirmation use picker-relative DIPs. Main converts them using the
+ * current bounds of the picker window.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useScopedT } from "@/contexts/I18nContext";
@@ -35,19 +34,35 @@ export function RegionPicker() {
 	const t = useScopedT("launch");
 	const [start, setStart] = useState<Point | null>(null);
 	const [current, setCurrent] = useState<Point | null>(null);
-	/** Window under the pointer, in ABSOLUTE DIPs, from the native probe. */
+	/** Window under the pointer, in picker-relative DIPs. */
 	const [snap, setSnap] = useState<Rect | null>(null);
 	const dragRef = useRef(false);
-	/** Absolute-DIP position of this window's client origin, learned from the first mouse event. */
-	const originRef = useRef<Point | null>(null);
 	const startRef = useRef<Point | null>(null);
-	const lastHoverRef = useRef(0);
+	const lastHoverRef = useRef(-Infinity);
+	const pickRevision = useRef(0);
+	const hoverProbe = useRef<Promise<Rect | null> | undefined>(undefined);
+	const confirming = useRef(false);
 
 	const rect = start && current ? rectFrom(start, current) : null;
 
-	const cancel = useCallback(() => {
-		void window.electronAPI?.regionPickerCancel?.();
+	const resetPick = useCallback(() => {
+		pickRevision.current++;
+		dragRef.current = false;
+		confirming.current = false;
+		startRef.current = null;
+		lastHoverRef.current = -Infinity;
+		hoverProbe.current = undefined;
+		setStart(null);
+		setCurrent(null);
+		setSnap(null);
 	}, []);
+
+	useEffect(() => window.electronAPI?.onRegionPickerReset?.(resetPick), [resetPick]);
+
+	const cancel = useCallback(() => {
+		resetPick();
+		void window.electronAPI?.regionPickerCancel?.();
+	}, [resetPick]);
 
 	useEffect(() => {
 		const onKeyDown = (event: KeyboardEvent) => {
@@ -61,7 +76,7 @@ export function RegionPicker() {
 	}, [cancel]);
 
 	useEffect(() => {
-		const onMouseUp = (event: MouseEvent) => {
+		const onMouseUp = async (event: MouseEvent) => {
 			if (!dragRef.current) return;
 			dragRef.current = false;
 			const from = startRef.current ?? { x: event.clientX, y: event.clientY };
@@ -69,34 +84,31 @@ export function RegionPicker() {
 			const moved = dragged.width >= MIN_DRAG_PX || dragged.height >= MIN_DRAG_PX;
 			if (moved) {
 				// A real drag is a rectangle: never silently upgraded to the window it happened over.
+				resetPick();
 				void window.electronAPI?.regionPickerConfirm?.(dragged);
 				return;
 			}
-			// A click snaps to the window under it; with no window there is nothing to confirm.
-			void window.electronAPI
-				?.regionWindowAt?.(event.clientX, event.clientY)
-				.then((hit) => {
-					if (hit) {
-						void window.electronAPI?.regionPickerConfirm?.(hit);
-					}
-					setStart(null);
-					setCurrent(null);
-					setSnap(null);
-				})
-				.catch(() => {
-					setStart(null);
-					setCurrent(null);
-				});
+			// Let the last hover probe finish before asking for the exact click position.
+			confirming.current = true;
+			const revision = pickRevision.current;
+			try {
+				await hoverProbe.current?.catch(() => null);
+				if (revision !== pickRevision.current) return;
+				const hit = await window.electronAPI
+					?.regionWindowAt?.(event.clientX, event.clientY)
+					.catch(() => null);
+				if (revision === pickRevision.current && hit) {
+					void window.electronAPI?.regionPickerConfirm?.(hit);
+				}
+			} finally {
+				if (revision === pickRevision.current) resetPick();
+			}
 		};
 		window.addEventListener("mouseup", onMouseUp);
 		return () => window.removeEventListener("mouseup", onMouseUp);
-	}, []);
+	}, [resetPick]);
 
 	const onMouseMove = (event: React.MouseEvent) => {
-		originRef.current = {
-			x: event.screenX - event.clientX,
-			y: event.screenY - event.clientY,
-		};
 		if (dragRef.current) {
 			setCurrent({ x: event.clientX, y: event.clientY });
 			return;
@@ -104,12 +116,25 @@ export function RegionPicker() {
 		// Hover: ask for the window under the pointer, rate-limited. Dropped answers are fine —
 		// the preview is a convenience, and a queue would trail behind the pointer.
 		const now = performance.now();
-		if (now - lastHoverRef.current < HOVER_INTERVAL_MS) return;
+		if (
+			confirming.current ||
+			hoverProbe.current ||
+			now - lastHoverRef.current < HOVER_INTERVAL_MS
+		) {
+			return;
+		}
 		lastHoverRef.current = now;
-		void window.electronAPI
-			?.regionWindowAt?.(event.clientX, event.clientY)
-			.then((hit) => setSnap(hit))
-			.catch(() => undefined);
+		const revision = pickRevision.current;
+		const probe = window.electronAPI?.regionWindowAt?.(event.clientX, event.clientY);
+		hoverProbe.current = probe;
+		void probe
+			?.then((hit) => {
+				if (revision === pickRevision.current) setSnap(hit);
+			})
+			.catch(() => undefined)
+			.finally(() => {
+				if (hoverProbe.current === probe) hoverProbe.current = undefined;
+			});
 	};
 
 	const preview = rect ?? snap;
@@ -122,12 +147,9 @@ export function RegionPicker() {
 			className="fixed inset-0 select-none overflow-hidden"
 			style={{ cursor: "crosshair", background: "rgba(0,0,0,0.35)" }}
 			onMouseDown={(event) => {
+				if (confirming.current || event.button !== 0) return;
 				dragRef.current = true;
 				startRef.current = { x: event.clientX, y: event.clientY };
-				originRef.current = {
-					x: event.screenX - event.clientX,
-					y: event.screenY - event.clientY,
-				};
 				setStart({ x: event.clientX, y: event.clientY });
 				setCurrent({ x: event.clientX, y: event.clientY });
 			}}

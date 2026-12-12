@@ -27,6 +27,7 @@ const HIGHLIGHT_WINDOW_TYPE = "window-highlight";
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 let highlightWindow: BrowserWindow | null = null;
+let highlightReady = false;
 /** Last applied bounds, in DIPs, so a 30 Hz sample stream does not move the window 30 times a second. */
 let appliedBounds: Electron.Rectangle | null = null;
 
@@ -83,9 +84,15 @@ function ensureWindow(): BrowserWindow {
 			query: { windowType: HIGHLIGHT_WINDOW_TYPE },
 		});
 	}
+	win.once("ready-to-show", () => {
+		if (highlightWindow !== win) return;
+		highlightReady = true;
+		if (appliedBounds && !win.isVisible()) win.showInactive();
+	});
 	win.on("closed", () => {
 		if (highlightWindow === win) {
 			highlightWindow = null;
+			highlightReady = false;
 			appliedBounds = null;
 		}
 	});
@@ -124,12 +131,20 @@ export function updateWindowHighlight(physicalRect: {
 		}
 	appliedBounds = dip;
 	const win = ensureWindow();
-	win.setBounds(dip, false);
-	// Re-asserted on every move: a window that is shown or resized can come back with the default
-	// hit-testing, and a frame that swallows clicks over the window being recorded is worse than
-	// no frame at all.
-	win.setIgnoreMouseEvents(true);
-	if (!win.isVisible()) win.showInactive();
+	const current = win.getBounds();
+	if (current.width !== dip.width || current.height !== dip.height) {
+		win.setBounds(dip, false);
+	} else if (current.x !== dip.x || current.y !== dip.y) {
+		win.setPosition(dip.x, dip.y, false);
+	}
+	if (highlightReady && !win.isVisible()) win.showInactive();
+	highlightBoundsChanged?.(dip);
+}
+
+let highlightBoundsChanged: ((bounds: Electron.Rectangle) => void) | undefined;
+
+export function onWindowHighlightBoundsChanged(callback: (bounds: Electron.Rectangle) => void) {
+	highlightBoundsChanged = callback;
 }
 
 /** The rect the frame is currently on, in DIPs, or null when nothing is outlined. */
@@ -140,10 +155,8 @@ export function getWindowHighlightRect(): Electron.Rectangle | null {
 /**
  * The region the user dragged, in physical screen pixels, while it is armed.
  *
- * A region take selects its display as the source, and every source change runs a highlight sync
- * that hides a display frame. Hiding is the wrong answer while a region is armed, and there are
- * several callers that hide directly, so the guard lives here, in the one function all of them go
- * through, instead of in each caller.
+ * A region take targets the display that contains the selected pixels. Keep the frame visible
+ * across takes until the user explicitly changes the selection.
  */
 type HighlightMode = "none" | "window" | "region";
 let mode: HighlightMode = "none";
@@ -213,9 +226,9 @@ export function reportWindowBounds(rect: {
 	updateWindowHighlight(rect);
 }
 
-/** Selecting a window makes the window the selected thing again, clearing any region. */
+/** Reset the frame when starting to follow a newly selected window. */
 export function selectWindowHighlight(): void {
-	regionRect = null;
+	hideWindowHighlight();
 	mode = "window";
 }
 
@@ -228,15 +241,10 @@ export function clearHighlightSelection(): void {
 
 /** Takes the frame down. Called when a take ends, however it ends. */
 export function hideWindowHighlight(): void {
-	if (mode === "region" && regionRect) {
-		// Re-assert instead of hiding: the region is still the thing being recorded.
-		appliedBounds = null;
-		updateWindowHighlight(regionRect);
-		return;
-	}
+	if (mode === "region") return;
 	appliedBounds = null;
 	const win = highlightWindow;
-	if (win && !win.isDestroyed()) win.hide();
+	if (win && !win.isDestroyed() && win.isVisible()) win.hide();
 }
 
 /**

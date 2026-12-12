@@ -2,6 +2,7 @@ import path from "node:path";
 import { app, type IpcMain, net } from "electron";
 import { planChunks } from "./chunking";
 import { extractMono16kPcm } from "./extractAudio";
+import { resolveBinaryPath } from "./gpuDetector";
 import {
 	alignerPath,
 	cachedAligner,
@@ -253,6 +254,13 @@ export class SttManager {
 	}
 
 	private async prepare(): Promise<void> {
+		const binary = await resolveBinaryPath();
+		if (!binary.path) {
+			throw new Error(
+				"whisper-stt-server binary not found. Install a complete OpenScreen package or build the helper from source.",
+			);
+		}
+		if (this.shuttingDown) throw cancelledError();
 		const modelsDir = this.getModelsDir();
 		this.emit({ phase: "model", model: "whisper", downloadedBytes: 0, totalBytes: 0 });
 		await ensureModels({
@@ -274,6 +282,8 @@ export class SttManager {
 		this.vadModelPath = paths["silero-vad"];
 		try {
 			await this.server.start({
+				binaryPath: binary.path,
+				backend: binary.backend,
 				modelPath: paths.whisper,
 				vadModelPath: paths["silero-vad"],
 			});

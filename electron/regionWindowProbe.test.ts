@@ -2,7 +2,7 @@ import { spawn } from "node:child_process";
 import { EventEmitter } from "node:events";
 import { PassThrough } from "node:stream";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { probeWindowAt, stopWindowProbe } from "./regionWindowProbe";
+import { probeWindowAt, setWindowProbeOverlay, stopWindowProbe } from "./regionWindowProbe";
 
 vi.mock("node:child_process", () => ({ spawn: vi.fn() }));
 vi.mock("electron", () => ({ app: {} }));
@@ -26,6 +26,7 @@ const bounds = { x: 14, y: 20, width: 40, height: 60 };
 describe("region window probe", () => {
 	beforeEach(() => vi.useFakeTimers());
 	afterEach(() => {
+		setWindowProbeOverlay(null);
 		stopWindowProbe();
 		vi.useRealTimers();
 		vi.resetAllMocks();
@@ -41,6 +42,26 @@ describe("region window probe", () => {
 
 		const second = probeWindowAt(14, 20);
 		stale.stdout.write(`${JSON.stringify({ bounds: null })}\n`);
+		fresh.stdout.write(`${JSON.stringify({ bounds })}\n`);
+		await expect(second).resolves.toEqual(bounds);
+	});
+
+	it("uses a fresh probe for a reopened overlay, even if Windows reuses its handle", async () => {
+		const old = queueChild();
+		const fresh = queueChild();
+		setWindowProbeOverlay(42);
+		const first = probeWindowAt(1, 2);
+		setWindowProbeOverlay(null);
+		setWindowProbeOverlay(42);
+		const second = probeWindowAt(14, 20);
+
+		expect(old.kill).toHaveBeenCalledOnce();
+		await expect(first).resolves.toBeNull();
+		expect(spawn).toHaveBeenLastCalledWith(
+			"cursor-sampler.exe",
+			["--window-at", "42"],
+			expect.anything(),
+		);
 		fresh.stdout.write(`${JSON.stringify({ bounds })}\n`);
 		await expect(second).resolves.toEqual(bounds);
 	});

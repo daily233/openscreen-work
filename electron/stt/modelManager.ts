@@ -397,6 +397,9 @@ export interface EnsureModelsOptions {
 	fetcher?: typeof fetch;
 }
 
+/** Time without download progress before a model fetch can be tried again. */
+const MODEL_STALL_MS = 60_000;
+
 /** Ensure the GGML model files are present locally; downloads with progress + retry. */
 export async function ensureModels(opts: EnsureModelsOptions): Promise<void> {
 	const targets = (opts.only ?? (["whisper", "silero-vad"] as SttModelId[])).map((id) => ({
@@ -418,6 +421,7 @@ export async function ensureModels(opts: EnsureModelsOptions): Promise<void> {
 					totalBytes: file.approximateBytes,
 				}),
 			fetcher: opts.fetcher,
+			stallMs: MODEL_STALL_MS,
 		});
 	}
 }
