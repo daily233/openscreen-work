@@ -165,9 +165,7 @@ export function SourceSelector({
 	};
 
 	return (
-		<div
-			className={`${onDismiss ? "h-full" : "h-screen"} flex flex-col ${styles.glassContainer}`}
-		>
+		<div className={`${onDismiss ? "h-full" : "h-screen"} flex flex-col ${styles.glassContainer}`}>
 			<Tabs
 				defaultValue={screenSources.length === 0 ? "windows" : "screens"}
 				className="flex-1 flex flex-col min-h-0"

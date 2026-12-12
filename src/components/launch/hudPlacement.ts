@@ -19,8 +19,13 @@ export function hudPlacement(bar: Rect, area: Rect, vertical: boolean) {
 	const right = area.right - bar.right;
 	const top = bar.top - area.top;
 	const bottom = area.bottom - bar.bottom;
-	const side: "top" | "bottom" | "left" | "right" =
-		vertical ? (right >= left ? "right" : "left") : top >= bottom ? "top" : "bottom";
+	const side: "top" | "bottom" | "left" | "right" = vertical
+		? right >= left
+			? "right"
+			: "left"
+		: top >= bottom
+			? "top"
+			: "bottom";
 	const width = (vertical ? Math.max(left, right) : area.right - area.left) - gap * 2;
 	const height = (vertical ? area.bottom - area.top : Math.max(top, bottom)) - gap * 2;
 	return {

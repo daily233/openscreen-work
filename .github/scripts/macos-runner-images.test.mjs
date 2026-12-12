@@ -14,9 +14,9 @@ const workflows = fs
 	.map((name) => ({ name, text: fs.readFileSync(path.join(workflowsDir, name), "utf8") }));
 
 /** Every macOS runner label a workflow names, wherever it appears — `runs-on:` directly, or a
- *  matrix `os:` that feeds one. Both spellings are in use here.
+ *  matrix `os:` that feeds one.
  *
- *  Every label ON the line, not the first: build.yml picks its image with a ternary inside the
+ *  Every label ON the line, not the first: a workflow can pick its image with a ternary inside the
  *  `runs-on:` expression, so a rule that read only the first match would never see the arm64
  *  half of `matrix.arch == 'x64' && 'macos-15-intel' || 'macos-latest'` — the exact place a
  *  pin could hide from this file. */
@@ -48,7 +48,12 @@ describe("macOS runner images", () => {
 		expect(pinned).toEqual([]);
 	});
 
-	it("allows a pinned Intel image, because no floating one exists", () => {
+	it("reads both runner labels in a conditional even when no workflow uses macOS", () => {
+		const text = "runs-on: ${{ matrix.arch == 'x64' && 'macos-15-intel' || 'macos-latest' }}";
+		expect(macRunnerLabels({ text })).toEqual(["macos-15-intel", "macos-latest"]);
+	});
+
+	it("requires a pinned Intel image when a workflow uses one", () => {
 		// `macos-15-intel` is deliberate: the x64 legs need an Intel runner and GitHub publishes
 		// no `macos-latest-intel`. When Homebrew drops macOS 15 this WILL break the same way,
 		// and the fix is to move to whatever Intel image exists then — not to reach for a
@@ -56,7 +61,6 @@ describe("macOS runner images", () => {
 		const intel = workflows.flatMap((w) =>
 			macRunnerLabels(w).filter((label) => label.endsWith("-intel")),
 		);
-		expect(intel.length).toBeGreaterThan(0);
-		for (const label of intel) expect(label).toMatch(/^macos-\d+-intel$/);
+		expect(intel.filter((label) => !/^macos-\d+-intel$/.test(label))).toEqual([]);
 	});
 });

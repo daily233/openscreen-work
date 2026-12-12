@@ -1637,9 +1637,7 @@ export function LaunchWindow() {
 									saving={saving || !recording}
 									canPause={canPauseRecording}
 									leaving={!takeUiStarted}
-									pauseLabel={
-										paused ? t("tooltips.resumeRecording") : t("tooltips.pauseRecording")
-									}
+									pauseLabel={paused ? t("tooltips.resumeRecording") : t("tooltips.pauseRecording")}
 									restartLabel={t("tooltips.restartRecording")}
 									cancelLabel={t("tooltips.cancelRecording")}
 									onTogglePause={togglePaused}
