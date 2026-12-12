@@ -9,14 +9,21 @@ import {
 	dialog,
 	globalShortcut,
 	ipcMain,
-	Menu,
 	type NativeImage,
+	nativeImage,
 	type Rectangle,
 	safeStorage,
 	screen,
 } from "electron";
 import { activePicker, getRegionPickerBounds, openRegionPicker } from "./regionPicker";
-import { type Preferences, pinScale, type SnipCommand, type SnipMode, translate } from "./snipCore";
+import {
+	discoverModels,
+	type Preferences,
+	pinScale,
+	type SnipCommand,
+	type SnipMode,
+	translate,
+} from "./snipCore";
 import { recognize } from "./winOcr";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -126,11 +133,31 @@ export function registerSnips(config: Preferences, main: () => BrowserWindow | n
 		if (pinChanged && config.pinShortcut) globalShortcut.unregister(config.pinShortcut);
 		Object.assign(config, next);
 	}
+	const pins = new Set<BrowserWindow>();
+	function decode(url: string) {
+		if (!url.startsWith("data:image/png;base64,")) throw Error("需要 PNG 图片");
+		const image = nativeImage.createFromDataURL(url);
+		if (image.isEmpty()) throw Error("无法解码图片");
+		return image;
+	}
+	async function output(win: BrowserWindow, image: NativeImage, action: SnipCommand["action"]) {
+		if (action === "read") return { text: await recognize(image.toPNG()) };
+		if (action === "copy") clipboard.writeImage(image);
+		else if (action === "save") {
+			const { filePath } = await dialog.showSaveDialog(win, {
+				defaultPath: "截图-" + Date.now() + ".png",
+				filters: [{ name: "PNG", extensions: ["png"] }],
+			});
+			if (!filePath) return {};
+			await fs.promises.writeFile(filePath, image.toPNG());
+		} else return {};
+		return { done: true };
+	}
 	function open(mode: SnipMode, shot?: Shot) {
 		const pin = mode === "pin";
 		const rect = shot?.rect;
 		const width = pin && rect ? rect.width : 480;
-		const height = pin && rect ? rect.height : mode === "settings" ? 620 : 452;
+		const height = pin && rect ? rect.height : 620;
 		const position = pin && rect ? { x: rect.x, y: rect.y } : {};
 		const win = new BrowserWindow({
 			width,
@@ -151,8 +178,24 @@ export function registerSnips(config: Preferences, main: () => BrowserWindow | n
 			},
 		});
 		win.setAlwaysOnTop(true, "screen-saver");
-		let scale = 1,
-			opacity = 1;
+		let opacity = 1;
+		// Never use a rounded native window measurement as the next requested size.
+		let size = { width, height };
+		if (pin) pins.add(win);
+		function original(image: NativeImage) {
+			const [x, y] = win.getPosition();
+			const factor = screen.getDisplayNearestPoint({ x, y }).scaleFactor;
+			const pixels = image.getSize();
+			return {
+				width: Math.max(1, Math.round(pixels.width / factor)),
+				height: Math.max(1, Math.round(pixels.height / factor)),
+			};
+		}
+		function resize(w: number, h: number) {
+			size = { width: Math.max(1, Math.round(w)), height: Math.max(1, Math.round(h)) };
+			win.setSize(size.width, size.height, false);
+		}
+
 		async function handle(cmd: SnipCommand) {
 			const { action } = cmd;
 			if (action === "init")
@@ -167,63 +210,66 @@ export function registerSnips(config: Preferences, main: () => BrowserWindow | n
 				win.close();
 				return;
 			}
+			if (mode === "settings" && action === "models" && cmd.provider)
+				return { models: await discoverModels(cmd.provider.base, cmd.provider.key) };
 			if (mode === "settings" && action === "configure" && cmd.config) {
 				configure(cmd.config);
 				win.close();
 				return;
 			}
 			if (!shot) return;
-			if (action === "read") return { text: await recognize(shot.image.toPNG()) };
 			if (action === "submit") return { text: await translate(cmd.text ?? "", config) };
 			if (pin) {
-				if (action === "move") {
-					win.setPosition(Math.round(cmd.x ?? 0), Math.round(cmd.y ?? 0));
-					return;
-				}
-				if (action === "opacity") {
-					opacity = Math.max(0.15, Math.min(1, opacity + (cmd.y ?? 0) * 0.05));
-					win.setOpacity(opacity);
-					return;
-				}
-				if (action === "scale" || action === "reset") {
-					scale = action === "reset" ? 1 : pinScale(scale * 1.1 ** (cmd.y ?? 0));
-					win.setSize(Math.round(width * scale), Math.round(height * scale));
-					return;
+				switch (action) {
+					case "closeAll":
+						for (const item of pins) item.close();
+						return;
+					case "shadow":
+						win.setHasShadow(!!cmd.enabled);
+						return;
+					case "move":
+						// Electron setPosition may round-trip the native bounds on Windows.
+						win.setBounds({ x: Math.round(cmd.x ?? 0), y: Math.round(cmd.y ?? 0), ...size }, false);
+						return;
+					case "resize": {
+						const r = cmd.rect;
+						if (!r || r.width < 1 || r.height < 1) return;
+						size = { width: Math.round(r.width), height: Math.round(r.height) };
+						win.setBounds({ x: Math.round(r.x), y: Math.round(r.y), ...size }, false);
+						return;
+					}
+					case "opacity":
+						opacity = Math.max(0.15, Math.min(1, opacity + (cmd.y ?? 0) * 0.05));
+						win.setOpacity(opacity);
+						return;
+					case "reset":
+					case "scale": {
+						const base = original(shot.image);
+						const scale =
+							action === "reset"
+								? 1
+								: pinScale(cmd.zoom ?? (size.width / base.width) * 1.1 ** (cmd.y ?? 0));
+						resize(base.width * scale, base.height * scale);
+						return;
+					}
+					case "replace": {
+						if (!cmd.image) return;
+						shot.image = decode(cmd.image);
+						const base = original(shot.image);
+						resize(base.width, base.height);
+						return { done: true };
+					}
 				}
 			}
-			if (action === "copy") clipboard.writeImage(shot.image);
-			else if (action === "save") {
-				const { filePath } = await dialog.showSaveDialog(win, {
-					defaultPath: "截图-" + Date.now() + ".png",
-					filters: [{ name: "PNG", extensions: ["png"] }],
-				});
-				if (!filePath) return;
-				await fs.promises.writeFile(filePath, shot.image.toPNG());
-			} else if (action === "pin" || action === "ocr" || action === "translate") open(action, shot);
-			else return;
+			return output(win, cmd.image ? decode(cmd.image) : shot.image, action);
 		}
 		const id = win.webContents.id;
 		handlers.set(id, handle);
-		win.on("closed", () => handlers.delete(id));
+		win.on("closed", () => {
+			pins.delete(win);
+			handlers.delete(id);
+		});
 		win.once("ready-to-show", () => win.show());
-		if (pin)
-			win.webContents.on("context-menu", () => {
-				const items: [string, SnipCommand["action"]][] = [
-					["复制图片", "copy"],
-					["保存图片", "save"],
-					["提取文字", "ocr"],
-					["翻译", "translate"],
-					["重置大小", "reset"],
-					["关闭", "close"],
-				];
-				Menu.buildFromTemplate(
-					items.map(([label, action]) => ({
-						label,
-						click: () =>
-							void handle({ action }).catch((e) => dialog.showErrorBox(label, String(e))),
-					})),
-				).popup({ window: win });
-			});
 		const query = { windowType: "snip" };
 		if (process.env.VITE_DEV_SERVER_URL)
 			void win.loadURL(process.env.VITE_DEV_SERVER_URL + "?windowType=snip");
@@ -260,37 +306,20 @@ export function registerSnips(config: Preferences, main: () => BrowserWindow | n
 				sy = size.height / frame.height;
 			const x = Math.floor((r.x - frame.x) * sx),
 				y = Math.floor((r.y - frame.y) * sy);
-			const image = frame.image.crop({
-				x,
-				y,
-				width: Math.min(size.width - x, Math.max(1, Math.round(r.width * sx))),
-				height: Math.min(size.height - y, Math.max(1, Math.round(r.height * sy))),
-			});
-			const rect = { ...r, x: r.x + desktop.x, y: r.y + desktop.y };
-			switch (cmd.action) {
-				case "read":
-					return { text: await recognize(image.toPNG()) };
-
-				case "copy":
-					clipboard.writeImage(image);
-					break;
-				case "save": {
-					const { filePath } = await dialog.showSaveDialog(picker, {
-						defaultPath: "截图-" + Date.now() + ".png",
-						filters: [{ name: "PNG", extensions: ["png"] }],
+			const image = cmd.image
+				? decode(cmd.image)
+				: frame.image.crop({
+						x,
+						y,
+						width: Math.min(size.width - x, Math.max(1, Math.round(r.width * sx))),
+						height: Math.min(size.height - y, Math.max(1, Math.round(r.height * sy))),
 					});
-					if (!filePath) return {};
-					await fs.promises.writeFile(filePath, image.toPNG());
-					break;
-				}
-				case "pin":
-				case "ocr":
-					open(cmd.action, { image, rect });
-					break;
-				default:
-					return {};
+			const rect = { ...r, x: r.x + desktop.x, y: r.y + desktop.y };
+			if (cmd.action === "pin") {
+				open("pin", { image, rect });
+				return { done: true };
 			}
-			return { done: true };
+			return output(picker, image, cmd.action);
 		}
 		if (event.sender === main()?.webContents) {
 			if (cmd.action === "start") start();

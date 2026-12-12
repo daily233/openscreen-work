@@ -233,6 +233,7 @@ export function RegionPicker() {
 			{frames.map((f) => (
 				<img
 					key={f.x + "," + f.y}
+					data-frozen={f.x + "," + f.y}
 					alt=""
 					draggable={false}
 					src={f.url}
