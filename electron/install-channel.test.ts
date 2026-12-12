@@ -158,14 +158,9 @@ describe("offersUpdateCheck", () => {
 		}
 	});
 
-	// This build ships without the update checker (see updates-disabled.ts), so the rule answers
-	// "no" for every channel and both recording states. The vetoes below are still asserted
-	// because flipping `UPDATES_DISABLED` back to false has to restore upstream's matrix, not
-	// something half-removed.
-	it("offers nothing at all in this build, on any channel", () => {
-		for (const channel of [...PACKAGE_MANAGED, ...SELF_MANAGED]) {
-			expect(offersUpdateCheck(channel, { recording: false })).toBe(false);
-			expect(offersUpdateCheck(channel, { recording: true })).toBe(false);
+	it("offers checks on self-managed channels while idle", () => {
+		for (const channel of SELF_MANAGED) {
+			expect(offersUpdateCheck(channel, { recording: false })).toBe(true);
 		}
 	});
 

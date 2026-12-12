@@ -1,0 +1,50 @@
+import { expect, it, vi } from "vitest";
+import { defaults, mirrored, pinScale, translate } from "./snipCore";
+import { compareVersions } from "./update-checker";
+
+it("clamps pin zoom", () =>
+	expect([0, 0.25, 1, 4, 5].map(pinScale)).toEqual([0.25, 0.25, 1, 4, 4]));
+it("adds a mirror once or connects directly", () => {
+	const url = "https://github.com/daily233/openscreen-work/releases/download/win-x64-latest/a.exe";
+	for (const prefix of ["https://ghfast.top", "https://ghfast.top///"])
+		expect(mirrored(prefix, url)).toBe("https://ghfast.top/" + url);
+	expect(mirrored("", url)).toBe(url);
+});
+it("compares numeric versions and prereleases", () => {
+	expect(compareVersions("2.10.0", "2.3.0")).toBeGreaterThan(0);
+	expect(compareVersions("v2.3.0-rc.1", "2.3.0")).toBeLessThan(0);
+});
+const custom = { ...defaults, base: "https://example.com/v1/", key: "secret", model: "test" };
+it("prefers the configured model", async () => {
+	const request = vi
+		.fn<typeof fetch>()
+		.mockResolvedValue(Response.json({ choices: [{ message: { content: "你好" } }] }));
+	expect(await translate("hello", custom, request)).toBe("你好");
+	expect(request).toHaveBeenCalledTimes(1);
+	expect(request.mock.calls[0][0]).toBe("https://example.com/v1/chat/completions");
+});
+it("falls back on HTTP and network errors without forwarding credentials", async () => {
+	const request = vi
+		.fn<typeof fetch>()
+		.mockResolvedValueOnce(new Response(null, { status: 401 }))
+		.mockRejectedValueOnce(Error())
+		.mockResolvedValueOnce(
+			Response.json({ responseStatus: 200, responseData: { translatedText: "hello" } }),
+		);
+	expect(await translate("你好", custom, request)).toBe("hello");
+	expect(request.mock.calls[1][0]).toContain(
+		"googleapis.com/translate_a/single?client=gtx&sl=auto&tl=en",
+	);
+	expect(request.mock.calls[2][0]).toContain("mymemory.translated.net");
+	for (const [, options] of request.mock.calls.slice(1)) expect(options?.headers).toBeUndefined();
+});
+it("joins Google segments and stops", async () => {
+	const request = vi.fn<typeof fetch>().mockResolvedValue(Response.json([[["你"], ["好"]]]));
+	expect(await translate("hello", defaults, request)).toBe("你好");
+	expect(request).toHaveBeenCalledTimes(1);
+});
+it("reports exhausted providers", async () => {
+	await expect(translate("hello", defaults, vi.fn().mockRejectedValue(Error()))).rejects.toThrow(
+		"翻译失败",
+	);
+});

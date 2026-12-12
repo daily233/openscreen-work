@@ -39,3 +39,18 @@ it("shows a fresh dashed preview after confirming a drag and reopening the picke
 	await waitFor(() => expect(container.querySelector(".border-dashed")).toBeInTheDocument());
 	expect(regionWindowAt).toHaveBeenLastCalledWith(70, 90);
 });
+
+it("switches hints when the same picker is reused for a screenshot and a recording", () => {
+	let reset: ((mode: "snip" | "record") => void) | undefined;
+	vi.stubGlobal("electronAPI", {
+		onRegionPickerReset: (handler: typeof reset) => {
+			reset = handler;
+			return () => undefined;
+		},
+	});
+	const { container } = render(<RegionPicker />);
+	act(() => reset?.("snip"));
+	expect(container).toHaveTextContent("截屏区域");
+	act(() => reset?.("record"));
+	expect(container).toHaveTextContent("recording.regionHint");
+});

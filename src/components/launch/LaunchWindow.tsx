@@ -38,6 +38,7 @@ import {
 	HudRecordingsButton,
 	HudRegionButton,
 	HudSettingsButton,
+	HudSnipButton,
 	HudSourceButton,
 	HudStudioButton,
 	HudSystemAudioButton,
@@ -1576,6 +1577,7 @@ export function LaunchWindow() {
 								onClick={toggleDeviceSettings}
 							/>
 						</div>
+						<HudSnipButton />
 						<HudRegionButton
 							label={t(region ? "recording.regionPicked" : "recording.pickRegion")}
 							onClick={pickRegion}

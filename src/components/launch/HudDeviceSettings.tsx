@@ -159,6 +159,16 @@ export const HudDeviceSettings = memo(function HudDeviceSettings({
 		>
 			<div className={styles.hudModalHeader}>
 				<span className={styles.hudModalTitle}>{labels.title}</span>
+				<button
+					type="button"
+					className="text-xs text-emerald-300"
+					onClick={() => {
+						onClose();
+						void window.electronAPI.snip({ action: "settings" });
+					}}
+				>
+					截屏与更新设置
+				</button>
 				{/* Beside the X, not above it: the panel is the tallest thing the window reserves
 				    room for, so there may be little left over its header. */}
 				<Tooltip content={labels.close} side="left">

@@ -1,3 +1,10 @@
+import { defaults, type Preferences } from "./snipCore";
+import { compareVersions } from "./update-checker";
+
+let useDirectDownload = false;
+export const rollingWindows = process.platform === "win32" && process.arch === "x64";
+export const updatePreferences: Preferences = { ...defaults };
+
 // In-place updates for the artifacts we build and can replace: NSIS, the macOS .app, AppImage,
 // deb, rpm and pacman. Everything else — Microsoft Store, Flathub, Snap, Nix — is filtered out
 // before we get here by `platformOwnsUpdates`; see install-channel.ts for why that is a hard
@@ -63,10 +70,23 @@ export async function checkForSelfUpdate(channel: InstallChannel): Promise<Updat
 	if (!ownsItsUpdates(channel) || !app.isPackaged) return { kind: "unsupported" };
 	try {
 		const autoUpdater = await getUpdater();
+		if (rollingWindows) {
+			const { rollingFeed } = await import("./rollingFeed");
+			autoUpdater.disableDifferentialDownload = true;
+			autoUpdater.setFeedURL({
+				provider: "custom",
+				updateProvider: rollingFeed(updatePreferences, () => useDirectDownload),
+			});
+		}
 		const result = await autoUpdater.checkForUpdates();
 		// null when no feed resolved; equal versions come back with no downloadPromise.
 		const version = result?.updateInfo?.version;
-		if (!version || version === app.getVersion()) return { kind: "current" };
+		if (
+			!version ||
+			result?.isUpdateAvailable === false ||
+			compareVersions(version, app.getVersion()) <= 0
+		)
+			return { kind: "current" };
 		return { kind: "downloaded", version };
 	} catch (error) {
 		// A missing or malformed feed is the expected failure on any release published before
@@ -79,7 +99,18 @@ export async function checkForSelfUpdate(channel: InstallChannel): Promise<Updat
 export async function downloadSelfUpdate(): Promise<UpdateOutcome> {
 	try {
 		const autoUpdater = await getUpdater();
-		await autoUpdater.downloadUpdate();
+		try {
+			await autoUpdater.downloadUpdate();
+		} catch (error) {
+			if (!rollingWindows || updatePreferences.token || !updatePreferences.mirror) throw error;
+			// Resolve the same verified feed again with the origin installer URL.
+			useDirectDownload = true;
+			try {
+				await autoUpdater.downloadUpdate();
+			} finally {
+				useDirectDownload = false;
+			}
+		}
 		return { kind: "downloaded", version: app.getVersion() };
 	} catch (error) {
 		return { kind: "failed", error: error instanceof Error ? error : new Error(String(error)) };

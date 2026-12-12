@@ -1,0 +1,86 @@
+.pin-image {
+	width: 100vw;
+	height: 100vh;
+	max-width: none;
+	cursor: move;
+	border: 1px solid #91eac7;
+	filter: drop-shadow(0 2px 5px #0008);
+}
+
+.snip {
+	height: 100vh;
+	display: flex;
+	flex-direction: column;
+	gap: 12px;
+	padding: 18px;
+	background: #17202d;
+	color: #eef5fa;
+	font: 14px/1.5 system-ui;
+	overflow: auto;
+	border: 1px solid #39465a;
+}
+
+.snip.toolbar {
+	flex-direction: row;
+	justify-content: space-evenly;
+	align-items: center;
+	padding: 4px;
+	gap: 2px;
+}
+
+.snip header,
+.snip label {
+	display: flex;
+	justify-content: space-between;
+	align-items: center;
+}
+
+.snip header {
+	-webkit-app-region: drag;
+	font-weight: 600;
+	font-size: 16px;
+}
+
+.snip button {
+	-webkit-app-region: no-drag;
+	background: #2b394c;
+	border-radius: 7px;
+	padding: 6px 10px;
+	font-size: 13px;
+	white-space: nowrap;
+}
+
+.snip button:hover {
+	background: #385564;
+	color: #85f0ca;
+}
+
+.snip button:disabled {
+	opacity: .5;
+}
+
+.snip textarea,
+.snip input {
+	background: #101824;
+	color: #fff;
+	border: 1px solid #384658;
+	border-radius: 8px;
+	padding: 10px;
+	user-select: text;
+	outline-color: #73dfb8;
+}
+
+.snip textarea {
+	flex: 1;
+	resize: none;
+}
+
+.snip input {
+	width: 68%;
+}
+
+.snip p {
+	color: #a3c1d3;
+	font-size: 13px;
+	overflow-wrap: anywhere;
+}

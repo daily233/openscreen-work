@@ -5,7 +5,7 @@ const childProcess = require("node:child_process");
 const fs = require("node:fs");
 const path = require("node:path");
 
-const REPOSITORY = "getopenscreen/openscreen";
+const REPOSITORY = "daily233/openscreen-work";
 const ASSET_PATTERN = "Openscreen-Linux-*.AppImage.zsync";
 
 function readBuffer(fd, offset, length, limit) {

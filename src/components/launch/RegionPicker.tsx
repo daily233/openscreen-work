@@ -32,6 +32,9 @@ function rectFrom(a: Point, b: Point): Rect {
 
 export function RegionPicker() {
 	const t = useScopedT("launch");
+	const [snipping, setSnipping] = useState(
+		() => new URLSearchParams(window.location.search).get("mode") === "snip",
+	);
 	const [start, setStart] = useState<Point | null>(null);
 	const [current, setCurrent] = useState<Point | null>(null);
 	/** Window under the pointer, in picker-relative DIPs. */
@@ -57,7 +60,14 @@ export function RegionPicker() {
 		setSnap(null);
 	}, []);
 
-	useEffect(() => window.electronAPI?.onRegionPickerReset?.(resetPick), [resetPick]);
+	useEffect(
+		() =>
+			window.electronAPI?.onRegionPickerReset?.((mode) => {
+				setSnipping(mode === "snip");
+				resetPick();
+			}),
+		[resetPick],
+	);
 
 	const cancel = useCallback(() => {
 		resetPick();
@@ -194,7 +204,7 @@ export function RegionPicker() {
 			) : (
 				<div className="absolute inset-0 flex items-center justify-center">
 					<div className="rounded-lg bg-black/70 px-4 py-2 text-sm text-white">
-						{t("recording.regionHint")}
+						{snipping ? "拖动框选截屏区域 · 单击选择窗口 · Esc 取消" : t("recording.regionHint")}
 					</div>
 				</div>
 			)}
