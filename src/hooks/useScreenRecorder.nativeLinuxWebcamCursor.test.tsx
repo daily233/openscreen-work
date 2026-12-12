@@ -150,11 +150,14 @@ describe("useScreenRecorder native Linux prepare", () => {
 		});
 		await settle();
 		expect(api.prepareNativeLinuxRecording).toHaveBeenCalledTimes(1);
+		await settle(7_000);
+		expect(view.result.current.starting).toBe(true);
 
 		await act(async () => {
 			answerPicker({ success: true, recordingId: 42 });
 		});
 		await settle(3_500);
+		expect(view.result.current.starting).toBe(false);
 		expect(api.startNativeLinuxRecording).toHaveBeenCalledTimes(1);
 		expect(api.startNativeLinuxRecording).toHaveBeenCalledWith(
 			expect.objectContaining({ recordingId: 42 }),

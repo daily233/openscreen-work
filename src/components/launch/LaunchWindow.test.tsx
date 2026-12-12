@@ -269,6 +269,8 @@ function stubElectronAPI(getSelectedSource: Window["electronAPI"]["getSelectedSo
 	window.electronAPI = {
 		...window.electronAPI,
 		getSelectedSource,
+		getSources: vi.fn(async () => [displayOneSource]),
+		selectSource: vi.fn(async () => displayOneSource),
 		openSourceSelector: vi.fn(async () => ({ opened: true })),
 		getLastPickedSource: vi.fn(async () => lastPickedSourceName),
 		// Follows the platform under test. Pinned to "darwin" before, which was
@@ -400,6 +402,39 @@ describe("LaunchWindow record button", () => {
 	afterEach(() => {
 		cleanup();
 		vi.unstubAllGlobals();
+	});
+
+	it("opens the Windows picker inline and cancels pending auto-start on dismissal", async () => {
+		platformState.value = "win32";
+		renderLaunchWindow();
+		fireEvent.click(await screen.findByTestId("launch-record-button"));
+		fireEvent.click(await screen.findByTestId("source-selector-cancel-button"));
+		expect(screen.queryByTestId("hud-source-panel")).toBeNull();
+		expect(window.electronAPI.openSourceSelector).not.toHaveBeenCalled();
+
+		fireEvent.click(screen.getByTestId("launch-source-selector-button"));
+		const card = await screen.findByTestId("source-selector-card");
+		emitSelectedSourceChanged(displayOneSource);
+		expect(screen.getByTestId("hud-source-panel")).toBeInTheDocument();
+		expect(recorderState.value.toggleRecording).not.toHaveBeenCalled();
+		fireEvent.click(card);
+		fireEvent.click(screen.getByTestId("source-selector-share-button"));
+		await waitFor(() => expect(screen.queryByTestId("hud-source-panel")).toBeNull());
+		expect(recorderState.value.toggleRecording).not.toHaveBeenCalled();
+	});
+
+	it("starts once after a Windows inline selection requested by Record", async () => {
+		platformState.value = "win32";
+		renderLaunchWindow();
+		fireEvent.click(await screen.findByTestId("launch-record-button"));
+		const card = await screen.findByTestId("source-selector-card");
+		emitSelectedSourceChanged(displayOneSource);
+		expect(screen.getByTestId("hud-source-panel")).toBeInTheDocument();
+		expect(recorderState.value.toggleRecording).not.toHaveBeenCalled();
+		fireEvent.click(card);
+		fireEvent.click(screen.getByTestId("source-selector-share-button"));
+		await waitFor(() => expect(screen.queryByTestId("hud-source-panel")).toBeNull());
+		expect(recorderState.value.toggleRecording).toHaveBeenCalledTimes(1);
 	});
 
 	it("opens the source selector instead of disabling the primary action when no source is selected", async () => {

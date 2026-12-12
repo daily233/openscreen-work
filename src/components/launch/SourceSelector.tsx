@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useScopedT } from "@/contexts/I18nContext";
 import { Button } from "../ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "../ui/tabs";
@@ -12,7 +12,15 @@ interface DesktopSource {
 	appIcon: string | null;
 }
 
-export function SourceSelector() {
+export function SourceSelector({
+	onDismiss,
+	onSelected,
+}: {
+	onDismiss?: () => void;
+	onSelected?: (source: ProcessedDesktopSource) => void;
+}) {
+	const mounted = useRef(false);
+	const [submitting, setSubmitting] = useState(false);
 	const t = useScopedT("launch");
 	const tc = useScopedT("common");
 	const [sources, setSources] = useState<DesktopSource[]>([]);
@@ -55,7 +63,11 @@ export function SourceSelector() {
 	}, []);
 
 	useEffect(() => {
+		mounted.current = true;
 		void fetchSources();
+		return () => {
+			mounted.current = false;
+		};
 	}, [fetchSources]);
 
 	const screenSources = sources.filter((s) => s.id.startsWith("screen:"));
@@ -64,14 +76,26 @@ export function SourceSelector() {
 
 	const handleSourceSelect = (source: DesktopSource) => setSelectedSource(source);
 	const handleShare = async () => {
-		if (selectedSource) await window.electronAPI.selectSource(selectedSource);
+		if (!selectedSource || submitting) return;
+		setSubmitting(true);
+		try {
+			const selected = await window.electronAPI.selectSource(selectedSource);
+			if (!mounted.current) return;
+			if (selected) onSelected?.(selected);
+			else if (onDismiss) await fetchSources();
+		} catch (error) {
+			console.error("Failed to select source:", error);
+			if (mounted.current) await fetchSources();
+		} finally {
+			if (mounted.current) setSubmitting(false);
+		}
 	};
 
 	if (loading) {
 		return (
 			<div
 				className={`h-full flex items-center justify-center ${styles.glassContainer}`}
-				style={{ minHeight: "100vh" }}
+				style={{ minHeight: onDismiss ? "100%" : "100vh" }}
 			>
 				<div className="text-center">
 					<div className="animate-spin duration-500 rounded-[50%] h-6 w-6 border-2 border-b-transparent border-[#10b981] mx-auto mb-2" />
@@ -85,7 +109,7 @@ export function SourceSelector() {
 		return (
 			<div
 				className={`h-full flex items-center justify-center ${styles.glassContainer}`}
-				style={{ minHeight: "100vh" }}
+				style={{ minHeight: onDismiss ? "100%" : "100vh" }}
 			>
 				<div className="max-w-[320px] px-6 text-center">
 					<h2 className="text-sm font-semibold text-[#ffffff]">{t("sourceSelector.emptyTitle")}</h2>
@@ -141,7 +165,9 @@ export function SourceSelector() {
 	};
 
 	return (
-		<div className={`h-screen flex flex-col ${styles.glassContainer}`}>
+		<div
+			className={`${onDismiss ? "h-full" : "h-screen"} flex flex-col ${styles.glassContainer}`}
+		>
 			<Tabs
 				defaultValue={screenSources.length === 0 ? "windows" : "screens"}
 				className="flex-1 flex flex-col min-h-0"
@@ -181,7 +207,7 @@ export function SourceSelector() {
 				<Button
 					data-testid="source-selector-cancel-button"
 					variant="ghost"
-					onClick={() => window.close()}
+					onClick={onDismiss ?? (() => window.close())}
 					className="h-9 rounded-[9px] border border-[#333a45] px-4 text-[13px] font-medium text-[#f5f7fa] transition-colors duration-150 hover:bg-white/[0.08] hover:text-[#f5f7fa]"
 				>
 					{tc("actions.cancel")}
@@ -189,7 +215,7 @@ export function SourceSelector() {
 				<Button
 					data-testid="source-selector-share-button"
 					onClick={handleShare}
-					disabled={!selectedSource}
+					disabled={!selectedSource || submitting}
 					className="h-9 rounded-[9px] bg-[#10b981] px-5 text-[13px] font-semibold text-[#08090d] transition-transform duration-150 hover:bg-[#10b981]/85 active:scale-95 disabled:bg-[#232830] disabled:border disabled:border-[#242932] disabled:text-[#565f6b] disabled:opacity-100"
 				>
 					{tc("actions.share")}

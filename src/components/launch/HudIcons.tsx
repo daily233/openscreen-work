@@ -152,11 +152,16 @@ export function RecordGlyph({ recording, className }: { recording: boolean; clas
 			className={className}
 			aria-hidden="true"
 		>
-			{recording ? (
-				<rect x="6.5" y="6.5" width="11" height="11" rx="2.5" fill="currentColor" />
-			) : (
-				<circle cx="12" cy="12" r="7.5" fill="currentColor" />
-			)}
+			<rect
+				x="4.5"
+				y="4.5"
+				width="15"
+				height="15"
+				rx={recording ? 3 : 7.5}
+				fill="currentColor"
+				className="origin-center transition-[rx,transform] duration-200"
+				style={{ transform: recording ? "scale(0.73)" : "scale(1)" }}
+			/>
 		</svg>
 	);
 }

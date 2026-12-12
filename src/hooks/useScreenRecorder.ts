@@ -104,6 +104,7 @@ type UseScreenRecorderReturn = {
 	canPauseRecording: boolean;
 	/** True while the pre-take countdown overlay is up, so the HUD can show progress for it. */
 	countdownActive: boolean;
+	starting: boolean;
 	restartRecording: () => void;
 	cancelRecording: () => void;
 	microphoneEnabled: boolean;
@@ -427,13 +428,14 @@ export function useScreenRecorder(): UseScreenRecorderReturn {
 	const restarting = useRef(false);
 	const countdownRunId = useRef(0);
 	/**
-	 * Held from the press until the countdown shows. Neither `countdownActive` nor
+	 * Held until capture starts, fails or is cancelled. Neither `countdownActive` nor
 	 * `recording` is set before then, and on Linux the portal's picker is up for that
 	 * whole wait: a second press raised a second picker, whose prepare threw away the
 	 * grant the user had just given the first (#1340).
 	 */
 	const countdownStarting = useRef<object | null>(null);
 	const cursorAccessibilityWarningShown = useRef(false);
+	const [starting, setStarting] = useState(false);
 	const [countdownActive, setCountdownActive] = useState(false);
 	const webcamReady = useRef(false);
 	const webcamAcquireId = useRef(0);
@@ -1219,6 +1221,8 @@ export function useScreenRecorder(): UseScreenRecorderReturn {
 	const cancelCountdown = () => {
 		const activeRunId = countdownRunId.current;
 		countdownRunId.current += 1;
+		countdownStarting.current = null;
+		setStarting(false);
 		setCountdownActive(false);
 		void safeHideCountdownOverlay(activeRunId);
 	};
@@ -1712,12 +1716,14 @@ export function useScreenRecorder(): UseScreenRecorderReturn {
 		if (countdownActive || recording || countdownStarting.current) {
 			return;
 		}
-		const starting = {};
-		countdownStarting.current = starting;
+		const attempt = {};
+		countdownStarting.current = attempt;
+		setStarting(true);
 		try {
 			await runRecordCountdown();
 		} finally {
-			if (countdownStarting.current === starting) {
+			if (countdownStarting.current === attempt) {
+				setStarting(false);
 				countdownStarting.current = null;
 			}
 		}
@@ -1821,7 +1827,6 @@ export function useScreenRecorder(): UseScreenRecorderReturn {
 		}
 
 		// From here `countdownActive` takes over, and a press cancels the countdown.
-		countdownStarting.current = null;
 		setCountdownActive(true);
 
 		let overlayHiddenBeforeStart = false;
@@ -2610,6 +2615,7 @@ export function useScreenRecorder(): UseScreenRecorderReturn {
 		togglePaused,
 		canPauseRecording,
 		countdownActive,
+		starting,
 		restartRecording,
 		cancelRecording,
 		microphoneEnabled,

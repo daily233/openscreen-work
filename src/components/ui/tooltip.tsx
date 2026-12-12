@@ -102,7 +102,7 @@ const Tooltip = React.forwardRef<
 		 */
 		sideOffset?: number;
 		/** Keeps the tooltip this far from the viewport's edges. */
-		collisionPadding?: number;
+		collisionPadding?: React.ComponentProps<typeof TooltipPrimitive.Content>["collisionPadding"];
 		className?: string;
 		/** Controlled, for a caller that must measure something at the moment the tooltip opens. */
 		open?: boolean;

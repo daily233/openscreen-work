@@ -105,13 +105,10 @@ test.describe("Windows native checklist smoke tests", () => {
 			await expect(hudWindow.getByTestId("launch-microphone-button")).toBeEnabled();
 
 			await hudWindow.getByTestId("launch-source-selector-button").click();
-			const sourceWindow = await app.waitForEvent("window", {
-				predicate: (w) => w.url().includes("windowType=source-selector"),
-				timeout: 15_000,
-			});
-			await sourceWindow.waitForLoadState("domcontentloaded");
+			const sourcePanel = hudWindow.getByTestId("hud-source-panel");
+			await expect(sourcePanel).toBeVisible();
 
-			const cards = sourceWindow.getByTestId("source-selector-card");
+			const cards = sourcePanel.getByTestId("source-selector-card");
 			await expect.poll(() => cards.count(), { timeout: 15_000 }).toBeGreaterThan(0);
 
 			const thumbnails = await cards.locator("img").evaluateAll((imgs) =>
@@ -122,20 +119,21 @@ test.describe("Windows native checklist smoke tests", () => {
 			);
 			expect(thumbnails.some((item) => item.alt && item.src?.startsWith("data:image"))).toBe(true);
 
-			const hasScreen = await sourceWindow
+			const hasScreen = await sourcePanel
 				.locator('[data-testid="source-selector-card"][data-source-kind="screen"]')
 				.count()
 				.then((count) => count > 0);
-			const hasWindow = await sourceWindow
+			const hasWindow = await sourcePanel
 				.locator('[data-testid="source-selector-card"][data-source-kind="window"]')
 				.count()
 				.then((count) => count > 0);
 			expect(hasScreen || hasWindow).toBe(true);
 
-			await expect(sourceWindow.getByTestId("source-selector-share-button")).toBeDisabled();
+			await expect(sourcePanel.getByTestId("source-selector-share-button")).toBeDisabled();
 			await cards.first().click();
-			await expect(sourceWindow.getByTestId("source-selector-share-button")).toBeEnabled();
-			await sourceWindow.getByTestId("source-selector-share-button").click();
+			await expect(sourcePanel.getByTestId("source-selector-share-button")).toBeEnabled();
+			await sourcePanel.getByTestId("source-selector-share-button").click();
+			await expect(sourcePanel).toBeHidden();
 
 			await expect
 				.poll(
@@ -182,20 +180,14 @@ test.describe("Windows native checklist smoke tests", () => {
 			await hudWindow.waitForLoadState("domcontentloaded");
 			await dismissLanguagePrompt(hudWindow);
 
-			// A second window keeps the window list non-empty while the HUD is torn
-			// down below — emptying it fires window-all-closed, which quits the app.
-			await hudWindow.getByTestId("launch-source-selector-button").click();
-			await app.waitForEvent("window", {
-				predicate: (w) => w.url().includes("windowType=source-selector"),
-				timeout: 15_000,
-			});
-
 			// Recreate the HUD through the app's own path (second-instance →
 			// showMainWindow → createHudOverlayWindow) with the native call taped.
 			// Nothing awaits between the tape going on and the snapshot coming off,
 			// so no IPC from the renderer can slip into it: what comes back is
 			// construction, and construction only.
 			const duringConstruction = await app.evaluate(({ app: electronApp, BrowserWindow }) => {
+				// Keep the app alive across HUD destruction without relying on the picker.
+				const keeper = new BrowserWindow({ show: false });
 				const tape: Array<{ hud: boolean; args: unknown[] }> = [];
 				const original = BrowserWindow.prototype.setIgnoreMouseEvents;
 				globalThis.__hudTape = tape;
@@ -224,6 +216,7 @@ test.describe("Windows native checklist smoke tests", () => {
 					.find((w) => w.webContents.getURL().includes("windowType=hud-overlay"))
 					?.destroy();
 				electronApp.emit("second-instance");
+				keeper.destroy();
 
 				return tape.slice();
 			});

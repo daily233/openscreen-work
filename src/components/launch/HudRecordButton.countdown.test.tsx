@@ -30,11 +30,10 @@ describe("HudRecordButton countdown", () => {
 		expect(screen.getByTestId("launch-record-countdown").textContent).toBe("3");
 	});
 
-	it("stays the small pill while a digit is counting", () => {
+	it("reserves the clock width throughout the countdown", () => {
 		renderButton({ starting: true, countdown: 2 });
 		const button = screen.getByTestId("launch-record-button");
-		expect(button.className).toContain("w-[34px]");
-		expect(button.className).not.toContain("w-[78px]");
+		expect(button.className).toContain("w-[78px]");
 		// No clock and no spinner yet: one thing at a time.
 		expect(button.textContent).toBe("2");
 	});
@@ -47,11 +46,19 @@ describe("HudRecordButton countdown", () => {
 		expect(screen.queryByTestId("launch-record-countdown")).toBeNull();
 	});
 
-	it("does not flash the wide pill between the click and the first digit", () => {
+	it("keeps the same width between the click and the first digit", () => {
 		renderButton({ starting: true, countdown: null, countingDone: false });
 		const button = screen.getByTestId("launch-record-button");
-		expect(button.className).toContain("w-[34px]");
+		expect(button.className).toContain("w-[78px]");
 		expect(button.textContent ?? "").not.toContain("00:00");
+	});
+
+	it.each([false, true])("uses a compact vertical layout when recording is %s", (recording) => {
+		renderButton({ vertical: true, recording });
+		const button = screen.getByTestId("launch-record-button");
+		expect(button.className).toContain("flex-col");
+		expect(button.className).toContain("w-[38px]");
+		expect(button.className).toContain("h-[68px]");
 	});
 
 	it("runs the clock once the take is actually recording", () => {
@@ -61,7 +68,9 @@ describe("HudRecordButton countdown", () => {
 
 	it("keeps the same ring and halo from the countdown into the take, so nothing jumps", () => {
 		const { rerender } = renderButton({ starting: true, countdown: 1 });
-		const armed = screen.getByTestId("launch-record-button").className;
+		const button = screen.getByTestId("launch-record-button");
+		const glyph = button.querySelector("rect");
+		const armed = button.className;
 		rerender(
 			<TooltipProvider>
 				<HudRecordButton
@@ -78,7 +87,9 @@ describe("HudRecordButton countdown", () => {
 				/>
 			</TooltipProvider>,
 		);
-		const live = screen.getByTestId("launch-record-button").className;
+		expect(screen.getByTestId("launch-record-button")).toBe(button);
+		expect(button.querySelector("rect")).toBe(glyph);
+		const live = button.className;
 		for (const token of [
 			"ring-2",
 			"ring-[#f87171]",

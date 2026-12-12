@@ -57,11 +57,16 @@ import {
 	computeHudToastsHeight,
 	computeHudWindowSize,
 	HUD_BAR_BOTTOM,
+	HUD_EDGE_SLACK,
 	HUD_GROWTH_RESERVE,
+	HUD_MODAL_MAX_HEIGHT,
 	HUD_POPOVER_GAP,
+	HUD_POPOVER_MAX_HEIGHT,
 	HUD_STACK_GAP,
 } from "./hudGeometry";
+import { hudPlacement, hudWorkArea } from "./hudPlacement";
 import styles from "./LaunchWindow.module.css";
+import { SourceSelector } from "./SourceSelector";
 
 // Locale list is computed once at module load; keeping the reference stable lets
 // the language menu sit behind a memo boundary.
@@ -125,6 +130,7 @@ export function LaunchWindow() {
 		togglePaused,
 		canPauseRecording,
 		countdownActive,
+		starting,
 		restartRecording,
 		cancelRecording,
 		microphoneEnabled,
@@ -166,7 +172,8 @@ export function LaunchWindow() {
 	const [isDeviceSettingsOpen, setIsDeviceSettingsOpen] = useState(false);
 	const [isLanguageMenuOpen, setIsLanguageMenuOpen] = useState(false);
 	// True between the Record click and the take starting.
-	const [recordArmed, setRecordArmed] = useState(false);
+	const [waitingForDevices, setWaitingForDevices] = useState(false);
+	const recordArmed = waitingForDevices || starting || countdownActive;
 	// The on-screen countdown's current digit, mirrored from main so the button can show the same
 	// number the recorded display is showing. Null when no countdown is running.
 	const [countdownValue, setCountdownValue] = useState<number | null>(null);
@@ -180,11 +187,18 @@ export function LaunchWindow() {
 	const takeUiStarted = recording || (recordArmed && countdownFinished);
 
 	useEffect(() => {
-		if (!recordArmed) setCountdownFinished(false);
+		if (!recordArmed) {
+			sawCountdownRef.current = false;
+			setCountdownFinished(false);
+			setCountdownValue(null);
+		}
 	}, [recordArmed]);
 	// Pause / restart / cancel stay mounted for one transition after the take ends, so the
 	// row can shrink away instead of vanishing in the same frame the bar gets narrower.
-	const [transportMounted, setTransportMounted] = useState(false);
+	// Studio occupies 34px. Transport has two or three 32px controls with 2px gaps.
+	// Pause capability resolves when capture opens. Reserve its slot during the handoff.
+	const transportSize = takeUiStarted ? (!recording || canPauseRecording ? 100 : 66) : 34;
+	const [transportMounted, setTransportMounted] = useState(takeUiStarted);
 	// The rectangle the next take records, once the user has dragged one. Null means whole display.
 	const [region, setRegion] = useState<{
 		x: number;
@@ -214,8 +228,14 @@ export function LaunchWindow() {
 	const portalOwnsSource = usePortalOwnsSource();
 
 	const isVertical = trayLayout === "vertical";
-	const isPopoverOpen = isLanguageMenuOpen || isDeviceSettingsOpen;
-	const controlsLocked = recording || saving;
+	const [sourceOpen, setSourceOpen] = useState(false);
+	const sourceTriggerRef = useRef<HTMLButtonElement>(null);
+	const recordAfterSourceSelectionRef = useRef(false);
+	const isPopoverOpen = sourceOpen || isLanguageMenuOpen || isDeviceSettingsOpen;
+	const windowsHud = getPlatform() === "win32";
+	// Reserve both directions before opening a panel. Only the bar is clamped by main.
+	const below = windowsHud && !isVertical ? HUD_MODAL_MAX_HEIGHT + HUD_EDGE_SLACK : 0;
+	const controlsLocked = recording || saving || recordArmed;
 
 	const settingsTriggerRef = useRef<HTMLButtonElement | null>(null);
 	const languageTriggerRef = useRef<HTMLButtonElement | null>(null);
@@ -359,9 +379,11 @@ export function LaunchWindow() {
 	// One dismiss handler for both floating surfaces — they're mutually exclusive,
 	// so a single pointerdown/Escape/blur listener covers the pair instead of two.
 	const closePopovers = useCallback(() => {
+		if (sourceOpen) recordAfterSourceSelectionRef.current = false;
+		setSourceOpen(false);
 		setIsDeviceSettingsOpen(false);
 		setIsLanguageMenuOpen(false);
-	}, []);
+	}, [sourceOpen]);
 
 	useEffect(() => {
 		if (!isPopoverOpen) return;
@@ -369,6 +391,7 @@ export function LaunchWindow() {
 		const handlePointerDown = (event: PointerEvent) => {
 			const target = event.target as Node;
 			const insideTrigger =
+				sourceTriggerRef.current?.contains(target) ||
 				settingsTriggerRef.current?.contains(target) ||
 				languageTriggerRef.current?.contains(target);
 			if (!insideTrigger && !popoverRef.current?.contains(target)) {
@@ -380,7 +403,8 @@ export function LaunchWindow() {
 			if (event.key === "Escape") {
 				// Back to the control that opened it, as the editor's menus do: with focus inside
 				// the popover, unmounting it would drop focus to <body>.
-				(isLanguageMenuOpen ? languageTriggerRef : settingsTriggerRef).current?.focus();
+				const trigger = isLanguageMenuOpen ? languageTriggerRef : settingsTriggerRef;
+				(sourceOpen ? sourceTriggerRef : trigger).current?.focus();
 				closePopovers();
 			}
 		};
@@ -403,7 +427,7 @@ export function LaunchWindow() {
 			window.removeEventListener("keydown", handleEscape);
 			window.removeEventListener("blur", closePopovers);
 		};
-	}, [closePopovers, isPopoverOpen, isLanguageMenuOpen]);
+	}, [closePopovers, isPopoverOpen, isLanguageMenuOpen, sourceOpen]);
 
 	// ---------------------------------------------------------------------------
 	// Overlay window sizing
@@ -435,11 +459,11 @@ export function LaunchWindow() {
 	useLayoutEffect(() => {
 		const anchor = hudAnchorRef.current;
 		if (!anchor) return;
-		anchor.style.setProperty("--hud-bar-bottom", `${HUD_BAR_BOTTOM}px`);
+		anchor.style.setProperty("--hud-bar-bottom", `${HUD_BAR_BOTTOM + below}px`);
 		anchor.style.setProperty("--hud-popover-gap", `${HUD_POPOVER_GAP}px`);
 		anchor.style.setProperty("--hud-stack-gap", `${HUD_STACK_GAP}px`);
 		anchor.style.setProperty("--hud-bar-max-h", hudBarMaxHeightCss());
-	}, []);
+	}, [below]);
 
 	const measureHudSize = useCallback(() => {
 		const barEl = hudBarRef.current;
@@ -480,6 +504,14 @@ export function LaunchWindow() {
 			stackMaxHeight: Math.max(popoverMaxHeight, modalMaxHeight),
 		});
 
+		if (windowsHud) {
+			for (const size of [required, granted]) {
+				size.height += below;
+				// The 448px source grid and its margins must fit on either side.
+				if (isVertical) size.width = Math.max(size.width, Math.ceil(barWidth) + 2 * 480);
+			}
+		}
+
 		const allocated = hudAllocatedSizeRef.current;
 		// A different orientation is a different shape entirely (wide-short vs
 		// narrow-tall), so the previous allocation says nothing useful.
@@ -510,14 +542,14 @@ export function LaunchWindow() {
 		const stackHeight = stackRect.height || barHeight;
 		// Toasts sit above the stack, and they are just as visible: a toast pushed off the top
 		// of the screen is an error nobody reads.
-		setHudToastBottom(computeHudToastBottom(stackHeight));
+		setHudToastBottom(computeHudToastBottom(stackHeight) + below);
 		const visible = addHudToastsToStack(
 			{ width: stackRect.width || barWidth, height: stackHeight },
 			hudToastsHeightRef.current,
 		);
 		const contentFor = (size: { width: number; height: number }) => ({
 			x: (size.width - visible.width) / 2,
-			y: size.height - HUD_BAR_BOTTOM - visible.height,
+			y: size.height - below - HUD_BAR_BOTTOM - visible.height,
 			width: visible.width,
 			height: visible.height,
 		});
@@ -549,7 +581,7 @@ export function LaunchWindow() {
 		allocated.height = granted.height;
 		lastSentHudContentRef.current = grantedContent;
 		window.electronAPI.setHudOverlaySize(granted.width, granted.height, grantedContent);
-	}, [trayLayout]);
+	}, [below, isVertical, trayLayout, windowsHud]);
 
 	// One persistent observer; elements wire themselves up via callback refs as
 	// they mount/unmount. The bar and the notice column size the window; the anchor
@@ -634,6 +666,37 @@ export function LaunchWindow() {
 		popoverRef.current = el;
 	}, []);
 
+	// Absolute children of the transformed anchor stay out of its measured stack.
+	// Opening or scrolling a picker must never move the bar under the pointer.
+	useLayoutEffect(() => {
+		const panel = popoverRef.current;
+		const bar = hudBarRef.current;
+		const anchor = hudAnchorRef.current;
+		if (!windowsHud || !isPopoverOpen || !panel || !bar || !anchor) return;
+		const place = () => {
+			panel.style.position = "absolute";
+			const layout = hudPlacement(bar.getBoundingClientRect(), hudWorkArea(), isVertical);
+			const origin = anchor.getBoundingClientRect();
+			panel.style.maxWidth = `${Math.max(0, layout.width)}px`;
+			const menuCap = isLanguageMenuOpen ? HUD_POPOVER_MAX_HEIGHT : HUD_MODAL_MAX_HEIGHT;
+			const cap = sourceOpen ? 420 : menuCap;
+			panel.style.maxHeight = `${Math.max(0, Math.min(cap, layout.height))}px`;
+			const point = layout.position(panel.offsetWidth, panel.offsetHeight);
+			panel.style.left = `${point.left - origin.left}px`;
+			panel.style.top = `${point.top - origin.top}px`;
+			panel.style.zIndex = "10";
+		};
+		place();
+		const observer = new ResizeObserver(place);
+		observer.observe(panel);
+		observer.observe(anchor);
+		window.addEventListener("resize", place);
+		return () => {
+			observer.disconnect();
+			window.removeEventListener("resize", place);
+		};
+	}, [windowsHud, isVertical, sourceOpen, isLanguageMenuOpen, isPopoverOpen]);
+
 	const hudIgnoreMouseEventsRef = useRef<boolean | undefined>(undefined);
 	const setHudMouseEventsEnabled = useCallback(
 		(enabled: boolean) => {
@@ -700,7 +763,6 @@ export function LaunchWindow() {
 	// Names the last pick in Apple's picker until a new one is made. It is only a name:
 	// `hasSelectedSource` stays false, so Record still opens the picker first.
 	const rememberedSourceName = useRememberedSourceName(hasSelectedSource);
-	const recordAfterSourceSelectionRef = useRef(false);
 
 	const applySelectedSource = useCallback(
 		(source: ProcessedDesktopSource | null) => {
@@ -750,6 +812,7 @@ export function LaunchWindow() {
 			settle = resolve;
 		});
 		startWhenDevicesReadyInFlight.current = pending;
+		setWaitingForDevices(true);
 		void (async () => {
 			try {
 				for (let attempt = 0; attempt < 100; attempt++) {
@@ -768,6 +831,7 @@ export function LaunchWindow() {
 			} finally {
 				if (startWhenDevicesReadyInFlight.current === pending) {
 					startWhenDevicesReadyInFlight.current = null;
+					setWaitingForDevices(false);
 				}
 				settle();
 			}
@@ -848,6 +912,9 @@ export function LaunchWindow() {
 	useEffect(() => {
 		const cleanupSourceChanged = window.electronAPI?.onSelectedSourceChanged?.((source) => {
 			applySelectedSource(source);
+			// Enumeration can refresh a title or restore a remembered source. Only the
+			// inline picker's explicit confirmation may start a Windows take.
+			if (windowsHud || !source) return;
 			if (!recordAfterSourceSelectionRef.current || recording) {
 				return;
 			}
@@ -863,7 +930,7 @@ export function LaunchWindow() {
 			cleanupSourceChanged?.();
 			cleanupSelectorClosed?.();
 		};
-	}, [applySelectedSource, recording, startWhenDevicesReady]);
+	}, [applySelectedSource, recording, startWhenDevicesReady, windowsHud]);
 
 	// Record's last resort before the picker. The mount-time restore is asynchronous, so a click
 	// that lands early sees no selection and used to open the picker for a source the user had
@@ -883,6 +950,12 @@ export function LaunchWindow() {
 	}, [applySelectedSource]);
 
 	const openSourceSelector = useCallback(async () => {
+		if (windowsHud) {
+			setIsDeviceSettingsOpen(false);
+			setIsLanguageMenuOpen(false);
+			setSourceOpen(true);
+			return { opened: true, reason: undefined };
+		}
 		// A missing macOS permission is handled on the main side: it opens the permissions
 		// window and answers `screen-access-required`, so there is nothing to retry here.
 		if (window.electronAPI) {
@@ -890,14 +963,14 @@ export function LaunchWindow() {
 		}
 
 		return { opened: false, reason: "electron-api-unavailable" };
-	}, []);
+	}, [windowsHud]);
 
 	const handleRecordButtonClick = useCallback(
 		(sourceSelectedOverride?: boolean) => {
 			if (saving) {
 				return;
 			}
-			if (recording) {
+			if (recording || countdownActive) {
 				toggleRecording();
 				return;
 			}
@@ -923,6 +996,7 @@ export function LaunchWindow() {
 						await startWhenDevicesReady();
 						return;
 					}
+					if (!recordAfterSourceSelectionRef.current) return;
 					const result = await openSourceSelector().catch(() => ({
 						opened: false,
 						reason: "electron-api-unavailable" as const,
@@ -948,6 +1022,7 @@ export function LaunchWindow() {
 			void startWhenDevicesReady();
 		},
 		[
+			countdownActive,
 			hasSelectedSource,
 			portalOwnsSource,
 			openSourceSelector,
@@ -959,26 +1034,10 @@ export function LaunchWindow() {
 		],
 	);
 	const handleRecordClick = useCallback(() => {
-		// The click has to answer immediately: opening a capture device takes a beat, and a button
-		// that does nothing for a second reads as a missed click. `recordArmed` drives the ring and
-		// the spinner until the take is actually running.
-		setRecordArmed(!recording);
 		// And put the bar in front, so the timer and the stop button are where the user is looking.
 		void window.electronAPI?.bringHudToFront?.().catch(() => undefined);
 		handleRecordButtonClick();
-	}, [handleRecordButtonClick, recording]);
-
-	// Cleared as soon as the take is running (or the arming attempt ended without one). The timer is
-	// only a safety net for a click that never turns into a take: the countdown is three seconds, so
-	// a shorter one switched the button off mid-countdown (`countdownActive` now covers that stretch).
-	useEffect(() => {
-		if (!recordArmed) return;
-		const timer = setTimeout(() => setRecordArmed(false), 6000);
-		return () => clearTimeout(timer);
-	}, [recordArmed]);
-	useEffect(() => {
-		if (recording) setRecordArmed(false);
-	}, [recording]);
+	}, [handleRecordButtonClick]);
 
 	// Mount the transport row while recording, then keep it one transition longer so its
 	// collapse plays before it unmounts.
@@ -1186,9 +1245,10 @@ export function LaunchWindow() {
 
 	const toggleDeviceSettings = useCallback(() => {
 		if (controlsLocked) return;
+		if (sourceOpen) closePopovers();
 		setIsLanguageMenuOpen(false);
 		setIsDeviceSettingsOpen((open) => !open);
-	}, [controlsLocked]);
+	}, [controlsLocked, sourceOpen, closePopovers]);
 
 	const closeDeviceSettings = useCallback(() => {
 		setIsDeviceSettingsOpen(false);
@@ -1242,9 +1302,10 @@ export function LaunchWindow() {
 
 	const toggleLanguageMenu = useCallback(() => {
 		if (saving) return;
+		if (sourceOpen) closePopovers();
 		setIsDeviceSettingsOpen(false);
 		setIsLanguageMenuOpen((open) => !open);
-	}, [saving]);
+	}, [saving, sourceOpen, closePopovers]);
 
 	const handleSelectLocale = useCallback(
 		(nextLocale: string) => {
@@ -1467,7 +1528,8 @@ export function LaunchWindow() {
 								}
 								remembered={!hasSelectedSource && rememberedSourceName !== null}
 								disabled={controlsLocked}
-								onClick={openSourceSelector}
+								triggerRef={sourceTriggerRef}
+								onClick={sourceOpen ? closePopovers : openSourceSelector}
 							/>
 						)}
 
@@ -1543,7 +1605,8 @@ export function LaunchWindow() {
 							recording={recording}
 							paused={paused}
 							saving={saving}
-							starting={recordArmed || countdownActive}
+							vertical={isVertical}
+							starting={recordArmed}
 							countdown={countdownValue}
 							countingDone={countdownFinished}
 							elapsedSeconds={elapsedSeconds}
@@ -1552,29 +1615,39 @@ export function LaunchWindow() {
 							onClick={handleRecordClick}
 						/>
 
-						{!takeUiStarted && (
-							<HudStudioButton
-								disabled={saving}
-								label={t("tooltips.openStudio")}
-								onClick={openStudio}
-							/>
-						)}
+						<div
+							className="shrink-0 overflow-hidden transition-[width,height] duration-200 ease-out"
+							style={{
+								width: isVertical ? 34 : transportSize,
+								height: isVertical ? transportSize : 34,
+							}}
+						>
+							{!takeUiStarted && !transportMounted && (
+								<HudStudioButton
+									disabled={saving}
+									label={t("tooltips.openStudio")}
+									onClick={openStudio}
+								/>
+							)}
 
-						{transportMounted && (
-							<HudRecordingControls
-								vertical={isVertical}
-								paused={paused}
-								saving={saving}
-								canPause={canPauseRecording}
-								leaving={!takeUiStarted}
-								pauseLabel={paused ? t("tooltips.resumeRecording") : t("tooltips.pauseRecording")}
-								restartLabel={t("tooltips.restartRecording")}
-								cancelLabel={t("tooltips.cancelRecording")}
-								onTogglePause={togglePaused}
-								onRestart={restartRecording}
-								onCancel={cancelRecording}
-							/>
-						)}
+							{(takeUiStarted || transportMounted) && (
+								<HudRecordingControls
+									vertical={isVertical}
+									paused={paused}
+									saving={saving || !recording}
+									canPause={canPauseRecording}
+									leaving={!takeUiStarted}
+									pauseLabel={
+										paused ? t("tooltips.resumeRecording") : t("tooltips.pauseRecording")
+									}
+									restartLabel={t("tooltips.restartRecording")}
+									cancelLabel={t("tooltips.cancelRecording")}
+									onTogglePause={togglePaused}
+									onRestart={restartRecording}
+									onCancel={cancelRecording}
+								/>
+							)}
+						</div>
 
 						{!isLinuxHud && (
 							<HudNotesButton
@@ -1625,7 +1698,28 @@ export function LaunchWindow() {
 
 				{(isPopoverOpen || hasNotices) && (
 					// column-reverse: first child sits closest to the bar.
-					<div className={styles.hudAbove}>
+					<div
+						className={styles.hudAbove}
+						style={windowsHud && !hasNotices ? { display: "contents" } : undefined}
+					>
+						{sourceOpen && (
+							<div
+								ref={setPopoverEl}
+								data-hud-interactive="true"
+								data-testid="hud-source-panel"
+								className="pointer-events-auto h-[420px] w-[448px] animate-in fade-in-0 zoom-in-95 duration-150"
+							>
+								<SourceSelector
+									onDismiss={closePopovers}
+									onSelected={(source) => {
+										const start = recordAfterSourceSelectionRef.current;
+										closePopovers();
+										applySelectedSource(source);
+										if (start && !recording) void startWhenDevicesReady();
+									}}
+								/>
+							</div>
+						)}
 						{isDeviceSettingsOpen && (
 							<HudDeviceSettings
 								showMicrophone={microphoneOffered}

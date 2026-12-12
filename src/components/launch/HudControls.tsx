@@ -11,12 +11,14 @@ import {
 	createContext,
 	memo,
 	type ReactElement,
+	type Ref,
 	useContext,
 	useEffect,
 	useRef,
 	useState,
 } from "react";
 import { moveMenuFocus } from "@/lib/menuKeyboard";
+import { getPlatform } from "@/utils/platformUtils";
 import { formatTimePadded } from "../../utils/timeUtils";
 import { Button } from "../ui/button";
 import { Tooltip } from "../ui/tooltip";
@@ -32,6 +34,7 @@ import {
 	SourceIcon,
 	VolumeIcon,
 } from "./HudIcons";
+import { hudPlacement, hudWorkArea } from "./hudPlacement";
 import styles from "./LaunchWindow.module.css";
 
 // Every control below is a `memo` boundary on purpose. The HUD's root re-renders
@@ -49,28 +52,38 @@ const hudDisabledClasses =
 const hudLockedClasses =
 	"aria-disabled:opacity-50 aria-disabled:cursor-not-allowed aria-disabled:hover:bg-transparent aria-disabled:active:scale-100";
 
-// The bar's orientation decides which side its tooltips open on. A horizontal bar has all the
-// reserve of the transparent window above it, so its tooltips go up. In a vertical bar "up" is
-// over the controls above the one under the pointer, the ones the user reaches for next, so the
-// tooltips go beside it: the bar is centred in a window about 650px wide or more (hudGeometry.ts),
-// so the 260px maximum fits on either side.
 const HudVerticalContext = createContext(false);
 export const HudLayoutProvider = HudVerticalContext.Provider;
 
-// Keeps a tooltip off the window's own edge, where its shadow would be cut.
-
-// Radix places a tooltip against its trigger, but what the eye sees is the bar around it. The
-// bar pads the button, and a vertical bar widens to fit the timer while recording, so a gap
-// measured from the trigger left the tooltip overlapping the bar. The distance to the bar's
-// edge is measured when the tooltip opens (hence the controlled `open`: the offset has to be
-// right in the render that shows it, not one effect later) and added to the primitive's gap.
 function HudTooltip({ content, children }: { content: string; children: ReactElement }) {
-	// Back to the plain anchored tooltip. The self-drawn, pointer-following version could not be
-	// verified here (the HUD is click-through, so hover has to come through the OS cursor poll), and it
-	// introduced a scrollbar. The anchored one is boring and works.
 	const vertical = useContext(HudVerticalContext);
+	const trigger = useRef<HTMLButtonElement>(null);
+	function tooltipPlacement() {
+		const bar = trigger.current?.closest("[data-tray-layout]");
+		if (!bar || getPlatform() !== "win32") return;
+		const area = hudWorkArea();
+		const { side } = hudPlacement(bar.getBoundingClientRect(), area, vertical);
+		return {
+			side,
+			sideOffset: 18,
+			collisionPadding: {
+				left: area.left + 8,
+				top: area.top + 8,
+				right: window.innerWidth - area.right + 8,
+				bottom: window.innerHeight - area.bottom + 8,
+			},
+		};
+	}
+	const [placement, setPlacement] = useState<ReturnType<typeof tooltipPlacement>>();
 	return (
-		<Tooltip content={content} side={vertical ? "right" : "top"}>
+		<Tooltip
+			ref={trigger}
+			content={content}
+			side={placement?.side ?? (vertical ? "right" : "top")}
+			sideOffset={placement?.sideOffset}
+			collisionPadding={placement?.collisionPadding}
+			onOpenChange={(open) => setPlacement(open ? tooltipPlacement() : undefined)}
+		>
 			{children}
 		</Tooltip>
 	);
@@ -174,6 +187,7 @@ export const HudTrayLayoutButton = memo(function HudTrayLayoutButton({
 });
 
 export const HudSourceButton = memo(function HudSourceButton({
+	triggerRef,
 	vertical,
 	label,
 	tooltip,
@@ -182,6 +196,7 @@ export const HudSourceButton = memo(function HudSourceButton({
 	onClick,
 }: {
 	vertical: boolean;
+	triggerRef?: Ref<HTMLButtonElement>;
 	/** The source's name: what the button shows, and its accessible name. */
 	label: string;
 	/** What a click does, which the name alone does not say. */
@@ -195,6 +210,7 @@ export const HudSourceButton = memo(function HudSourceButton({
 		<HudTooltip content={tooltip}>
 			<button
 				type="button"
+				ref={triggerRef}
 				data-testid="launch-source-selector-button"
 				data-remembered={remembered || undefined}
 				className={`flex h-[34px] shrink-0 items-center gap-[7px] rounded-[10px] border-0 bg-transparent ${
@@ -381,6 +397,7 @@ export const HudCursorButton = memo(function HudCursorButton({
 });
 
 export const HudRecordButton = memo(function HudRecordButton({
+	vertical = false,
 	recording,
 	paused,
 	saving,
@@ -392,6 +409,7 @@ export const HudRecordButton = memo(function HudRecordButton({
 	savingLabel,
 	onClick,
 }: {
+	vertical?: boolean;
 	recording: boolean;
 	paused: boolean;
 	saving: boolean;
@@ -413,74 +431,53 @@ export const HudRecordButton = memo(function HudRecordButton({
 	savingLabel: string;
 	onClick: () => void;
 }) {
-	// While a digit is counting down the button is already the wide pill, with the timer parked at
-	// 00:00 under the digit. Expanding it when the digit hits zero would move everything in the bar
-	// a second time, for nothing: the countdown is part of the same "starting" moment.
-	const counting = countdown !== null && (starting || saving);
-	const timerShown = recording || countingDone;
-	// The "arming" ring belongs to the whole wait, not just the digits: dropping it the instant the
-	// clock appears was the jump the countdown handover made. It fades only when the take is real.
-	const armingLook = !saving && (starting || countingDone);
+	// Keep a fixed footprint. Only the glyph and label move inside the button, so the
+	// ResizeObserver never drives a native resize for an intermediate animation frame.
+	const counting = starting && !recording && !saving && countdown !== null;
+	const timerShown = !saving && (recording || (starting && countingDone));
+	const busy = starting || recording || saving;
+	const showLabel = timerShown || (saving && !vertical);
 	return (
-		// The tooltip is the only one: it carries the name, and a native `title` beside it
-		// stacked a second, OS-drawn tooltip on the same button.
 		<HudTooltip content={label}>
 			<button
+				type="button"
 				data-testid="launch-record-button"
 				disabled={saving}
-				// A soft red wash at rest, so the main action reads as one from across the bar.
-				// Both states are a fixed width rather than `auto`, so the pill has exactly two
-				// sizes. The change itself is instant on purpose: a width transition relayouts the
-				// HUD every frame for its whole duration, and each relayout resizes the transparent
-				// overlay window, which is what made the click feel like it stuttered.
-				className={`flex h-[34px] shrink-0 items-center justify-center overflow-hidden rounded-[17px] border-0 transition-[background-color,box-shadow] duration-150 ease-out ${recording || saving || countingDone ? "w-[78px]" : "w-[34px]"} ${hudFocusClasses} ${styles.electronNoDrag} ${
-					saving
-						? "bg-transparent opacity-60 cursor-not-allowed"
-						: armingLook || recording
-							? // One look for the whole take: arming, countdown and recording all keep the filled
-								// ring and its halo. Handing them over used to drop the ring in a single frame,
-								// which read as a jump; with nothing to change, the only motion at the handover
-								// is the pill widening and the clock fading in.
-								`bg-[rgba(248,113,113,0.30)] ring-2 ring-[#f87171] shadow-[0_0_0_4px_rgba(248,113,113,0.18)]${armingLook ? " cursor-progress" : ""}`
-							: "bg-[rgba(248,113,113,0.12)] hover:bg-[rgba(248,113,113,0.22)]"
-				}`}
+				className={`relative flex shrink-0 items-center justify-center overflow-hidden rounded-[17px] border-0 transition-[background-color,box-shadow,opacity] duration-200 ease-out ${vertical ? "h-[68px] w-[38px] flex-col" : "h-[34px] w-[78px]"} ${hudFocusClasses} ${styles.electronNoDrag} ${
+					busy
+						? "bg-[rgba(248,113,113,0.30)] ring-2 ring-[#f87171] shadow-[0_0_0_4px_rgba(248,113,113,0.18)]"
+						: "bg-[rgba(248,113,113,0.12)] hover:bg-[rgba(248,113,113,0.22)]"
+				} ${paused ? "text-amber-400" : "text-[#f87171]"} disabled:opacity-60`}
 				onClick={onClick}
 				aria-label={label}
-				style={{ flex: "0 0 auto" }}
 			>
-				<div
-					className={`flex items-center justify-center ${timerShown || saving ? "gap-1.5" : ""}`}
+				<span
+					aria-hidden="true"
+					className="relative grid size-5 place-items-center transition-transform duration-200"
+					style={{
+						transform: showLabel ? (vertical ? "translateY(-10px)" : "translateX(-20px)") : "",
+					}}
 				>
-					{counting ? (
-						<span
-							data-testid="launch-record-countdown"
-							className="text-[#f87171] text-[13px] font-bold tabular-nums select-none"
-						>
-							{countdown}
-						</span>
-					) : saving || (starting && !countingDone) ? (
-						<div className="animate-spin flex items-center justify-center">
-							{getIcon("spinner", "text-[#f87171]")}
-						</div>
-					) : (
-						<RecordGlyph
-							recording={recording}
-							className={paused ? "text-amber-400" : "text-[#f87171]"}
-						/>
-					)}
-					{saving && (
-						<span className="text-[#f87171] text-xs font-semibold select-none">{savingLabel}</span>
-					)}
-					{/* The clock runs from the moment the digits end, not from when capture opens: the
-					    take is already under way from the user's point of view. */}
-					{timerShown && (
-						<span
-							className={`${paused ? "text-amber-400" : "text-[#f87171]"} inline-block w-[34px] animate-in fade-in-0 slide-in-from-left-1 text-left text-xs font-semibold tabular-nums duration-200`}
-						>
-							{formatTimePadded(recording ? elapsedSeconds : 0)}
-						</span>
-					)}
-				</div>
+					<RecordGlyph
+						recording={timerShown}
+						className={`transition-opacity duration-150 ${counting || saving ? "opacity-0" : ""}`}
+					/>
+					<span
+						data-testid={counting ? "launch-record-countdown" : undefined}
+						className={`absolute text-[13px] font-bold tabular-nums ${counting ? "animate-in fade-in-0 duration-150" : ""}`}
+					>
+						{counting ? countdown : null}
+					</span>
+					<span className={`absolute ${saving ? "animate-spin" : "hidden"}`}>
+						{getIcon("spinner")}
+					</span>
+				</span>
+				<span
+					className={`absolute truncate text-xs font-semibold tabular-nums transition-opacity duration-200 ${vertical ? "bottom-2 max-w-full" : "right-1 max-w-[44px]"} ${showLabel ? "opacity-100" : "opacity-0"}`}
+				>
+					{timerShown ? formatTimePadded(recording ? elapsedSeconds : 0) : null}
+					{saving && !vertical ? savingLabel : null}
+				</span>
 			</button>
 		</HudTooltip>
 	);
@@ -660,9 +657,7 @@ export const HudRecordingControls = memo(function HudRecordingControls({
 
 	return (
 		<div
-			// Opacity and transform only: both are composited, so the pop runs on the GPU and the
-			// HUD window is resized once when the row mounts instead of once per animation frame.
-			className={`shrink-0 ${origin} transition-[opacity,transform] duration-200 ease-out ${open ? "scale-100 opacity-100" : "scale-90 opacity-0"}`}
+			className={`shrink-0 animate-in fade-in-0 ${origin} transition-[opacity,transform] duration-200 ease-out ${open ? "scale-100 opacity-100" : "scale-90 opacity-0"}`}
 			aria-hidden={!open}
 		>
 			<div
@@ -675,7 +670,7 @@ export const HudRecordingControls = memo(function HudRecordingControls({
 							className={hudAuxIconBtnClasses}
 							aria-label={pauseLabel}
 							onClick={onTogglePause}
-							disabled={saving}
+							disabled={saving || leaving}
 						>
 							{getIcon(paused ? "resume" : "pause", paused ? "text-amber-400" : undefined)}
 						</button>
@@ -687,7 +682,7 @@ export const HudRecordingControls = memo(function HudRecordingControls({
 						className={hudAuxIconBtnClasses}
 						aria-label={restartLabel}
 						onClick={onRestart}
-						disabled={saving}
+						disabled={saving || leaving}
 					>
 						{getIcon("restart")}
 					</button>
@@ -698,7 +693,7 @@ export const HudRecordingControls = memo(function HudRecordingControls({
 						className={hudAuxIconBtnClasses}
 						aria-label={cancelLabel}
 						onClick={onCancel}
-						disabled={saving}
+						disabled={saving || leaving}
 					>
 						{getIcon("cancel")}
 					</button>
