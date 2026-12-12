@@ -316,17 +316,6 @@ function setupApplicationMenu() {
 					label: mainT("common", "actions.starOnGithub") || "Star on GitHub",
 					click: runStarOnGithub,
 				},
-				// Omitted entirely — here, in the Help menu and in the tray — where a package
-				// manager owns the update. See `canOfferUpdateCheck`.
-				...(canOfferUpdateCheck()
-					? [
-							{ type: "separator" as const },
-							{
-								label: mainT("common", "actions.checkForUpdates") || "Check for Updates",
-								click: runUpdateCheck,
-							},
-						]
-					: []),
 				{ type: "separator" },
 				{
 					role: "services",
@@ -455,21 +444,10 @@ function setupApplicationMenu() {
 		},
 	);
 
-	// Windows and Linux have no app menu, so the two items macOS keeps there — About and the
-	// update check — live under Help, which is where those platforms look for them.
 	if (!isMac) {
 		template.push({
 			label: mainT("common", "actions.help") || "Help",
 			submenu: [
-				...(canOfferUpdateCheck()
-					? [
-							{
-								label: mainT("common", "actions.checkForUpdates") || "Check for Updates",
-								click: runUpdateCheck,
-							},
-							{ type: "separator" as const },
-						]
-					: []),
 				{
 					label: mainT("common", "actions.about") || "About OpenScreen",
 					click: runAboutDialog,
@@ -520,15 +498,7 @@ let updateCheckInFlight = false;
 /** Aborted on quit so a pending check cannot outlive the app and pop a dialog on the way out —  *  or reject into `main-process-errors`, which re-throws and would take the process with it. */
 let updateCheckAbort: AbortController | null = null;
 
-/** Every update affordance in the app keys off this one answer, so that the rule in
- *  install-channel.ts — a Store/Flathub/Snap/Nix copy is offered nothing at all, not even a
- *  disabled item — cannot be asked two different ways by the menu, the tray and the HUD.
- *
- *  Recording is part of the same answer. The tray used to enforce it structurally — its
- *  recording template holds nothing but "Stop Recording" — but the app and Help menus are
- *  built once and would otherwise stay live mid-take, and `blockedFromInstalling` only vetoes
- *  the install, i.e. after a 240 MB download has already competed with the encoder. Every
- *  surface is rebuilt when the flag flips (see `setupApplicationMenu`/`updateTrayMenu`). */
+/** Respect package-managed installs and avoid competing with a recording. */
 function canOfferUpdateCheck(): boolean {
 	return offersUpdateCheck(getInstallChannel(), {
 		recording: isRecording || recordingStartPending,
@@ -640,13 +610,6 @@ function runStarOnGithub() {
 	});
 }
 
-/** Menu and tray entry point, for the same reason `runAboutDialog` exists. */
-function runUpdateCheck() {
-	checkForUpdates().catch((error) => {
-		console.error("[updates] check failed", error);
-	});
-}
-
 function runApplyUpdate() {
 	applyUpdate().catch((error) => {
 		console.error("[updates] update failed", error);
@@ -700,8 +663,7 @@ function runSaveDiagnostics() {
 let isRecording = false;
 let recordingStartPending = false;
 let backgroundUpdateTimer: ReturnType<typeof setInterval> | null = null;
-/** The update button, shown by the HUD, the editor and the tray; null hides it. Only a background
- *  check and the downloads it leads to set it: the manual check keeps its own dialogs. */
+/** A background update changes the action offered in HUD settings. */
 let updateBadge: UpdateBadge | null = null;
 /** Set when the self-updater failed and only the release lookup found the version: the button
  *  then opens this page, the one way out a broken updater leaves. */
@@ -711,10 +673,8 @@ let applyUpdateInFlight = false;
 function setUpdateBadge(badge: UpdateBadge | null, releasePage: string | null = null) {
 	updateBadge = badge;
 	updateReleasePage = releasePage;
-	for (const window of BrowserWindow.getAllWindows()) {
-		if (!window.isDestroyed()) window.webContents.send("update-badge-changed", badge);
-	}
-	updateTrayMenu(isRecording);
+	if (mainWindow && !mainWindow.isDestroyed())
+		mainWindow.webContents.send("update-badge-changed", badge);
 }
 
 function installBlock(): string | null {
@@ -1042,27 +1002,6 @@ function updateTrayMenu(recording: boolean = false) {
 						showMainWindow();
 					},
 				},
-				...(updateBadge
-					? [
-							{
-								label:
-									mainT("common", "actions.updateTo", { version: updateBadge.version }) ||
-									`Update to ${updateBadge.version}`,
-								click: runApplyUpdate,
-							},
-						]
-					: []),
-				// Omitted entirely where a package manager owns the update (Microsoft Store,
-				// Flathub, Snap, Nix): there the app is already kept current, and offering a
-				// GitHub download walks the user into a second, parallel installation.
-				...(canOfferUpdateCheck()
-					? [
-							{
-								label: mainT("common", "actions.checkForUpdates") || "Check for Updates",
-								click: runUpdateCheck,
-							},
-						]
-					: []),
 				// The anonymous usage count is gone: no menu toggle, and nothing is sent.
 				// The About box's other homes are menu-bar items, and no window this app creates
 				// shows a menu bar: the HUD is frameless (electron/windows.ts), and the editor and
@@ -1452,22 +1391,11 @@ appReady?.then(async () => {
 		return { success };
 	});
 
-	// The HUD's settings panel shows the running version and, where this copy owns its updates,
-	// runs the same check the menu does. Registered here rather than in ipc/handlers.ts because
-	// this is where the check and the install channel already live — but inside `appReady`, like
-	// every other handler in this file: at module scope they would also be live in the headless
-	// CLI boot path and in a losing second instance that is on its way to app.quit().
 	ipcMain.handle("get-app-info", () => ({
 		version: app.getVersion(),
 		canCheckForUpdates: channelAllowsUpdateCheck(),
 	}));
 
-	// The FULL veto, permanent and transient, for a caller that can ask again at the moment it
-	// needs the answer. `get-app-info` deliberately carries only the permanent half because the
-	// HUD reads it once per mount (see 33e19d6e); the editor's app menu has no such excuse — it
-	// asks each time it opens, so a stale "yes" cannot outlive the take that invalidated it.
-	// Without this, that menu would keep offering a check mid-recording that the handler below
-	// then silently refuses.
 	ipcMain.handle("can-check-for-updates-now", () => canOfferUpdateCheck());
 
 	// Bring the recording bar to the front after the Record click. It is always-on-top already,
@@ -1608,9 +1536,6 @@ appReady?.then(async () => {
 			setDisplaySleepBlocked(recording);
 			if (!tray) createTray();
 			updateTrayMenu(isRecording);
-			// `canOfferUpdateCheck()` now answers "not mid-take" too, and the app/Help menus are
-			// built once at startup — without this they keep offering the check during a take.
-			setupApplicationMenu();
 			if (!recording) {
 				showMainWindow();
 			}

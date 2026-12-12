@@ -553,6 +553,11 @@ contextBridge.exposeInMainWorld("electronAPI", {
 		ipcRenderer.on("region-picker-reset", handler);
 		return () => ipcRenderer.removeListener("region-picker-reset", handler);
 	},
+	onPinSelection: (callback: () => void) => {
+		const handler = () => callback();
+		ipcRenderer.on("pin-selection", handler);
+		return () => ipcRenderer.removeListener("pin-selection", handler);
+	},
 	snip: (cmd: import("./snipCore").SnipCommand) => ipcRenderer.invoke("snip", cmd),
 	/** The picker's two answers, called from its own window. */
 	regionPickerConfirm: (rect: { x: number; y: number; width: number; height: number }) =>

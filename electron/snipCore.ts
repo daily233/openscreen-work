@@ -2,6 +2,7 @@ export const releaseRepo = "daily233/openscreen-work";
 export const rollingRelease = "https://github.com/" + releaseRepo + "/releases/tag/win-x64-latest";
 export const defaults = {
 	shortcut: "F1",
+	pinShortcut: "F3",
 	base: "",
 	key: "",
 	model: "",
@@ -76,22 +77,30 @@ export async function translate(source: string, config: Preferences, request = f
 	}
 	throw Error("翻译失败，请检查网络或 API 设置");
 }
-export type SnipMode = "pin" | "toolbar" | "ocr" | "translate" | "settings";
+export type SnipMode = "pin" | "settings";
 export interface SnipState {
 	mode: SnipMode;
 	image?: string;
 	config?: Preferences;
 }
 export interface SnipCommand {
+	image?: string;
+	zoom?: number;
+	enabled?: boolean;
+	provider?: { base: string; key: string };
+	rect?: import("electron").Rectangle;
 	action:
 		| "start"
+		| "models"
+		| "shadow"
+		| "replace"
+		| "resize"
+		| "closeAll"
 		| "settings"
 		| "init"
 		| "copy"
 		| "save"
 		| "pin"
-		| "ocr"
-		| "translate"
 		| "read"
 		| "submit"
 		| "configure"
@@ -105,4 +114,35 @@ export interface SnipCommand {
 	text?: string;
 	config?: Preferences;
 }
-export type SnipApi = (command: SnipCommand) => Promise<{ state?: SnipState; text?: string }>;
+export type SnipApi = (command: SnipCommand) => Promise<{
+	autoPin?: boolean;
+	models?: string[];
+	frames?: Array<import("electron").Rectangle & { url: string }>;
+	done?: boolean;
+	state?: SnipState;
+	text?: string;
+}>;
+
+export async function discoverModels(
+	base: string,
+	key: string,
+	request = fetch,
+): Promise<string[]> {
+	const url = new URL(base);
+	if (url.protocol !== "https:" || url.username || url.password || url.search || url.hash || !key)
+		throw Error("请填写 HTTPS 地址和 API Key");
+	url.pathname = url.pathname.replace(/\/+$/, "") + "/models";
+	const response = await request(url.href, {
+		method: "GET",
+		headers: { Authorization: "Bearer " + key },
+		redirect: "error",
+		signal: AbortSignal.timeout(10000),
+	});
+	if (!response.ok) throw Error(String(response.status));
+	const body = await response.json();
+	if (!Array.isArray(body?.data)) return [];
+	const models = new Set<string>();
+	for (const item of body.data)
+		if (typeof item?.id === "string" && item.id.trim()) models.add(item.id.trim());
+	return [...models].sort();
+}

@@ -1047,12 +1047,6 @@ export function NewEditorShell() {
 		});
 	}, []);
 
-	const handleCheckForUpdates = useCallback(() => {
-		void window.electronAPI?.checkForUpdates?.().catch(() => {
-			// Swallowed: see above.
-		});
-	}, []);
-
 	// Voiceover recording (the one audio gesture that is not a file import). The
 	// dialog owns the mic; the shell owns the transport and the placement.
 	const [voiceoverFlow, setVoiceoverFlow] = useState<{ maxDurationSec: number } | null>(null);
@@ -1681,7 +1675,6 @@ export function NewEditorShell() {
 					toggleChat: () => setChatOpen((v) => !v),
 					openProviderSettings: () => openDialog("providers"),
 					showAbout: handleShowAbout,
-					checkForUpdates: handleCheckForUpdates,
 					undo: runUndo,
 					redo: runRedo,
 					backToRecordBar: () => void handleBackToRecordBar(),

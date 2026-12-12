@@ -40,6 +40,9 @@ type RegionRect = {
 type Rect = { x: number; y: number; width: number; height: number };
 
 let pickerWindow: BrowserWindow | null = null;
+export function activePicker() {
+	return settlePick ? pickerWindow : null;
+}
 let pickerGeneration = 0;
 
 export function getRegionPickerGeneration(): number {

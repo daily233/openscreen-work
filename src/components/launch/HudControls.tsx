@@ -1,13 +1,4 @@
-import {
-	Check,
-	CircleArrowDown,
-	Crop,
-	FolderOpen,
-	Languages,
-	NotepadText,
-	Scissors,
-	Settings,
-} from "lucide-react";
+import { Check, Crop, FolderOpen, Languages, NotepadText, Scissors, Settings } from "lucide-react";
 import {
 	createContext,
 	memo,
@@ -101,10 +92,6 @@ const hudFocusClasses =
 // Hover is a white wash rather than a darker grey: #1a1e25 on the #14171c bar
 // was all but invisible.
 const hudIconBtnClasses = `flex h-[34px] w-[34px] shrink-0 items-center justify-center rounded-[10px] border-0 bg-transparent cursor-pointer text-[#828c99] transition-all duration-150 hover:bg-white/[0.08] hover:text-[#f5f7fa] active:scale-95 ${hudDisabledClasses} ${hudFocusClasses} ${styles.electronNoDrag}`;
-
-// The icon button in blue, spelled out: appending a second `text-*` to the class above would
-// leave the winner to the order Tailwind happens to emit the two rules in.
-const hudUpdateBtnClasses = `flex h-[34px] w-[34px] shrink-0 items-center justify-center rounded-[10px] border-0 bg-transparent cursor-pointer text-[#60a5fa] transition-all duration-150 hover:bg-white/[0.08] hover:text-[#93c5fd] active:scale-95 ${hudFocusClasses} ${styles.electronNoDrag}`;
 
 const hudAuxIconBtnClasses = `flex h-8 w-8 shrink-0 items-center justify-center rounded-[10px] border-0 bg-transparent cursor-pointer text-[#9aa3ae] transition-colors duration-150 hover:bg-white/[0.08] hover:text-[#f5f7fa] ${hudDisabledClasses} ${hudFocusClasses}`;
 
@@ -432,8 +419,6 @@ export const HudRecordButton = memo(function HudRecordButton({
 	savingLabel: string;
 	onClick: () => void;
 }) {
-	// Keep a fixed footprint. Only the glyph and label move inside the button, so the
-	// ResizeObserver never drives a native resize for an intermediate animation frame.
 	const counting = starting && !recording && !saving && countdown !== null;
 	const timerShown = !saving && (recording || (starting && countingDone));
 	const busy = starting || recording || saving;
@@ -444,7 +429,7 @@ export const HudRecordButton = memo(function HudRecordButton({
 				type="button"
 				data-testid="launch-record-button"
 				disabled={saving}
-				className={`relative flex shrink-0 items-center justify-center overflow-hidden rounded-[17px] border-0 transition-[background-color,box-shadow,opacity] duration-200 ease-out ${vertical ? "h-[68px] w-[38px] flex-col" : "h-[34px] w-[78px]"} ${hudFocusClasses} ${styles.electronNoDrag} ${
+				className={`relative flex shrink-0 items-center justify-center overflow-hidden rounded-[17px] border-0 transition-[width,height,background-color,box-shadow,opacity] duration-200 ease-out motion-reduce:transition-none ${showLabel ? (vertical ? "h-[58px] w-[38px] flex-col" : "h-[34px] w-[78px]") : "size-[34px]"} ${hudFocusClasses} ${styles.electronNoDrag} ${
 					busy
 						? "bg-[rgba(248,113,113,0.30)] ring-2 ring-[#f87171] shadow-[0_0_0_4px_rgba(248,113,113,0.18)]"
 						: "bg-[rgba(248,113,113,0.12)] hover:bg-[rgba(248,113,113,0.22)]"
@@ -591,30 +576,6 @@ export const HudRegionButton = memo(function HudRegionButton({
 	);
 });
 
-// Blue rather than the bar's green: green says "this toggle is on", and an update is not a toggle.
-// Icon only, so it fits the vertical bar as well as the horizontal one.
-export const HudUpdateButton = memo(function HudUpdateButton({
-	label,
-	onClick,
-}: {
-	label: string;
-	onClick: () => void;
-}) {
-	return (
-		<HudTooltip content={label}>
-			<button
-				type="button"
-				data-testid="launch-update-button"
-				aria-label={label}
-				className={hudUpdateBtnClasses}
-				onClick={onClick}
-			>
-				<CircleArrowDown size={ICON_SIZE} />
-			</button>
-		</HudTooltip>
-	);
-});
-
 export const HudRecordingControls = memo(function HudRecordingControls({
 	vertical,
 	paused,
@@ -641,25 +602,10 @@ export const HudRecordingControls = memo(function HudRecordingControls({
 	onRestart: () => void;
 	onCancel: () => void;
 }) {
-	// Mounted collapsed, then opened on the next frame, so the transition runs. On the way
-	// out the parent keeps the row mounted until `leaving` has played.
-	const [open, setOpen] = useState(!leaving);
-
-	useEffect(() => {
-		if (leaving) {
-			setOpen(false);
-			return;
-		}
-		const frame = requestAnimationFrame(() => setOpen(true));
-		return () => cancelAnimationFrame(frame);
-	}, [leaving]);
-
-	const origin = vertical ? "origin-top" : "origin-right";
-
 	return (
 		<div
-			className={`shrink-0 animate-in fade-in-0 ${origin} transition-[opacity,transform] duration-200 ease-out ${open ? "scale-100 opacity-100" : "scale-90 opacity-0"}`}
-			aria-hidden={!open}
+			className={`${styles.transport} ${vertical ? "origin-top" : "origin-left"} ${leaving ? styles.transportLeaving : ""}`}
+			aria-hidden={leaving}
 		>
 			<div
 				className={`flex items-center gap-0.5 ${vertical ? "flex-col" : ""} ${styles.electronNoDrag}`}

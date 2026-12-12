@@ -1,5 +1,5 @@
 import { expect, it, vi } from "vitest";
-import { defaults, mirrored, pinScale, translate } from "./snipCore";
+import { defaults, discoverModels, mirrored, pinScale, translate } from "./snipCore";
 import { compareVersions } from "./update-checker";
 
 it("clamps pin zoom", () =>
@@ -47,4 +47,20 @@ it("reports exhausted providers", async () => {
 	await expect(translate("hello", defaults, vi.fn().mockRejectedValue(Error()))).rejects.toThrow(
 		"翻译失败",
 	);
+});
+it("discovers unique model IDs without following authenticated redirects", async () => {
+	const request = vi
+		.fn<typeof fetch>()
+		.mockResolvedValue(Response.json({ data: [{ id: "b" }, { id: "a" }, { id: "b" }, {}] }));
+	expect(await discoverModels(custom.base, custom.key, request)).toEqual(["a", "b"]);
+	expect(request).toHaveBeenCalledWith(
+		"https://example.com/v1/models",
+		expect.objectContaining({
+			method: "GET",
+			redirect: "error",
+			headers: { Authorization: "Bearer secret" },
+		}),
+	);
+	await expect(discoverModels("http://example.com", custom.key, request)).rejects.toThrow();
+	expect(request).toHaveBeenCalledOnce();
 });

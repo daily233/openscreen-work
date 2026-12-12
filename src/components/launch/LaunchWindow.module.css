@@ -357,3 +357,27 @@
 	width: 22px;
 	height: 1px;
 }
+
+.transport {
+	width: max-content;
+	transition: opacity 160ms ease-out, transform 180ms ease-out;
+}
+
+.transportLeaving {
+	opacity: 0;
+	transform: translate3d(-4px, 0, 0) scale(0.94);
+	pointer-events: none;
+}
+
+@starting-style {
+	.transport {
+		opacity: 0;
+		transform: translate3d(-4px, 0, 0) scale(0.94);
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.transport {
+		transition: none;
+	}
+}

@@ -1,0 +1,417 @@
+import { Copy, X } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import styles from "./LaunchWindow.module.css";
+import { type PinAction, PinMenu } from "./PinMenu";
+import { IconButton, SnipToolbar } from "./SnipToolbar";
+import type { Point, Transform } from "./snipDrawing";
+import { useSnipInk } from "./useSnipInk";
+export type Rect = { x: number; y: number; width: number; height: number };
+const edges = ["nw", "n", "ne", "e", "se", "s", "sw", "w"];
+const clamp = (v: number, min: number, max: number) => Math.max(min, Math.min(max, v));
+export function adjust(r: Rect, b: Rect, edge: string, dx: number, dy: number) {
+	const right = r.x + r.width,
+		bottom = r.y + r.height;
+	if (edge === "move")
+		return {
+			...r,
+			x: clamp(r.x + dx, b.x, b.x + b.width - r.width),
+			y: clamp(r.y + dy, b.y, b.y + b.height - r.height),
+		};
+	const x = edge.includes("w") ? clamp(r.x + dx, b.x, right - Math.min(8, r.width)) : r.x;
+	const y = edge.includes("n") ? clamp(r.y + dy, b.y, bottom - Math.min(8, r.height)) : r.y;
+	return {
+		x,
+		y,
+		width: edge.includes("e")
+			? clamp(right + dx - x, Math.min(8, r.width), b.x + b.width - x)
+			: right - x,
+		height: edge.includes("s")
+			? clamp(bottom + dy - y, Math.min(8, r.height), b.y + b.height - y)
+			: bottom - y,
+	};
+}
+
+function Handles({ pin = false }: { pin?: boolean }) {
+	return edges.map((edge) => (
+		<span
+			key={edge}
+			data-edge={edge}
+			data-pin-edge={pin ? edge : undefined}
+			className="absolute grid place-items-center"
+			style={{
+				cursor: edge + "-resize",
+				left: edge.includes("w") ? 0 : edge.includes("e") ? "100%" : "50%",
+				top: edge.includes("n") ? 0 : edge.includes("s") ? "100%" : "50%",
+				transform: "translate(-50%,-50%)",
+				width: edge === "n" || edge === "s" ? "calc(100% - 12px)" : 12,
+				height: edge === "e" || edge === "w" ? "calc(100% - 12px)" : 12,
+			}}
+		>
+			{!pin && (
+				<span className="pointer-events-none size-2 rounded-sm border border-emerald-600 bg-white" />
+			)}
+		</span>
+	));
+}
+export function SnipSelection({
+	rect: r,
+	bounds: b,
+	change,
+	cancel,
+	autoPin,
+	pin,
+}: {
+	rect: Rect;
+	bounds: Rect;
+	change?: (r: Rect) => void;
+	cancel: () => void;
+	autoPin: boolean;
+	pin?: { replace: (image: string) => void };
+}) {
+	const ink = useSnipInk(r, b, !!pin);
+	const { tool, select } = ink.controls;
+	const [toolbar, setToolbar] = useState(!pin);
+	const [menu, setMenu] = useState<Point | null>(null);
+	const [shadow, setShadow] = useState(true);
+	const [crop, setCrop] = useState<Rect | null>(null);
+	const [ocr, setOcr] = useState<string | null>(null);
+	const [comparison, setComparison] = useState(true);
+	const [translation, setTranslation] = useState<{ source: string; result: string } | null>(null);
+	const [status, setStatus] = useState("");
+	const request = useRef(0);
+	const busy = useRef(false);
+	const drag = useRef<{ edge: string; start: Rect; x: number; y: number } | null>(null);
+	function back() {
+		request.current++;
+		busy.current = false;
+		setTranslation(null);
+		setStatus("");
+		setOcr(null);
+		setCrop(null);
+	}
+	function close() {
+		if (menu) setMenu(null);
+		else if (translation || crop || ocr !== null) back();
+		else if (pin && toolbar) {
+			select(null);
+			setToolbar(false);
+		} else cancel();
+	}
+	function copyText(value: string) {
+		void (window.electronAPI.copyToClipboard?.(value) ?? navigator.clipboard.writeText(value))
+			.then(() => setStatus("已复制"))
+			.catch((e) => setStatus(String(e)));
+	}
+	async function transform(action: Transform) {
+		const image = ink.exportImage(action, action === "crop" ? (crop ?? undefined) : undefined);
+		if (image && pin && (await window.electronAPI.snip({ action: "replace", image })).done) {
+			ink.clear();
+			pin.replace(image);
+			back();
+		}
+	}
+	async function run(action: PinAction) {
+		if (action === "close") {
+			close();
+			return;
+		}
+		if (action === "toolbar") {
+			select(null);
+			setToolbar(!toolbar);
+			return;
+		}
+		if (action === "crop") {
+			back();
+			select(null);
+			setCrop({ ...r });
+			return;
+		}
+		if (busy.current) return;
+		if (action === "done" && pin && !crop) {
+			select(null);
+			setToolbar(false);
+			return;
+		}
+		const id = ++request.current;
+		busy.current = true;
+		setStatus("");
+		try {
+			if (action === "flipX" || action === "flipY" || action === "rotate") {
+				await transform(action);
+				return;
+			}
+			if (action === "done" && crop) {
+				await transform("crop");
+				return;
+			}
+			const edited = action === "translate" ? ocr?.trim() : undefined;
+			const image = edited ? undefined : ink.exportImage();
+			const payload = { ...(pin ? {} : { rect: r }), ...(image ? { image } : {}) };
+			if (action === "ocr" || action === "translate") {
+				select(null);
+				setOcr(null);
+				setTranslation(action === "translate" ? { source: "", result: "" } : null);
+				setStatus(edited ? "正在翻译…" : "正在识别…");
+				const source =
+					edited ??
+					(await window.electronAPI.snip({ action: "read", ...payload })).text?.trim() ??
+					"";
+				if (request.current !== id) return;
+				if (action === "ocr") {
+					setOcr(source);
+					setStatus(source ? "" : "未识别到文字");
+					return;
+				}
+				if (!source) throw Error("未识别到文字");
+				setTranslation({ source, result: "" });
+				setStatus("正在翻译…");
+				const result =
+					(await window.electronAPI.snip({ action: "submit", text: source })).text ?? "";
+				if (request.current === id) {
+					setTranslation({ source, result });
+					setStatus("");
+				}
+			} else {
+				const response = await window.electronAPI.snip({
+					action: action === "done" ? "copy" : action,
+					...payload,
+				});
+				if (!pin && response.done && request.current === id) cancel();
+			}
+		} catch (e) {
+			if (request.current === id) setStatus(String(e));
+		} finally {
+			if (request.current === id) busy.current = false;
+		}
+	}
+	const started = useRef(false);
+	const latest = useRef(run);
+	latest.current = run;
+	useEffect(() => {
+		if (pin) return;
+		if (autoPin && !started.current) {
+			started.current = true;
+			void latest.current("pin");
+		}
+		return window.electronAPI.onPinSelection?.(() => void latest.current("pin"));
+	}, [autoPin, pin]);
+	useEffect(() => {
+		function key(e: KeyboardEvent) {
+			if (
+				e.target instanceof HTMLTextAreaElement ||
+				(e.target instanceof HTMLInputElement && e.target.type === "text")
+			) {
+				if (e.target instanceof HTMLInputElement) return;
+				if (e.key === "Escape") {
+					e.stopImmediatePropagation();
+					(e.target as HTMLElement).blur();
+				}
+				return;
+			}
+			if (e.key === "Escape") {
+				e.stopImmediatePropagation();
+				close();
+				return;
+			}
+			if (!pin && (e.key.toLowerCase() === "p" || (e.ctrlKey && e.key.toLowerCase() === "t"))) {
+				e.preventDefault();
+				void run("pin");
+			}
+			if (e.key === "Enter" && crop) void run("done");
+			if (e.ctrlKey && e.key.toLowerCase() === "z") {
+				e.preventDefault();
+				if (e.shiftKey) ink.controls.redo();
+				else ink.controls.undo();
+			}
+		}
+		window.addEventListener("keydown", key, true);
+		return () => window.removeEventListener("keydown", key, true);
+	});
+	const view = translation
+		? {
+				width: Math.min(b.width, Math.max(200, r.width)),
+				height: Math.min(b.height, Math.max(88, r.height)),
+			}
+		: r;
+	const left = Math.min(r.x, b.x + b.width - view.width),
+		y = Math.min(r.y, b.y + b.height - view.height);
+	const below = y + view.height + 10;
+	const top =
+		below + 64 <= b.y + b.height
+			? below
+			: y >= b.y + 74
+				? y - 74
+				: Math.max(b.y, b.y + b.height - 64);
+	const panelWidth = Math.min(280, b.width);
+	const panelLeft =
+		r.x + r.width + panelWidth + 12 <= b.x + b.width
+			? r.x + r.width + 12
+			: r.x - b.x >= panelWidth + 12
+				? r.x - panelWidth - 12
+				: b.x + b.width - panelWidth;
+	const showTools = toolbar || translation || crop;
+	const toolbarWidth = Math.min(b.width, translation ? 142 : crop ? 102 : tool ? 900 : 790);
+	const toolbarLeft = clamp(left + view.width - toolbarWidth, b.x, b.x + b.width - toolbarWidth);
+	return (
+		<>
+			<div
+				className={"absolute " + (pin ? "" : "outline outline-1 outline-emerald-400 ")}
+				style={{
+					left,
+					top: y,
+					width: view.width,
+					height: view.height,
+					cursor: tool || crop ? "crosshair" : "move",
+				}}
+				data-move-pin={pin && !tool && !crop && !translation ? "true" : undefined}
+				onContextMenu={(e) => {
+					e.preventDefault();
+					if (pin) setMenu({ x: e.clientX, y: e.clientY });
+				}}
+				onWheel={(e) => {
+					if (pin && !crop && !translation)
+						void window.electronAPI.snip({
+							action: e.ctrlKey ? "opacity" : "scale",
+							y: -Math.sign(e.deltaY),
+						});
+				}}
+				onDoubleClick={() => {
+					if (pin && !toolbar && !crop && !translation) cancel();
+				}}
+				onPointerDown={(e) => {
+					if (translation || e.button !== 0 || busy.current) return;
+					if (tool) {
+						ink.start(e);
+						return;
+					}
+					if (pin && !crop) return;
+					e.currentTarget.setPointerCapture(e.pointerId);
+					const target = e.target as HTMLElement;
+					const edge = target.dataset.edge ?? (crop ? "new" : "move");
+					drag.current = { edge, start: crop ?? r, x: e.clientX, y: e.clientY };
+				}}
+				onPointerMove={(e) => {
+					if (tool) {
+						ink.move(e);
+						return;
+					}
+					const d = drag.current;
+					if (!d) return;
+					const dx = e.clientX - d.x,
+						dy = e.clientY - d.y;
+					if (crop && d.edge === "new") {
+						const x = clamp(e.clientX, 0, r.width),
+							y = clamp(e.clientY, 0, r.height);
+						if (x !== d.x && y !== d.y)
+							setCrop({
+								x: Math.min(x, d.x),
+								y: Math.min(y, d.y),
+								width: Math.abs(x - d.x),
+								height: Math.abs(y - d.y),
+							});
+					} else (crop ? setCrop : change)?.(adjust(d.start, b, d.edge, dx, dy));
+				}}
+				onPointerUp={(e) => {
+					if (tool) ink.finish(e);
+					drag.current = null;
+				}}
+				onLostPointerCapture={() => {
+					drag.current = null;
+				}}
+			>
+				<div className={translation ? "hidden" : "contents"}>{ink.layer}</div>
+				{translation ? (
+					<div className="relative h-full cursor-text select-text overflow-auto whitespace-pre-wrap break-words bg-slate-950/95 p-3 text-sm text-white">
+						{comparison && translation.source && (
+							<p className="mb-2 border-b border-white/20 pb-2 text-slate-300">
+								{translation.source}
+							</p>
+						)}
+						{translation.result}
+					</div>
+				) : crop ? (
+					<div
+						data-edge={crop.width === r.width && crop.height === r.height ? undefined : "move"}
+						className="absolute outline outline-1 outline-emerald-400"
+						style={{
+							left: crop.x,
+							top: crop.y,
+							width: crop.width,
+							height: crop.height,
+							boxShadow: "0 0 0 9999px #0008",
+							cursor: crop.width === r.width ? "crosshair" : "move",
+						}}
+					>
+						<Handles />
+					</div>
+				) : (
+					!tool && <Handles pin={!!pin} />
+				)}
+			</div>
+			{ocr !== null && (
+				<div
+					className={styles.hudPopover + " absolute flex flex-col p-2 text-white"}
+					style={{
+						left: panelLeft,
+						top: clamp(r.y, b.y, b.y + b.height - 256),
+						width: panelWidth,
+						height: Math.min(190, b.height - (showTools ? 66 : 0)),
+					}}
+				>
+					<div className="flex items-center text-xs">
+						<span className="mr-auto pl-2">提取文字</span>
+						<IconButton label="复制文字" icon={Copy} click={() => copyText(ocr)} />
+						<IconButton label="关闭文字面板" icon={X} click={back} />
+					</div>
+					<textarea
+						aria-label="识别文字"
+						className="min-h-0 flex-1 resize-none select-text rounded-lg bg-black/25 p-2 text-sm"
+						value={ocr}
+						onChange={(e) => setOcr(e.target.value)}
+					/>
+				</div>
+			)}
+			<div
+				className="absolute left-0 top-0 flex cursor-default justify-end"
+				style={{
+					width: toolbarWidth,
+					transform: `translate3d(${toolbarLeft}px,${top}px,0)`,
+					pointerEvents: "none",
+				}}
+			>
+				{status && (
+					<div
+						role="status"
+						className="absolute max-w-full rounded-lg bg-slate-900 p-2 text-xs text-white"
+						style={top > b.y + 60 ? { bottom: "110%" } : { top: "110%" }}
+					>
+						{status}
+					</div>
+				)}
+				{showTools && (
+					<SnipToolbar
+						{...ink.controls}
+						pin={!!pin}
+						run={run}
+						crop={!!crop}
+						translation={!!translation}
+						comparison={comparison}
+						toggle={() => setComparison(!comparison)}
+						back={back}
+						copyText={() => copyText(translation?.result ?? "")}
+					/>
+				)}
+			</div>
+			{menu && (
+				<PinMenu
+					at={menu}
+					shadow={shadow}
+					setShadow={setShadow}
+					toolbar={toolbar}
+					choose={run}
+					close={() => setMenu(null)}
+				/>
+			)}
+		</>
+	);
+}

@@ -286,6 +286,8 @@ function stubElectronAPI(getSelectedSource: Window["electronAPI"]["getSelectedSo
 		})),
 		getAppInfo: vi.fn(async () => appInfoState.value),
 		checkForUpdates: updateCheckMock,
+		getRecordingsDir: vi.fn(async () => ({ path: "/old/videos", isDefault: true })),
+		chooseRecordingsDir: vi.fn(async () => ({ success: true, path: "/new/videos" })),
 		setHudOverlaySize: vi.fn(),
 		setHudOverlayContent: vi.fn(),
 		setHudOverlayIgnoreMouseEvents: vi.fn(),
@@ -2027,13 +2029,20 @@ describe("LaunchWindow device settings", () => {
 		expect(screen.queryByTestId("hud-device-settings")).not.toBeInTheDocument();
 	});
 
-	it("shows the running version and offers no update check", async () => {
+	it("shows the current recording folder and refreshes it after choosing a directory", async () => {
+		renderLaunchWindow();
+		fireEvent.click(await screen.findByTestId("launch-device-settings-button"));
+		fireEvent.click(await screen.findByText("/old/videos"));
+		expect(await screen.findByText("/new/videos")).toBeVisible();
+	});
+	it("shows the running version and offers an update check", async () => {
 		renderLaunchWindow();
 
 		fireEvent.click(await screen.findByTestId("launch-device-settings-button"));
 		const panel = await screen.findByTestId("hud-device-settings");
 
 		expect(await within(panel).findByText("Version 1.9.6")).toBeInTheDocument();
-		expect(within(panel).queryByTestId("hud-check-for-updates")).not.toBeInTheDocument();
+		fireEvent.click(await within(panel).findByTestId("hud-check-for-updates"));
+		expect(updateCheckMock).toHaveBeenCalledTimes(1);
 	});
 });

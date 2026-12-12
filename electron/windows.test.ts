@@ -53,6 +53,10 @@ const electron = vi.hoisted(() => {
 			const { width, height } = this.getBounds();
 			this.setBounds({ x, y, width, height });
 		}
+		// This geometry fixture never fires ready-to-show. The cursor poll may tick during a drag.
+		isVisible() {
+			return false;
+		}
 		isDestroyed() {
 			return false;
 		}

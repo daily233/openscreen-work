@@ -44,7 +44,6 @@ import {
 	HudSystemAudioButton,
 	HudTakeReadyNotice,
 	HudTrayLayoutButton,
-	HudUpdateButton,
 	HudWindowControls,
 } from "./HudControls";
 import { HudDeviceSettings, type HudDeviceSettingsLabels } from "./HudDeviceSettings";
@@ -96,17 +95,10 @@ function hudBarMaxHeightCss(): string {
 /** Launches the floating recording HUD and its recorder controls. */
 export function LaunchWindow() {
 	const t = useScopedT("launch");
-	// The update-check label is shared with the app menu and the tray, which read it from
-	// `common`. A second copy under `launch` drifted from it in en and ar before it ever shipped.
 	const tCommon = useScopedT("common");
 	// The microphone check's toast is worded where the camera check's is: in `editor`.
 	const tEditor = useScopedT("editor");
 	const updateBadge = useUpdateBadge();
-	const applyUpdate = useCallback(() => {
-		void window.electronAPI?.applyUpdate?.().catch(() => {
-			// The main process logs and reports its own failures.
-		});
-	}, []);
 	const {
 		locale,
 		setLocale,
@@ -590,13 +582,27 @@ export function LaunchWindow() {
 	// re-clamp but never a native resize.
 	const hudResizeObserverRef = useRef<ResizeObserver | null>(null);
 	useEffect(() => {
-		const observer = new ResizeObserver(() => measureHudSize());
+		// The window already reserves room for the transport. Clamp it once after the
+		// size transition instead of feeding intermediate widths back to Electron.
+		const bar = hudBarRef.current;
+		let resizing = 0;
+		function track(event: TransitionEvent) {
+			if (event.propertyName !== "width" && event.propertyName !== "height") return;
+			if (event.type === "transitionrun") resizing++;
+			else if (resizing && --resizing === 0) measureHudSize();
+		}
+		const transitions = ["transitionrun", "transitionend", "transitioncancel"] as const;
+		for (const type of transitions) bar?.addEventListener(type, track);
+		const observer = new ResizeObserver(() => {
+			if (!resizing) measureHudSize();
+		});
 		hudResizeObserverRef.current = observer;
 		if (hudBarRef.current) observer.observe(hudBarRef.current);
 		if (hudNoticesRef.current) observer.observe(hudNoticesRef.current);
 		if (hudAnchorRef.current) observer.observe(hudAnchorRef.current);
 		measureHudSize();
 		return () => {
+			for (const type of transitions) bar?.removeEventListener(type, track);
 			observer.disconnect();
 			hudResizeObserverRef.current = null;
 		};
@@ -1421,6 +1427,14 @@ export function LaunchWindow() {
 	const deviceSettingsLabels = useMemo<HudDeviceSettingsLabels>(
 		() => ({
 			title: t("deviceSettings.title"),
+			folder: tEditor("rec.recordingsFolder"),
+			update:
+				appInfo?.canCheckForUpdates && !recording && !saving
+					? updateBadge
+						? tCommon("actions.updateTo", { version: updateBadge.version })
+						: tCommon("actions.checkForUpdates")
+					: undefined,
+			apply: !!updateBadge,
 			close: t("deviceSettings.close"),
 			microphone: t("audio.inputDevice"),
 			camera: t("webcam.cameraDevice"),
@@ -1451,7 +1465,7 @@ export function LaunchWindow() {
 				"2160p": t("webcam.quality2160p"),
 			},
 		}),
-		[t, tCommon],
+		[t, tCommon, tEditor, appInfo, recording, saving, updateBadge],
 	);
 
 	const versionLabel = appInfo ? t("deviceSettings.version", { version: appInfo.version }) : null;
@@ -1618,7 +1632,7 @@ export function LaunchWindow() {
 						/>
 
 						<div
-							className="shrink-0 overflow-hidden transition-[width,height] duration-200 ease-out"
+							className="shrink-0 overflow-hidden transition-[width,height] duration-200 ease-out motion-reduce:transition-none"
 							style={{
 								width: isVertical ? 34 : transportSize,
 								height: isVertical ? transportSize : 34,
@@ -1637,7 +1651,7 @@ export function LaunchWindow() {
 									vertical={isVertical}
 									paused={paused}
 									saving={saving || !recording}
-									canPause={canPauseRecording}
+									canPause={!recording || canPauseRecording}
 									leaving={!takeUiStarted}
 									pauseLabel={paused ? t("tooltips.resumeRecording") : t("tooltips.pauseRecording")}
 									restartLabel={t("tooltips.restartRecording")}
@@ -1663,14 +1677,6 @@ export function LaunchWindow() {
 						<div
 							className={`flex items-center gap-[5px] ${isVertical ? "flex-col" : ""} ${styles.electronNoDrag}`}
 						>
-							{/* Hidden mid-take: an update cannot install during one anyway. */}
-							{updateBadge && !recording && (
-								<HudUpdateButton
-									label={tCommon("actions.updateTo", { version: updateBadge.version })}
-									onClick={applyUpdate}
-								/>
-							)}
-
 							<HudLanguageButton
 								buttonRef={languageTriggerRef}
 								vertical={isVertical}
