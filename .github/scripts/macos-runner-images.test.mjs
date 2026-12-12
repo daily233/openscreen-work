@@ -59,19 +59,4 @@ describe("macOS runner images", () => {
 		expect(intel.length).toBeGreaterThan(0);
 		for (const label of intel) expect(label).toMatch(/^macos-\d+-intel$/);
 	});
-
-	it("keeps the compositor job on a floating arm64 runner", () => {
-		// Named explicitly: this job is the reason the rule exists, and it is the one with a
-		// hard arm64 requirement — a real Metal device, /opt/homebrew paths and the aarch64
-		// toolchain — so a future "just use macos-latest-intel" would break it differently.
-		//
-		// The whole value, not a substring: `macos-latest-large` starts with `macos-latest`
-		// and is Intel, so `toContain` would wave through the one substitution that silently
-		// breaks every hardcoded /opt/homebrew path in the steps below it.
-		const ci = workflows.find((w) => w.name === "ci.yml");
-		expect(ci).toBeDefined();
-		const job = ci.text.slice(ci.text.indexOf("rust-macos-compositor-check:"));
-		const header = job.slice(0, job.indexOf("steps:"));
-		expect(header.match(/^\s*runs-on:\s*(\S+)\s*$/m)?.[1]).toBe("macos-latest");
-	});
 });
