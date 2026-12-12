@@ -79,7 +79,12 @@ describe("HudRecordButton countdown", () => {
 			</TooltipProvider>,
 		);
 		const live = screen.getByTestId("launch-record-button").className;
-		for (const token of ["ring-2", "ring-[#f87171]", "shadow-[0_0_0_4px_rgba(248,113,113,0.18)]", "bg-[rgba(248,113,113,0.30)]"]) {
+		for (const token of [
+			"ring-2",
+			"ring-[#f87171]",
+			"shadow-[0_0_0_4px_rgba(248,113,113,0.18)]",
+			"bg-[rgba(248,113,113,0.30)]",
+		]) {
 			expect(armed).toContain(token);
 			expect(live).toContain(token);
 		}

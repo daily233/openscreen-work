@@ -11,10 +11,7 @@ import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { renameSync, rmSync } from "node:fs";
 import path from "node:path";
-import {
-	AUDIO_EXPORT_FORMATS,
-	type AudioExportFormat,
-} from "../../src/lib/exporter/audioFormats";
+import { AUDIO_EXPORT_FORMATS, type AudioExportFormat } from "../../src/lib/exporter/audioFormats";
 
 export { AUDIO_EXPORT_FORMATS, type AudioExportFormat };
 
@@ -92,9 +89,13 @@ export async function exportAudioTrack(input: {
 
 	try {
 		await new Promise<void>((resolve, reject) => {
-			const child = spawn(ffmpeg, ["-i", input.input, ...audioExportArgs(input.format, tmpOutput)], {
-				stdio: ["ignore", "ignore", "pipe"],
-			});
+			const child = spawn(
+				ffmpeg,
+				["-i", input.input, ...audioExportArgs(input.format, tmpOutput)],
+				{
+					stdio: ["ignore", "ignore", "pipe"],
+				},
+			);
 			let stderr = "";
 			const onAbort = () => {
 				stderr += "\n(cancelled)";

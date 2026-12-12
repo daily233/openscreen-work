@@ -6,19 +6,19 @@ import {
 	type WebcamQualityId,
 	webcamQualityFrom,
 } from "../src/hooks/webcamCaptureTarget";
-import type { CursorCaptureMode } from "../src/lib/recordingSession";
-import {
-	CAPTURE_FRAME_RATES,
-	captureFpsFrom,
-	DEFAULT_CAPTURE_FPS,
-	type CaptureFps,
-} from "../src/lib/recordingFps";
 import {
 	DEFAULT_RECORDING_AUDIO_FORMAT,
 	RECORDING_AUDIO_FORMATS,
-	recordingAudioFormatFrom,
 	type RecordingAudioFormat,
+	recordingAudioFormatFrom,
 } from "../src/lib/recordingAudioFormat";
+import {
+	CAPTURE_FRAME_RATES,
+	type CaptureFps,
+	captureFpsFrom,
+	DEFAULT_CAPTURE_FPS,
+} from "../src/lib/recordingFps";
+import type { CursorCaptureMode } from "../src/lib/recordingSession";
 import { renameSyncWithFallback } from "./atomic-rename";
 
 export interface RecordingPreferences {

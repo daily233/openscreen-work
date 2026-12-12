@@ -20,11 +20,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { app, BrowserWindow, screen } from "electron";
-import {
-	type CaptureRegion,
-	loadCaptureRegion,
-	saveCaptureRegion,
-} from "./captureRegionStore";
+import { type CaptureRegion, loadCaptureRegion, saveCaptureRegion } from "./captureRegionStore";
 
 const HIGHLIGHT_WINDOW_TYPE = "window-highlight";
 

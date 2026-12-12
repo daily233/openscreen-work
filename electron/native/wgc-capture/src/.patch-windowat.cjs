@@ -1,7 +1,7 @@
 ﻿const fs = require("node:fs");
 const p = process.argv[2] + "\\cursor-sampler.cpp";
 let s = fs.readFileSync(p, "utf8");
-const anchor = '    const HighResolutionTiming highResolutionTiming;\n\n    if (argc < 2) {';
+const anchor = "    const HighResolutionTiming highResolutionTiming;\n\n    if (argc < 2) {";
 const inject = `    const HighResolutionTiming highResolutionTiming;
 
     // Window-at mode: the region picker's snap preview. Reads "x y" lines in physical screen
@@ -60,4 +60,10 @@ const inject = `    const HighResolutionTiming highResolutionTiming;
     }
 
     if (argc < 2) {`;
-if (!s.includes(anchor)) { console.log("MISS anchor"); } else { s = s.replace(anchor, inject); fs.writeFileSync(p, s, "utf8"); console.log("window-at mode added"); }
+if (!s.includes(anchor)) {
+	console.log("MISS anchor");
+} else {
+	s = s.replace(anchor, inject);
+	fs.writeFileSync(p, s, "utf8");
+	console.log("window-at mode added");
+}

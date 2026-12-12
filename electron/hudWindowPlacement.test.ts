@@ -3,9 +3,9 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
-	HUD_SNAP_THRESHOLD,
 	clampPlacementToWorkArea,
 	displayForPlacement,
+	HUD_SNAP_THRESHOLD,
 	hudPlacementPath,
 	loadHudPlacement,
 	parseHudPlacement,

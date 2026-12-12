@@ -61,7 +61,7 @@ function TooltipContent({
 	return (
 		<TooltipPrimitive.Portal>
 			<TooltipPrimitive.Content
-			data-hud-interactive="true"
+				data-hud-interactive="true"
 				data-slot="tooltip-content"
 				// Follows the text's own direction, so Arabic starts at its own edge.
 				dir="auto"

@@ -18,9 +18,9 @@ import { useRememberedSourceName } from "../../hooks/useRememberedSourceName";
 import { useScreenRecorder } from "../../hooks/useScreenRecorder";
 import { useUpdateBadge } from "../../hooks/useUpdateBadge";
 import type { WebcamQualityId } from "../../hooks/webcamCaptureTarget";
-import { requestCameraAccess } from "../../lib/requestCameraAccess";
-import type { CaptureFps } from "../../lib/recordingFps";
 import type { RecordingAudioFormat } from "../../lib/recordingAudioFormat";
+import type { CaptureFps } from "../../lib/recordingFps";
+import { requestCameraAccess } from "../../lib/requestCameraAccess";
 import { Toaster } from "../ui/sonner";
 import {
 	HudCameraButton,
@@ -35,8 +35,8 @@ import {
 	HudNotice,
 	HudRecordButton,
 	HudRecordingControls,
-	HudRegionButton,
 	HudRecordingsButton,
+	HudRegionButton,
 	HudSettingsButton,
 	HudSourceButton,
 	HudStudioButton,
@@ -186,9 +186,12 @@ export function LaunchWindow() {
 	// row can shrink away instead of vanishing in the same frame the bar gets narrower.
 	const [transportMounted, setTransportMounted] = useState(false);
 	// The rectangle the next take records, once the user has dragged one. Null means whole display.
-	const [region, setRegion] = useState<{ x: number; y: number; width: number; height: number } | null>(
-		null,
-	);
+	const [region, setRegion] = useState<{
+		x: number;
+		y: number;
+		width: number;
+		height: number;
+	} | null>(null);
 	const [trayLayout, setTrayLayout] = useState<"horizontal" | "vertical">(
 		() => loadUserPreferences().trayLayout,
 	);
@@ -844,7 +847,8 @@ export function LaunchWindow() {
 	}, []);
 
 	useEffect(() => {
-		const cleanupSourceChanged = window.electronAPI?.onSelectedSourceChanged?.((source) => {			applySelectedSource(source);
+		const cleanupSourceChanged = window.electronAPI?.onSelectedSourceChanged?.((source) => {
+			applySelectedSource(source);
 			if (!recordAfterSourceSelectionRef.current || recording) {
 				return;
 			}
@@ -879,7 +883,8 @@ export function LaunchWindow() {
 		}
 	}, [applySelectedSource]);
 
-	const openSourceSelector = useCallback(async () => {		// A missing macOS permission is handled on the main side: it opens the permissions
+	const openSourceSelector = useCallback(async () => {
+		// A missing macOS permission is handled on the main side: it opens the permissions
 		// window and answers `screen-access-required`, so there is nothing to retry here.
 		if (window.electronAPI) {
 			return await window.electronAPI.openSourceSelector();

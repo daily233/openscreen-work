@@ -5,11 +5,8 @@ import type { CameraDevice } from "../../hooks/useCameraDevices";
 import { useCameraPreviewStream } from "../../hooks/useCameraPreviewStream";
 import type { MicrophoneDevice } from "../../hooks/useMicrophoneDevices";
 import { WEBCAM_QUALITY_IDS, type WebcamQualityId } from "../../hooks/webcamCaptureTarget";
+import { RECORDING_AUDIO_FORMATS, type RecordingAudioFormat } from "../../lib/recordingAudioFormat";
 import { CAPTURE_FRAME_RATES, type CaptureFps } from "../../lib/recordingFps";
-import {
-	RECORDING_AUDIO_FORMATS,
-	type RecordingAudioFormat,
-} from "../../lib/recordingAudioFormat";
 import { Tooltip } from "../ui/tooltip";
 import styles from "./LaunchWindow.module.css";
 

@@ -6,11 +6,11 @@ import { installBrowserShims } from "./native/browserShim";
 installBrowserShims();
 
 import { CountdownOverlay } from "./components/launch/CountdownOverlay.tsx";
-import { WindowHighlight } from "./components/launch/WindowHighlight.tsx";
-import { RegionPicker } from "./components/launch/RegionPicker.tsx";
 import { LaunchWindow } from "./components/launch/LaunchWindow";
 import { NotesWindow } from "./components/launch/NotesWindow.tsx";
+import { RegionPicker } from "./components/launch/RegionPicker.tsx";
 import { SourceSelector } from "./components/launch/SourceSelector";
+import { WindowHighlight } from "./components/launch/WindowHighlight.tsx";
 import { PermissionsWindow } from "./components/permissions/PermissionsWindow";
 import { Toaster } from "./components/ui/sonner";
 import { TooltipProvider } from "./components/ui/tooltip";

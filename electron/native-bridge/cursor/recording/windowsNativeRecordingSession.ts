@@ -9,8 +9,8 @@ import type {
 	CursorRecordingSample,
 	NativeCursorAsset,
 } from "../../../../src/native/contracts";
-import { toHelperRect } from "../../helperCoordinates";
 import { reportWindowBounds } from "../../../windowHighlight";
+import { toHelperRect } from "../../helperCoordinates";
 import type { CursorRecordingSession } from "./session";
 import type {
 	WindowsCursorEvent,

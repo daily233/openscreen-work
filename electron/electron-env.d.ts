@@ -493,9 +493,7 @@ interface Window {
 		/** The on-screen countdown's digit, mirrored into the bar; null when the countdown ends. */
 		onCountdownValue: (callback: (value: number | null) => void) => () => void;
 		/** Drag-select the rectangle to record; resolves with physical screen pixels, or null. */
-		openRegionPicker: (
-			displayId?: number | null,
-		) => Promise<{
+		openRegionPicker: (displayId?: number | null) => Promise<{
 			x: number;
 			y: number;
 			width: number;

@@ -18,14 +18,14 @@ import {
 	type NativeWindowsRecordingRequest,
 	parseWindowHandleFromSourceId,
 } from "@/lib/nativeWindowsRecording";
-import type { CursorCaptureMode, RecordedVideoAssetInput } from "@/lib/recordingSession";
-import { recordingFileStem } from "@/lib/recordingFileName";
-import { captureFpsFrom, DEFAULT_CAPTURE_FPS, type CaptureFps } from "@/lib/recordingFps";
 import {
 	DEFAULT_RECORDING_AUDIO_FORMAT,
 	type RecordingAudioFormat,
 	recordingAudioFormatFrom,
 } from "@/lib/recordingAudioFormat";
+import { recordingFileStem } from "@/lib/recordingFileName";
+import { type CaptureFps, captureFpsFrom, DEFAULT_CAPTURE_FPS } from "@/lib/recordingFps";
+import type { CursorCaptureMode, RecordedVideoAssetInput } from "@/lib/recordingSession";
 import { loadUserPreferences, saveUserPreferences } from "@/lib/userPreferences";
 import { canRecordMicrophone } from "@/utils/platformUtils";
 import { createRecorderHandle, type RecorderHandle } from "./recorderHandle";
@@ -39,7 +39,6 @@ import {
 } from "./webcamCaptureTarget";
 import { webcamDeviceIdentityFrom } from "./webcamDeviceIdentity";
 import { webcamRecorderOptions as cameraRecorderOptions } from "./webcamRecorderOptions";
-
 
 const MIN_FRAME_RATE = 30;
 const TARGET_WIDTH = 3840;
@@ -126,7 +125,9 @@ type UseScreenRecorderReturn = {
 	/** The take that just finished, held until the user picks what to do with it. */
 	lastSavedTake: { path: string | null } | null;
 	/** Arm or clear the rectangle the next Windows take records (physical screen pixels). */
-	setPendingRegion: (region: { x: number; y: number; width: number; height: number } | null) => void;
+	setPendingRegion: (
+		region: { x: number; y: number; width: number; height: number } | null,
+	) => void;
 	clearLastSavedTake: () => void;
 	webcamDeviceName: string | undefined;
 	setWebcamDeviceName: (deviceName: string | undefined) => void;

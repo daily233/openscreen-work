@@ -28,11 +28,11 @@ import {
 	saveHudPlacement,
 } from "./hudWindowPlacement";
 import { keepAlwaysOnTop, reassertAlwaysOnTop } from "./keepOnTop";
-import { stopWindowBoundsWatcher } from "./windowBoundsWatcher";
-import { hideWindowHighlight } from "./windowHighlight";
 import { followAcrossSpaces } from "./macSpaces";
 import { markSheetless } from "./messageBox";
 import { usesWaylandBackend } from "./wayland";
+import { stopWindowBoundsWatcher } from "./windowBoundsWatcher";
+import { hideWindowHighlight } from "./windowHighlight";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -512,10 +512,7 @@ function persistHudPlacement(): void {
  * stack is pinned to (`HUD_BAR_BOTTOM` in LaunchWindow.module.css): the renderer's own
  * first measurement then lands on the same spot instead of nudging the bar.
  */
-function hudCreationPosition(
-	windowWidth: number,
-	windowHeight: number,
-): { x: number; y: number } {
+function hudCreationPosition(windowWidth: number, windowHeight: number): { x: number; y: number } {
 	// `app.getPath` is absent from the Electron stub the unit tests use, and a missing
 	// placement is a legitimate answer there: fall back to the default spot rather than
 	// throwing out of window creation.

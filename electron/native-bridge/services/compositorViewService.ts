@@ -2,7 +2,6 @@ import fs from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { cursorStreamPath } from "../../media/cursorSidecarStore";
 import {
 	app,
 	BrowserWindow,
@@ -22,6 +21,7 @@ import type {
 	CompositorSharedFrameReceipt,
 } from "../../../src/native/contracts";
 import type { ExportJob } from "../../ipc/exportJobs";
+import { cursorStreamPath } from "../../media/cursorSidecarStore";
 import type {
 	ClipInput,
 	CompositorBackend,

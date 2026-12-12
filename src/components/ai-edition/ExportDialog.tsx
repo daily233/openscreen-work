@@ -33,12 +33,12 @@ import {
 	MP4_FRAME_RATES,
 	type Mp4FrameRate,
 } from "@/lib/exporter";
-import { calculateMp4ExportSettings, wouldUpscale } from "@/lib/exporter/mp4ExportSettings";
 import {
 	AUDIO_EXPORT_FORMATS,
 	AUDIO_FORMAT_LABELS,
 	type AudioExportFormat,
 } from "@/lib/exporter/audioFormats";
+import { calculateMp4ExportSettings, wouldUpscale } from "@/lib/exporter/mp4ExportSettings";
 import { outputFrameCount } from "@/lib/exporter/outputFrameCount";
 import {
 	cancelExportNative,
@@ -416,8 +416,7 @@ export function ExportDialog({ open, onClose, document }: ExportDialogProps) {
 			// Render the real timeline when there are clips; else fall back to the fixture.
 			const clips = buildNativeClipList(document);
 			// GIF runs at its own frame rate, so the progress total has to use it.
-			const outFps =
-				format === "gif" ? gifFrameRate : format === "audio" ? AUDIO_TEMP_FPS : fps;
+			const outFps = format === "gif" ? gifFrameRate : format === "audio" ? AUDIO_TEMP_FPS : fps;
 			// Total frames the encoder will produce, known upfront from the timeline — the
 			// native side only reports frames AFTER composing one (onNativeExportProgress),
 			// it doesn't know or send a total, so this is computed here to turn that raw
@@ -526,18 +525,17 @@ export function ExportDialog({ open, onClose, document }: ExportDialogProps) {
 					})
 					.catch((err) => console.warn("[export] star prompt check failed:", err));
 				toast.success(
-					format === "audio"
-						? t("exportDialog.exportedAudio")
-						: t("exportDialog.exportedVideo"),
+					format === "audio" ? t("exportDialog.exportedAudio") : t("exportDialog.exportedVideo"),
 					{
-					description: `${pickedPath} · ${formatHms(stats.videoDurationS)} ${t("exportDialog.exportedVideoOf")} ${formatHms(stats.wallS)}`,
-					action: {
-						label: t("exportDialog.showInFolder"),
-						// The toast is gone in five seconds; the done panel below keeps the same
-						// action around for as long as the dialog is open.
-						onClick: () => revealExportedFile(pickedPath),
+						description: `${pickedPath} · ${formatHms(stats.videoDurationS)} ${t("exportDialog.exportedVideoOf")} ${formatHms(stats.wallS)}`,
+						action: {
+							label: t("exportDialog.showInFolder"),
+							// The toast is gone in five seconds; the done panel below keeps the same
+							// action around for as long as the dialog is open.
+							onClick: () => revealExportedFile(pickedPath),
+						},
 					},
-				});
+				);
 			} catch (err) {
 				if (activeExport.current !== job) return;
 				if (err instanceof NativeBridgeRequestError && err.code === "CANCELLED") {

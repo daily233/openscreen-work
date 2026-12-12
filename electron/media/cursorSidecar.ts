@@ -23,8 +23,8 @@ import type {
 	CursorRecordingSample,
 	NativeCursorAsset,
 } from "../../src/native/contracts";
-import { findMediaLinksByFingerprint } from "./mediaLinksRegistry";
 import { cursorStreamPath, legacyCursorPath } from "./cursorSidecarStore";
+import { findMediaLinksByFingerprint } from "./mediaLinksRegistry";
 
 export const CURSOR_TELEMETRY_VERSION = 2;
 

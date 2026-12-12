@@ -959,7 +959,8 @@ export function NewEditorShell() {
 		return () => unsubscribe?.();
 	}, [te]);
 
-	const handleRenameProject = useCallback(		async (title: string) => {
+	const handleRenameProject = useCallback(
+		async (title: string) => {
 			const doc = useProjectStore.getState().document;
 			if (!doc) return;
 			if (title === doc.project.title) return;
@@ -1023,7 +1024,8 @@ export function NewEditorShell() {
 		});
 	}, [promptUnsaved]);
 
-	const handleExport = useCallback(() => {		if (!hasAsset) {
+	const handleExport = useCallback(() => {
+		if (!hasAsset) {
 			toast.info("Add a video to the project before exporting.");
 			return;
 		}

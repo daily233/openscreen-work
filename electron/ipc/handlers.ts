@@ -19,43 +19,6 @@ import {
 	systemPreferences,
 } from "electron";
 import { DEFAULT_WEBCAM_QUALITY, type WebcamQualityId } from "../../src/hooks/webcamCaptureTarget";
-import { DEFAULT_CAPTURE_FPS, type CaptureFps } from "../../src/lib/recordingFps";
-import { recordingFileStem } from "../../src/lib/recordingFileName";
-import {
-	DEFAULT_RECORDING_AUDIO_FORMAT,
-	recordingAudioExtension,
-	type RecordingAudioFormat,
-} from "../../src/lib/recordingAudioFormat";
-import {
-	AUDIO_EXPORT_FORMATS,
-	audioSiblingPath,
-	exportAudioTrack,
-	transcodeAndDiscardIntermediate,
-} from "../media/audioExport";
-import { hideRecordingSidecars } from "../media/sidecarVisibility";
-import { logSourceFlow } from "../sourceFlowLog";
-import { readSessionManifest, writeSessionManifest } from "../media/sessionManifestStore";
-import {
-	cursorSidecarPath,
-	cursorStreamPath,
-	deleteCursorSidecar,
-	writeCursorSidecar,
-} from "../media/cursorSidecarStore";
-import {
-	armedRegion,
-	clearHighlightSelection,
-	getWindowHighlightRect,
-	hasArmedRegion,
-	hideWindowHighlight,
-	highlightMode,
-	selectWindowHighlight,
-	setArmedRegion,
-} from "../windowHighlight";
-import {
-	logHighlightDecision,
-	stopWindowBoundsWatcher,
-	watchWindowBounds,
-} from "../windowBoundsWatcher";
 import {
 	type AxcutDocument,
 	isAxcutDocumentFile,
@@ -73,6 +36,13 @@ import {
 } from "../../src/lib/nativeMacRecording";
 import type { NativeWindowsRecordingRequest } from "../../src/lib/nativeWindowsRecording";
 import { parseWindowHandleFromSourceId } from "../../src/lib/nativeWindowsRecording";
+import {
+	DEFAULT_RECORDING_AUDIO_FORMAT,
+	type RecordingAudioFormat,
+	recordingAudioExtension,
+} from "../../src/lib/recordingAudioFormat";
+import { recordingFileStem } from "../../src/lib/recordingFileName";
+import { type CaptureFps, DEFAULT_CAPTURE_FPS } from "../../src/lib/recordingFps";
 import {
 	type CursorCaptureMode,
 	normalizeCursorCaptureMode,
@@ -126,14 +96,28 @@ import { McpController } from "../mcp/mcp-controller";
 import { McpSettingsStore } from "../mcp/mcp-settings-store";
 import { createMediaTools, type MediaToolDeps, type RecordRequest } from "../mcp/media-tools";
 import { createToolRunner, type McpToolDeps } from "../mcp/openscreen-mcp-server";
+import {
+	AUDIO_EXPORT_FORMATS,
+	audioSiblingPath,
+	exportAudioTrack,
+	transcodeAndDiscardIntermediate,
+} from "../media/audioExport";
 import { type AudioPeaksResult, getAudioPeaks, resolveFfmpeg } from "../media/audioPeaks";
 import {
 	readCursorRecordingFile as readCursorRecordingFileFrom,
 	readCursorSidecar,
 	readCursorTelemetryFile as readCursorTelemetryFileFrom,
 } from "../media/cursorSidecar";
+import {
+	cursorSidecarPath,
+	cursorStreamPath,
+	deleteCursorSidecar,
+	writeCursorSidecar,
+} from "../media/cursorSidecarStore";
 import { findMediaLinksByFingerprint, registerMediaLinks } from "../media/mediaLinksRegistry";
 import { relinkProjectMedia } from "../media/projectMediaRelinker";
+import { readSessionManifest, writeSessionManifest } from "../media/sessionManifestStore";
+import { hideRecordingSidecars } from "../media/sidecarVisibility";
 import { showOpenDialogOver, showSaveDialogOver } from "../messageBox";
 import {
 	type LinuxCaptureSourceKind,
@@ -148,14 +132,6 @@ import {
 import { findPipeWireCursorHelperPath } from "../native-bridge/cursor/recording/pipeWireCursorRecordingSession";
 import type { CursorRecordingSession } from "../native-bridge/cursor/recording/session";
 import { toHelperRect } from "../native-bridge/helperCoordinates";
-import { intersectRegion } from "../regionIntersection";
-import {
-	getRegionPickerBounds,
-	getRegionPickerHandle,
-	openRegionPicker,
-	registerRegionPickerIpc,
-} from "../regionPicker";
-import { probeWindowAt, setWindowProbeOverlay, stopWindowProbe } from "../regionWindowProbe";
 import {
 	isMacPickerSourceId,
 	MAC_PICKER_SOURCE_PREFIX,
@@ -206,7 +182,31 @@ import {
 	shouldEnumerateRecordingSources,
 	shouldPersistSelectedSource,
 } from "../recording-source-settings";
+import { intersectRegion } from "../regionIntersection";
+import {
+	getRegionPickerBounds,
+	getRegionPickerHandle,
+	openRegionPicker,
+	registerRegionPickerIpc,
+} from "../regionPicker";
+import { probeWindowAt, setWindowProbeOverlay, stopWindowProbe } from "../regionWindowProbe";
+import { logSourceFlow } from "../sourceFlowLog";
 import { getSttManager } from "../stt";
+import {
+	logHighlightDecision,
+	stopWindowBoundsWatcher,
+	watchWindowBounds,
+} from "../windowBoundsWatcher";
+import {
+	armedRegion,
+	clearHighlightSelection,
+	getWindowHighlightRect,
+	hasArmedRegion,
+	hideWindowHighlight,
+	highlightMode,
+	selectWindowHighlight,
+	setArmedRegion,
+} from "../windowHighlight";
 import { createRunnerWindow } from "../windows";
 import {
 	assertWindowsUpdateIdle,
@@ -2283,9 +2283,7 @@ export function registerIpcHandlers(
 		if (!pickerBounds) return null;
 		const absolutePoint = { x: pickerBounds.x + x, y: pickerBounds.y + y };
 		const point =
-			process.platform === "win32"
-				? screen.dipToScreenPoint(absolutePoint)
-				: absolutePoint;
+			process.platform === "win32" ? screen.dipToScreenPoint(absolutePoint) : absolutePoint;
 		const physical = await probeWindowAt(point.x, point.y);
 		if (!physical) return null;
 		const dip = screen.screenToDipRect(null, physical);
@@ -2308,7 +2306,6 @@ export function registerIpcHandlers(
 	// The bar has to know about a region it did not drag in this session: the one re-armed at
 	// startup. Without this it shows "pick a region" while a remembered rectangle is on screen.
 	ipcMain.handle("get-armed-region", () => armedRegion());
-
 
 	async function selectSource(source: SelectedSource, options?: { persist?: boolean }) {
 		logSourceFlow("select-source:call", {
@@ -3127,10 +3124,7 @@ export function registerIpcHandlers(
 			if (discard) {
 				session.discard();
 				const discarded = path.join(RECORDINGS_DIR, `${recordingFileStem(recordingId)}.mp4`);
-				await Promise.all([
-					fs.rm(discarded, { force: true }),
-					deleteCursorSidecar(discarded),
-				]);
+				await Promise.all([fs.rm(discarded, { force: true }), deleteCursorSidecar(discarded)]);
 				return { success: true, discarded: true };
 			}
 

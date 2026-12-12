@@ -13,9 +13,6 @@ import {
 	Tray,
 } from "electron";
 import { ShortcutBinding } from "../src/lib/shortcuts";
-import { pruneOrphanSidecars, sweepRecordingSidecars } from "./media/sidecarVisibility";
-import { migrateVisibleCursorSidecars } from "./media/cursorSidecarStore";
-import { migrateSessionManifests } from "./media/sessionManifestStore";
 import {
 	type AboutFacts,
 	COPYRIGHT,
@@ -64,6 +61,9 @@ import {
 import { isOnlyLingeringOverlay } from "./lingeringOverlay";
 import { installMainProcessErrorGuards } from "./main-process-errors";
 import { serveAppChannel } from "./mcp/app-channel";
+import { migrateVisibleCursorSidecars } from "./media/cursorSidecarStore";
+import { migrateSessionManifests } from "./media/sessionManifestStore";
+import { pruneOrphanSidecars, sweepRecordingSidecars } from "./media/sidecarVisibility";
 import { showMessageBoxOver } from "./messageBox";
 import {
 	registerPermissionsIpc,
@@ -1616,4 +1616,3 @@ appReady?.then(async () => {
 		console.warn("[permissions] could not read the permissions at launch:", error),
 	);
 });
-

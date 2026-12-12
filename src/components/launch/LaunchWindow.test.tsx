@@ -2001,5 +2001,4 @@ describe("LaunchWindow device settings", () => {
 		expect(await within(panel).findByText("Version 1.9.6")).toBeInTheDocument();
 		expect(within(panel).queryByTestId("hud-check-for-updates")).not.toBeInTheDocument();
 	});
-
 });

@@ -19,6 +19,7 @@ import {
 import { moveMenuFocus } from "@/lib/menuKeyboard";
 import { formatTimePadded } from "../../utils/timeUtils";
 import { Button } from "../ui/button";
+import { Tooltip } from "../ui/tooltip";
 import {
 	CameraIcon,
 	CursorIcon,
@@ -31,8 +32,6 @@ import {
 	SourceIcon,
 	VolumeIcon,
 } from "./HudIcons";
-
-import { Tooltip } from "../ui/tooltip";
 import styles from "./LaunchWindow.module.css";
 
 // Every control below is a `memo` boundary on purpose. The HUD's root re-renders
@@ -439,10 +438,10 @@ export const HudRecordButton = memo(function HudRecordButton({
 						? "bg-transparent opacity-60 cursor-not-allowed"
 						: armingLook || recording
 							? // One look for the whole take: arming, countdown and recording all keep the filled
-							// ring and its halo. Handing them over used to drop the ring in a single frame,
-							// which read as a jump; with nothing to change, the only motion at the handover
-							// is the pill widening and the clock fading in.
-							`bg-[rgba(248,113,113,0.30)] ring-2 ring-[#f87171] shadow-[0_0_0_4px_rgba(248,113,113,0.18)]${armingLook ? " cursor-progress" : ""}`
+								// ring and its halo. Handing them over used to drop the ring in a single frame,
+								// which read as a jump; with nothing to change, the only motion at the handover
+								// is the pill widening and the clock fading in.
+								`bg-[rgba(248,113,113,0.30)] ring-2 ring-[#f87171] shadow-[0_0_0_4px_rgba(248,113,113,0.18)]${armingLook ? " cursor-progress" : ""}`
 							: "bg-[rgba(248,113,113,0.12)] hover:bg-[rgba(248,113,113,0.22)]"
 				}`}
 				onClick={onClick}
@@ -669,41 +668,41 @@ export const HudRecordingControls = memo(function HudRecordingControls({
 			<div
 				className={`flex items-center gap-0.5 ${vertical ? "flex-col" : ""} ${styles.electronNoDrag}`}
 			>
-			{canPause && (
-				<HudTooltip content={pauseLabel}>
+				{canPause && (
+					<HudTooltip content={pauseLabel}>
+						<button
+							data-testid="launch-pause-button"
+							className={hudAuxIconBtnClasses}
+							aria-label={pauseLabel}
+							onClick={onTogglePause}
+							disabled={saving}
+						>
+							{getIcon(paused ? "resume" : "pause", paused ? "text-amber-400" : undefined)}
+						</button>
+					</HudTooltip>
+				)}
+				<HudTooltip content={restartLabel}>
 					<button
-						data-testid="launch-pause-button"
+						data-testid="launch-restart-button"
 						className={hudAuxIconBtnClasses}
-						aria-label={pauseLabel}
-						onClick={onTogglePause}
+						aria-label={restartLabel}
+						onClick={onRestart}
 						disabled={saving}
 					>
-						{getIcon(paused ? "resume" : "pause", paused ? "text-amber-400" : undefined)}
+						{getIcon("restart")}
 					</button>
 				</HudTooltip>
-			)}
-			<HudTooltip content={restartLabel}>
-				<button
-					data-testid="launch-restart-button"
-					className={hudAuxIconBtnClasses}
-					aria-label={restartLabel}
-					onClick={onRestart}
-					disabled={saving}
-				>
-					{getIcon("restart")}
-				</button>
-			</HudTooltip>
-			<HudTooltip content={cancelLabel}>
-				<button
-					data-testid="launch-cancel-button"
-					className={hudAuxIconBtnClasses}
-					aria-label={cancelLabel}
-					onClick={onCancel}
-					disabled={saving}
-				>
-					{getIcon("cancel")}
-				</button>
-			</HudTooltip>
+				<HudTooltip content={cancelLabel}>
+					<button
+						data-testid="launch-cancel-button"
+						className={hudAuxIconBtnClasses}
+						aria-label={cancelLabel}
+						onClick={onCancel}
+						disabled={saving}
+					>
+						{getIcon("cancel")}
+					</button>
+				</HudTooltip>
 			</div>
 		</div>
 	);

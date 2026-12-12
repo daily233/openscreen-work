@@ -310,7 +310,12 @@ describe("snapHudBounds", () => {
 	it("snaps the bar to the bottom edge and translates the window with it", () => {
 		const content = { x: 185, y: 612, width: 560, height: 64 };
 		// Bar's screen bottom lands 4px above the work area's bottom (1032).
-		const nearBottom = { x: 680, y: WORK_AREA.height - 4 - content.y - content.height, width: 930, height: 696 };
+		const nearBottom = {
+			x: 680,
+			y: WORK_AREA.height - 4 - content.y - content.height,
+			width: 930,
+			height: 696,
+		};
 		const snapped = snapHudBounds(nearBottom, content, WORK_AREA);
 		expect(snapped.y + content.y + content.height).toBe(WORK_AREA.height);
 		expect(snapped.width).toBe(nearBottom.width);
