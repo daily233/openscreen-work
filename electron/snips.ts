@@ -14,12 +14,15 @@ import {
 	type MenuItemConstructorOptions,
 	type NativeImage,
 	nativeImage,
+	type Point,
 	type Rectangle,
 	safeStorage,
 	screen,
 } from "electron";
+import { intersectRegion } from "./regionIntersection";
 import { getRegionPickerBounds } from "./regionPicker";
 import { probeWindowAt, setWindowProbeOverlay } from "./regionWindowProbe";
+import { composeSnip, type Shot } from "./snipComposite";
 import {
 	discoverModels,
 	type PinAction,
@@ -31,10 +34,10 @@ import {
 	type SnipOverlayEvent,
 	translate,
 } from "./snipCore";
+import { adjust, desktopBounds, rectFrom, toolbarDisplay } from "./snipGeometry";
 import { recognize } from "./winOcr";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-type Shot = { image: NativeImage; rect: Rectangle };
 export function registerSnips(config: Preferences, main: () => BrowserWindow | null) {
 	const file = path.join(app.getPath("userData"), "snip.json");
 	const handlers = new Map<number, (cmd: SnipCommand) => Promise<unknown>>();
@@ -73,6 +76,12 @@ export function registerSnips(config: Preferences, main: () => BrowserWindow | n
 		autoPin: boolean;
 		shots: ScreenShot[];
 		selected?: Overlay;
+		rect?: Rectangle;
+		gesture?: { overlay: Overlay; origin: Point; start?: Rectangle; edge?: string };
+		desktop: Rectangle;
+		scale: number;
+		hoverProbe?: Promise<Rectangle | null>;
+		composite?: { rect: Rectangle; image: NativeImage };
 		visible: boolean;
 		timer: ReturnType<typeof setTimeout>;
 	};
@@ -91,11 +100,19 @@ export function registerSnips(config: Preferences, main: () => BrowserWindow | n
 		session = undefined;
 		clearTimeout(ended.timer);
 		if (ended.visible) setWindowProbeOverlay(null);
-		for (const { overlay } of ended.shots) {
+		// Hide the focused overlay last so Windows can return activation to the previous app.
+		const windows = ended.shots.map(({ overlay }) => overlay);
+		const focused = windows.find(({ win }) => !win.isDestroyed() && win.isFocused());
+		for (const overlay of [
+			...windows.filter((item) => item !== focused),
+			...(focused ? [focused] : []),
+		]) {
 			if (overlay.win.isDestroyed()) continue;
 			overlay.win.hide();
 			sendOverlay(overlay, { type: "clear" });
 		}
+		ended.shots.length = 0;
+		ended.composite = undefined;
 	}
 
 	function sendFrame(shot: ScreenShot, current: Session) {
@@ -106,6 +123,8 @@ export function registerSnips(config: Preferences, main: () => BrowserWindow | n
 			type: "frame",
 			generation: current.generation,
 			autoPin: current.autoPin,
+			bounds: shot.rect,
+			desktop: current.desktop,
 			width: shot.rect.width,
 			height: shot.rect.height,
 			pixelWidth: size.width,
@@ -119,7 +138,7 @@ export function registerSnips(config: Preferences, main: () => BrowserWindow | n
 			...display.bounds,
 			frame: false,
 			show: false,
-			transparent: false,
+			transparent: true,
 			hasShadow: false,
 			resizable: false,
 			movable: false,
@@ -128,7 +147,7 @@ export function registerSnips(config: Preferences, main: () => BrowserWindow | n
 			fullscreenable: false,
 			alwaysOnTop: true,
 			roundedCorners: false,
-			backgroundColor: "#111827",
+			backgroundColor: "#00000000",
 			webPreferences: {
 				preload: path.join(here, "preload.mjs"),
 				contextIsolation: true,
@@ -136,7 +155,8 @@ export function registerSnips(config: Preferences, main: () => BrowserWindow | n
 				backgroundThrottling: false,
 			},
 		});
-		win.setAlwaysOnTop(true, "screen-saver");
+		// Keep this alpha window in DWM composition over hardware video.
+		win.setAlwaysOnTop(true, "pop-up-menu");
 		win.setMenuBarVisibility(false);
 		win.setBounds(display.bounds, false);
 		const id = win.webContents.id;
@@ -206,6 +226,8 @@ export function registerSnips(config: Preferences, main: () => BrowserWindow | n
 			generation: ++generation,
 			autoPin: pinImmediately,
 			shots: [],
+			desktop: desktopBounds(targets.map(({ overlay }) => overlay.bounds)),
+			scale: 1,
 			visible: false,
 			timer: setTimeout(() => {
 				finish();
@@ -245,6 +267,12 @@ export function registerSnips(config: Preferences, main: () => BrowserWindow | n
 					painted: false,
 				};
 			});
+			current.scale = Math.max(
+				...current.shots.flatMap(({ image, rect }) => {
+					const size = image.getSize();
+					return [size.width / rect.width, size.height / rect.height];
+				}),
+			);
 			for (const shot of current.shots) sendFrame(shot, current);
 		} catch (error) {
 			if (session !== current) return;
@@ -626,55 +654,147 @@ export function registerSnips(config: Preferences, main: () => BrowserWindow | n
 			if (cmd.generation === current.generation) finish();
 			return {};
 		}
-		if (!current.visible || (current.selected && current.selected !== overlay)) return {};
-		if (cmd.action === "selection-start" || cmd.action === "selection-release") {
-			const lock = cmd.action === "selection-start";
-			if (cmd.generation !== current.generation) return {};
-			current.selected = lock ? overlay : undefined;
-			for (const item of current.shots) {
-				if (item.overlay !== overlay) sendOverlay(item.overlay, { type: "lock", locked: lock });
+		if (!current.visible || cmd.generation !== current.generation) return {};
+		const { rect } = shot;
+		async function windowAt(x: number, y: number) {
+			if (process.platform !== "win32") return null;
+			const point = screen.dipToScreenPoint({ x, y });
+			const hit = await probeWindowAt(point.x, point.y);
+			return hit && current === session ? screen.screenToDipRect(null, hit) : null;
+		}
+		if (cmd.action === "window-at") {
+			if (current.gesture || current.rect || current.hoverProbe) return {};
+			const probe = windowAt(rect.x + (cmd.x ?? 0), rect.y + (cmd.y ?? 0));
+			current.hoverProbe = probe;
+			const hit = await probe.finally(() => {
+				current.hoverProbe = undefined;
+			});
+			return hit ? { windowBounds: intersectRegion(hit, current.desktop) } : {};
+		}
+
+		function publish(active: Session, candidate: Rectangle | null, settled: boolean) {
+			const index = candidate
+				? toolbarDisplay(
+						candidate,
+						active.shots.map((item) => item.rect),
+					)
+				: -1;
+			active.rect = settled && index < 0 ? undefined : (candidate ?? undefined);
+			active.selected = settled ? active.shots[index]?.overlay : undefined;
+			if (active.composite?.rect !== active.rect) active.composite = undefined;
+			for (const item of active.shots) {
+				sendOverlay(item.overlay, {
+					type: "selection",
+					rect: active.rect ?? null,
+					settled,
+					toolbar: active.selected === item.overlay,
+				});
+			}
+		}
+
+		if (cmd.action === "selection-start" || cmd.action === "selection-gesture") {
+			if (current.gesture) return {};
+			const creating = cmd.action === "selection-start";
+			if (creating === !!current.rect) return {};
+			if (!creating && !/^(move|n|ne|e|se|s|sw|w|nw)$/.test(cmd.edge ?? "")) return {};
+			current.gesture = {
+				overlay,
+				origin:
+					cmd.x === undefined || cmd.y === undefined
+						? screen.getCursorScreenPoint()
+						: { x: Math.round(rect.x + cmd.x), y: Math.round(rect.y + cmd.y) },
+				start: current.rect,
+				edge: cmd.edge,
+			};
+			if (creating) {
+				for (const item of current.shots) {
+					if (item.overlay !== overlay) sendOverlay(item.overlay, { type: "lock", locked: true });
+				}
 			}
 			return {};
 		}
-		const { rect, image: frozen } = shot;
-		if (cmd.action === "window-at") {
-			if (process.platform !== "win32") return {};
-			const point = screen.dipToScreenPoint({ x: rect.x + (cmd.x ?? 0), y: rect.y + (cmd.y ?? 0) });
-			const hit = await probeWindowAt(point.x, point.y);
-			if (!hit || current !== session) return {};
-			const { x, y, width, height } = screen.screenToDipRect(null, hit);
-			return { windowBounds: { x: x - rect.x, y: y - rect.y, width, height } };
-		}
-		if (current.selected !== overlay) return {};
-		if (cmd.action === "submit") return { text: await translate(cmd.text ?? "", config) };
-		const r = cmd.rect;
-		if (!r) return {};
+
 		if (
-			![r.x, r.y, r.width, r.height].every(Number.isFinite) ||
-			r.x < 0 ||
-			r.y < 0 ||
-			r.width < 1 ||
-			r.height < 1 ||
-			r.x + r.width > rect.width ||
-			r.y + r.height > rect.height
+			cmd.action === "selection-move" ||
+			cmd.action === "selection-end" ||
+			cmd.action === "selection-release"
+		) {
+			const gesture = current.gesture;
+			if (gesture?.overlay !== overlay) return {};
+			const point = screen.getCursorScreenPoint();
+			const { origin, start, edge } = gesture;
+			const candidate =
+				start && edge
+					? adjust(start, current.desktop, edge, point.x - origin.x, point.y - origin.y)
+					: intersectRegion(rectFrom(origin, point), current.desktop);
+			if (cmd.action === "selection-move") {
+				publish(current, candidate, false);
+				return {};
+			}
+			let result = cmd.action === "selection-release" ? (start ?? null) : candidate;
+			if (
+				cmd.action === "selection-end" &&
+				!start &&
+				Math.abs(point.x - origin.x) < 8 &&
+				Math.abs(point.y - origin.y) < 8
+			) {
+				await current.hoverProbe;
+				if (session !== current || current.gesture !== gesture) return {};
+				const hit = await windowAt(point.x, point.y);
+				if (session !== current || current.gesture !== gesture) return {};
+				result = hit ? intersectRegion(hit, current.desktop) : null;
+			}
+			current.gesture = undefined;
+			if (
+				start &&
+				(!result ||
+					toolbarDisplay(
+						result,
+						current.shots.map((item) => item.rect),
+					) < 0)
+			)
+				result = start;
+			publish(current, result, true);
+			return {};
+		}
+		const r = current.rect;
+		if (!r || current.gesture) return {};
+		if (cmd.action === "ink" && cmd.ink) {
+			for (const item of current.shots) {
+				if (item.overlay !== overlay) sendOverlay(item.overlay, { type: "ink", ink: cmd.ink });
+			}
+			return {};
+		}
+		if (cmd.action === "ink-preview") {
+			for (const item of current.shots) {
+				if (item.overlay !== overlay)
+					sendOverlay(item.overlay, { type: "ink-preview", mark: cmd.mark ?? null });
+			}
+			return {};
+		}
+		function composite(active: Session, region: Rectangle) {
+			if (active.composite?.rect !== region) {
+				active.composite = { rect: region, image: composeSnip(region, active.shots, active.scale) };
+			}
+			return active.composite.image;
+		}
+		if (cmd.action === "selection-source") {
+			const image = composite(current, r);
+			return { frame: { ...image.getSize(), bitmap: image.toBitmap() } };
+		}
+		if (!current.selected) return {};
+		if (cmd.action === "submit") return { text: await translate(cmd.text ?? "", config) };
+		if (
+			cmd.action !== "copy" &&
+			cmd.action !== "save" &&
+			cmd.action !== "pin" &&
+			cmd.action !== "read"
 		)
-			throw Error("请选择单个显示器内的区域");
-		const size = frozen.getSize();
-		const sx = size.width / rect.width;
-		const sy = size.height / rect.height;
-		const x = Math.floor(r.x * sx);
-		const y = Math.floor(r.y * sy);
-		const image = cmd.image
-			? decode(cmd.image)
-			: frozen.crop({
-					x,
-					y,
-					width: Math.min(size.width - x, Math.max(1, Math.round(r.width * sx))),
-					height: Math.min(size.height - y, Math.max(1, Math.round(r.height * sy))),
-				});
+			return {};
+		const image = cmd.image ? decode(cmd.image) : composite(current, r);
 		if (cmd.action === "pin") {
 			finish();
-			open("pin", { image, rect: { ...r, x: r.x + rect.x, y: r.y + rect.y } });
+			open("pin", { image, rect: r });
 			return { done: true };
 		}
 		const result = await output(overlay.win, image, cmd.action);

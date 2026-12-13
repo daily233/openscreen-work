@@ -141,11 +141,23 @@ export interface SnipState {
 	image?: string;
 	config?: Preferences;
 }
+export type SnipInkState = {
+	history: import("../src/components/launch/snipDrawing").Mark[][];
+	index: number;
+	tool: SnipTool | null;
+	color: string;
+	width: number;
+	fontSize: number;
+	font: AnnotationFont;
+	bold: boolean;
+};
 export type SnipOverlayEvent =
 	| {
 			type: "frame";
 			generation: number;
 			autoPin: boolean;
+			bounds: import("electron").Rectangle;
+			desktop: import("electron").Rectangle;
 			width: number;
 			height: number;
 			pixelWidth: number;
@@ -153,10 +165,21 @@ export type SnipOverlayEvent =
 			bitmap: Uint8Array;
 	  }
 	| { type: "clear" }
-	| { type: "lock"; locked: boolean };
+	| { type: "lock"; locked: boolean }
+	| {
+			type: "selection";
+			rect: import("electron").Rectangle | null;
+			settled: boolean;
+			toolbar: boolean;
+	  }
+	| { type: "ink"; ink: SnipInkState }
+	| { type: "ink-preview"; mark: import("../src/components/launch/snipDrawing").Mark | null };
 
 export interface SnipCommand {
 	image?: string;
+	ink?: SnipInkState;
+	mark?: import("../src/components/launch/snipDrawing").Mark | null;
+	edge?: string;
 	generation?: number;
 	zoom?: number;
 	enabled?: boolean;
@@ -170,6 +193,12 @@ export interface SnipCommand {
 		| "overlay-online"
 		| "selection-start"
 		| "selection-release"
+		| "selection-gesture"
+		| "selection-move"
+		| "selection-end"
+		| "selection-source"
+		| "ink"
+		| "ink-preview"
 		| "window-at"
 		| "pin-menu"
 		| "pin-toolbar-state"
@@ -205,6 +234,7 @@ export interface OcrLine {
 
 export type SnipApi = (command: SnipCommand) => Promise<{
 	models?: string[];
+	frame?: { width: number; height: number; bitmap: Uint8Array };
 	windowBounds?: import("electron").Rectangle | null;
 	done?: boolean;
 	state?: SnipState;

@@ -74,6 +74,8 @@ it("keeps a frozen selection through translation, comparison and pinning", async
 			type: "frame",
 			generation: 5,
 			autoPin: false,
+			bounds: { x: 0, y: 0, width: 800, height: 600 },
+			desktop: { x: -800, y: 0, width: 1600, height: 600 },
 			width: 800,
 			height: 600,
 			pixelWidth: 1,
@@ -87,9 +89,14 @@ it("keeps a frozen selection through translation, comparison and pinning", async
 		0,
 	);
 	expect(snip).toHaveBeenCalledWith({ action: "frame-ready", generation: 5 });
-	const picker = view.container.firstElementChild as HTMLElement;
-	fireEvent.mouseDown(picker, { clientX: 20, clientY: 50 });
-	fireEvent.mouseUp(picker, { clientX: 400, clientY: 300 });
+	act(() =>
+		receive?.({
+			type: "selection",
+			rect: { x: -150, y: 50, width: 550, height: 250 },
+			settled: true,
+			toolbar: true,
+		}),
+	);
 	expect(view.container.querySelectorAll("[data-edge]")).toHaveLength(8);
 	expect(view.getByRole("toolbar").textContent).toBe("");
 	fireEvent.click(view.getByLabelText("提取文字"));
@@ -120,7 +127,7 @@ it("keeps a frozen selection through translation, comparison and pinning", async
 	await waitFor(() => expect(snip).toHaveBeenCalledWith({ action: "close", generation: 5 }));
 	expect(snip).toHaveBeenCalledWith({
 		action: "pin",
-		rect: { x: 20, y: 50, width: 380, height: 250 },
+		generation: 5,
 	});
 	act(() => receive?.({ type: "clear" }));
 	expect(view.container.querySelector("canvas")?.width).toBe(1);

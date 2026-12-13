@@ -1,35 +1,16 @@
 import { Copy, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { OcrLine, PinAction } from "../../../electron/snipCore";
+import { adjust } from "../../../electron/snipGeometry";
 import styles from "./LaunchWindow.module.css";
 import { IconButton, SnipToolbar, sizeShortcut } from "./SnipToolbar";
 import type { Transform } from "./snipDrawing";
-import { useSnipInk } from "./useSnipInk";
+import { type SharedInk, useSnipInk } from "./useSnipInk";
 export type Rect = { x: number; y: number; width: number; height: number };
 const edges = ["nw", "n", "ne", "e", "se", "s", "sw", "w"];
 const clamp = (v: number, min: number, max: number) => Math.max(min, Math.min(max, v));
-export function adjust(r: Rect, b: Rect, edge: string, dx: number, dy: number) {
-	const right = r.x + r.width,
-		bottom = r.y + r.height;
-	if (edge === "move")
-		return {
-			...r,
-			x: clamp(r.x + dx, b.x, b.x + b.width - r.width),
-			y: clamp(r.y + dy, b.y, b.y + b.height - r.height),
-		};
-	const x = edge.includes("w") ? clamp(r.x + dx, b.x, right - Math.min(8, r.width)) : r.x;
-	const y = edge.includes("n") ? clamp(r.y + dy, b.y, bottom - Math.min(8, r.height)) : r.y;
-	return {
-		x,
-		y,
-		width: edge.includes("e")
-			? clamp(right + dx - x, Math.min(8, r.width), b.x + b.width - x)
-			: right - x,
-		height: edge.includes("s")
-			? clamp(bottom + dy - y, Math.min(8, r.height), b.y + b.height - y)
-			: bottom - y,
-	};
-}
+
+export { adjust } from "../../../electron/snipGeometry";
 
 type Translation = { source: string; result: string; lines: OcrLine[]; results?: string[] };
 const boxStyle = (box: Rect) => ({
@@ -80,6 +61,7 @@ export function SnipSelection({
 	change,
 	cancel,
 	autoPin,
+	shared,
 	pin,
 }: {
 	rect: Rect;
@@ -87,9 +69,19 @@ export function SnipSelection({
 	change?: (r: Rect) => void;
 	cancel: () => void;
 	autoPin: boolean;
+	shared?: {
+		ink: SharedInk;
+		toolbar: boolean;
+		settled: boolean;
+		generation: number;
+		gesture: (
+			action: "selection-gesture" | "selection-move" | "selection-end" | "selection-release",
+			edge?: string,
+		) => void;
+	};
 	pin?: { replace: (image: string) => void };
 }) {
-	const ink = useSnipInk(r, b, !!pin);
+	const ink = useSnipInk(r, b, !!pin, shared?.ink);
 	const { tool, select, color, width, fontSize, font, bold, canUndo, canRedo } = ink.controls;
 	const [toolbar, setToolbar] = useState(!pin);
 	const [crop, setCrop] = useState<Rect | null>(null);
@@ -145,7 +137,7 @@ export function SnipSelection({
 			setCrop({ ...r });
 			return;
 		}
-		if (busy.current) return;
+		if (busy.current || (shared && (!shared.settled || (!shared.ink.ready && canUndo)))) return;
 		if (action === "done" && pin && !crop) {
 			select(null);
 			setToolbar(false);
@@ -165,7 +157,10 @@ export function SnipSelection({
 			}
 			const edited = action === "translate" ? ocr?.trim() : undefined;
 			const image = edited ? undefined : ink.exportImage();
-			const payload = { ...(pin ? {} : { rect: r }), ...(image ? { image } : {}) };
+			const payload = {
+				...(pin ? {} : shared ? { generation: shared.generation } : { rect: r }),
+				...(image ? { image } : {}),
+			};
 			if (action === "ocr" || action === "translate") {
 				select(null);
 				setOcr(null);
@@ -186,7 +181,13 @@ export function SnipSelection({
 				setTranslation({ source, result: "", lines });
 				setStatus("正在翻译…");
 				const submit = async (text: string) =>
-					(await window.electronAPI.snip({ action: "submit", text })).text ?? "";
+					(
+						await window.electronAPI.snip({
+							action: "submit",
+							text,
+							...(shared ? { generation: shared.generation } : {}),
+						})
+					).text ?? "";
 				let results: string[] | undefined;
 				if (lines.length && lines.every((line) => line.box)) {
 					const translated: string[] = [];
@@ -223,7 +224,8 @@ export function SnipSelection({
 	}
 	const translating = !!translation;
 	const cropping = !!crop;
-	const showTools = toolbar || translating || cropping;
+	const showTools =
+		(!shared || (shared.toolbar && shared.settled)) && (toolbar || translating || cropping);
 	useEffect(() => {
 		if (!pin) return;
 		void window.electronAPI.snip({
@@ -307,13 +309,13 @@ export function SnipSelection({
 	const latest = useRef(run);
 	latest.current = run;
 	useEffect(() => {
-		if (pin) return;
+		if (pin || (shared && !shared.toolbar)) return;
 		if (autoPin && !started.current) {
 			started.current = true;
 			void latest.current("pin");
 		}
 		return window.electronAPI.onPinSelection?.(() => void latest.current("pin"));
-	}, [autoPin, pin]);
+	}, [autoPin, pin, shared?.toolbar]);
 	useEffect(() => {
 		function key(e: KeyboardEvent) {
 			const sizeTool = ink.selectedFontSize === undefined ? tool : "text";
@@ -358,12 +360,14 @@ export function SnipSelection({
 	});
 	const { x: left, y, width: viewWidth, height: viewHeight } = r;
 	const below = y + viewHeight + 10;
-	const top =
-		below + (tool ? 98 : 64) <= b.y + b.height
+	const toolbarHeight = tool ? 98 : 64;
+	const preferredTop =
+		below + toolbarHeight <= b.y + b.height
 			? below
 			: y >= b.y + (tool ? 108 : 74)
 				? y - (tool ? 108 : 74)
-				: Math.max(b.y, b.y + b.height - 64);
+				: b.y + b.height - toolbarHeight;
+	const top = clamp(preferredTop, b.y, b.y + b.height - toolbarHeight);
 	const panelWidth = Math.min(280, b.width);
 	const panelLeft =
 		r.x + r.width + panelWidth + 12 <= b.x + b.width
@@ -411,7 +415,7 @@ export function SnipSelection({
 					if (pin && !toolbar && !crop && !translation) cancel();
 				}}
 				onPointerDown={(e) => {
-					if (translation || e.button !== 0 || busy.current) return;
+					if (translation || e.button !== 0 || busy.current || (shared && !shared.settled)) return;
 					if (!crop && ink.start(e)) {
 						e.stopPropagation();
 						return;
@@ -420,12 +424,17 @@ export function SnipSelection({
 					e.currentTarget.setPointerCapture(e.pointerId);
 					const target = e.target as HTMLElement;
 					const edge = target.dataset.edge ?? (crop ? "new" : "move");
+					shared?.gesture("selection-gesture", edge);
 					drag.current = { edge, start: crop ?? r, x: e.clientX, y: e.clientY };
 				}}
 				onPointerMove={(e) => {
 					ink.move(e);
 					const d = drag.current;
 					if (!d) return;
+					if (shared) {
+						shared.gesture("selection-move");
+						return;
+					}
 					const dx = e.clientX - d.x,
 						dy = e.clientY - d.y;
 					if (crop && d.edge === "new") {
@@ -442,10 +451,12 @@ export function SnipSelection({
 				}}
 				onPointerUp={(e) => {
 					ink.finish(e);
+					if (drag.current) shared?.gesture("selection-end");
 					drag.current = null;
 				}}
 				onLostPointerCapture={() => {
 					ink.cancelDrag();
+					if (drag.current) shared?.gesture("selection-release");
 					drag.current = null;
 				}}
 			>
@@ -497,7 +508,8 @@ export function SnipSelection({
 					!tool && <Handles pin={!!pin} />
 				)}
 			</div>
-			{translation &&
+			{(!shared || shared.toolbar) &&
+				translation &&
 				comparison &&
 				(docked ? (
 					<div
@@ -551,7 +563,7 @@ export function SnipSelection({
 						</div>
 					</div>
 				))}
-			{ocr !== null && (
+			{(!shared || shared.toolbar) && ocr !== null && (
 				<div
 					className={styles.hudPopover + " absolute flex flex-col p-2 text-white"}
 					style={{
@@ -582,7 +594,7 @@ export function SnipSelection({
 					pointerEvents: "none",
 				}}
 			>
-				{status && (
+				{(!shared || shared.toolbar) && status && (
 					<div
 						role="status"
 						className="absolute max-w-full rounded-lg bg-slate-900 p-2 text-xs text-white"

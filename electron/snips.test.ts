@@ -7,6 +7,7 @@ const primary = { id: 2, bounds: { x: 0, y: 0, width: 1920, height: 1080 }, scal
 
 const mocks = vi.hoisted(() => ({
 	bounds: vi.fn(),
+	cursor: { x: 400, y: 300 },
 	size: vi.fn(),
 	decoded: { isEmpty: () => false, getSize: () => ({ width: 825, height: 366 }) },
 	shortcuts: new Map<string, () => void>(),
@@ -30,6 +31,7 @@ class TestWindow {
 	isDestroyed = () => false;
 	showInactive = vi.fn();
 	focus = vi.fn();
+	isFocused = () => this.focus.mock.calls.length > 0;
 	hide = vi.fn();
 	getNativeWindowHandle = () => Buffer.alloc(8);
 	getPosition = () => [-500, 0];
@@ -44,6 +46,7 @@ class TestWindow {
 
 beforeEach(() => {
 	vi.clearAllMocks();
+	mocks.cursor = { x: 400, y: 300 };
 	TestWindow.instances = [];
 	vi.stubGlobal("process", Object.create(process, { platform: { value: "win32" } }));
 });
@@ -57,7 +60,7 @@ vi.mock("electron", () => ({
 	Menu: { buildFromTemplate: mocks.buildMenu },
 	nativeImage: { createFromDataURL: () => mocks.decoded },
 	screen: {
-		getCursorScreenPoint: () => ({ x: 400, y: 300 }),
+		getCursorScreenPoint: () => mocks.cursor,
 		getDisplayNearestPoint: (point: { x: number }) => (point.x < 0 ? secondary : primary),
 		getAllDisplays: () => [secondary, primary],
 	},
@@ -108,10 +111,14 @@ it("paints both displays before showing either and crops the secondary at its ow
 	expect(second.options).toMatchObject({
 		...secondary.bounds,
 		show: false,
-		transparent: false,
+		transparent: true,
+		backgroundColor: "#00000000",
+		hasShadow: false,
 		fullscreenable: false,
 	});
 	expect(first.options).toMatchObject(primary.bounds);
+	expect(first.setAlwaysOnTop).toHaveBeenCalledWith(true, "pop-up-menu");
+	expect(second.setAlwaysOnTop).toHaveBeenCalledWith(true, "pop-up-menu");
 	expect(mocks.capture).toHaveBeenCalledWith({
 		types: ["screen"],
 		thumbnailSize: { width: 1920, height: 1080 },
@@ -133,17 +140,19 @@ it("paints both displays before showing either and crops the secondary at its ow
 	expect(second.showInactive).toHaveBeenCalledOnce();
 	expect(first.showInactive).toHaveBeenCalledOnce();
 	expect(first.focus).toHaveBeenCalledOnce();
+	mocks.cursor = { x: -780, y: 10 };
 	await invoke(second.webContents, { action: "selection-start", generation: 1 });
+	mocks.cursor = { x: -580, y: 110 };
+	await invoke(second.webContents, { action: "selection-end", generation: 1 });
 	expect(first.webContents.send).toHaveBeenCalledWith("snip-overlay", {
 		type: "lock",
 		locked: true,
 	});
 	mocks.shortcuts.get("F3")?.();
 	expect(second.webContents.send).toHaveBeenCalledWith("pin-selection");
-	const rect = { x: 20, y: 10, width: 200, height: 100 };
-	await invoke(first.webContents, { action: "copy", rect });
+	await invoke(first.webContents, { action: "copy", generation: 0 });
 	expect(mocks.copy).not.toHaveBeenCalled();
-	await invoke(second.webContents, { action: "copy", rect });
+	await invoke(second.webContents, { action: "copy", generation: 1 });
 	expect(mocks.crop).toHaveBeenCalledWith({ x: 30, y: 15, width: 300, height: 150 });
 	expect(mocks.copy).toHaveBeenCalledWith("frozen crop");
 	expect(second.hide).toHaveBeenCalledOnce();
@@ -168,7 +177,7 @@ it("locks pin size during repeated moves and resets to the source at 150% scale"
 	await invoke(second.webContents, { action: "selection-start", generation: 1 });
 	const image = "data:image/png;base64,fixture";
 	const rect = { x: 20, y: 20, width: 550, height: 244 };
-	await invoke(second.webContents, { action: "pin", image, rect });
+	await invoke(second.webContents, { action: "pin", image, generation: 1 });
 	const send = (cmd: SnipCommand) => invoke(TestWindow.instances[2].webContents, cmd);
 	await send({ action: "resize", rect: { ...rect, width: 551, height: 245 } });
 	for (let x = 0; x < 30; x++) {
@@ -191,4 +200,43 @@ it("locks pin size during repeated moves and resets to the source at 150% scale"
 			{ label: "550 × 244", enabled: false },
 		]),
 	);
+});
+
+it("broadcasts a global rectangle while dragging and moves the toolbar across displays", async () => {
+	const { second, first } = await capture();
+	async function command(window: TestWindow, action: SnipCommand["action"], edge?: string) {
+		await invoke(window.webContents, { action, generation: 1, edge });
+	}
+	await command(second, "frame-ready");
+	await command(first, "frame-ready");
+	mocks.cursor = { x: -100, y: 50 };
+	await command(second, "selection-start");
+	mocks.cursor = { x: 200, y: 250 };
+	await command(second, "selection-move");
+	const rect = { x: -100, y: 50, width: 300, height: 200 };
+	for (const window of [first, second]) {
+		expect(window.webContents.send).toHaveBeenLastCalledWith("snip-overlay", {
+			type: "selection",
+			rect,
+			settled: false,
+			toolbar: false,
+		});
+	}
+	await command(second, "selection-end");
+	expect(first.webContents.send).toHaveBeenLastCalledWith("snip-overlay", {
+		type: "selection",
+		rect,
+		settled: true,
+		toolbar: true,
+	});
+	await command(first, "selection-gesture", "move");
+	mocks.cursor = { x: -100, y: 250 };
+	await command(first, "selection-end");
+	expect(second.webContents.send).toHaveBeenLastCalledWith("snip-overlay", {
+		type: "selection",
+		rect: { ...rect, x: -400 },
+		settled: true,
+		toolbar: true,
+	});
+	await command(first, "close");
 });
