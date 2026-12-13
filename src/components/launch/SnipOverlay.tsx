@@ -241,7 +241,7 @@ export function SnipOverlay() {
 
 	return (
 		<div
-			className="fixed inset-0 cursor-crosshair touch-none select-none overflow-hidden"
+			className="snip-surface fixed inset-0 cursor-crosshair touch-none select-none overflow-hidden"
 			onPointerDown={(event) => {
 				if (!display || locked || confirmed || creating.current !== null || event.button !== 0)
 					return;

@@ -1,9 +1,8 @@
-import { Copy, X } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { type CSSProperties, useEffect, useRef, useState } from "react";
 import type { Engine, OcrLine, PinAction } from "../../../electron/snipCore";
 import { adjust } from "../../../electron/snipGeometry";
-import styles from "./LaunchWindow.module.css";
-import { IconButton, SnipToolbar, sizeShortcut } from "./SnipToolbar";
+import "../../snip.css";
+import { SnipToolbar, sizeShortcut } from "./SnipToolbar";
 import type { Transform } from "./snipDrawing";
 import { type SharedInk, useSnipInk } from "./useSnipInk";
 export type Rect = { x: number; y: number; width: number; height: number };
@@ -20,16 +19,95 @@ const boxStyle = (box: Rect) => ({
 	height: `${box.height * 100}%`,
 });
 
-function TextHighlights({ lines }: { lines: OcrLine[] }) {
-	return lines.map(
-		({ box }, i) =>
-			box && (
-				<span
-					key={i}
-					className="pointer-events-none absolute rounded-sm bg-sky-400/15 ring-1 ring-inset ring-sky-300/70"
-					style={boxStyle(box)}
-				/>
-			),
+type Recognition = { text: string; lines: OcrLine[] };
+
+function hasBoxes(lines: OcrLine[]) {
+	return lines.length > 0 && lines.every(({ box }) => box && box.width > 0 && box.height > 0);
+}
+
+function LiveText({ lines, rect }: { lines: OcrLine[]; rect: Rect }) {
+	return (
+		<section className="snip-reader snip-live" aria-label="识别文字">
+			{lines.map(
+				({ text, box }, i) =>
+					box && (
+						<div
+							key={i}
+							className="snip-line"
+							style={{ ...boxStyle(box), fontSize: box.height * rect.height }}
+						>
+							<span
+								ref={(node) => {
+									// Match the recognized line width without changing character selection.
+									if (node?.offsetWidth)
+										node.style.transform =
+											"scaleX(" + (box.width * rect.width) / node.offsetWidth + ")";
+								}}
+							>
+								{text}
+							</span>
+						</div>
+					),
+			)}
+		</section>
+	);
+}
+
+function TranslatedText({
+	translation,
+	comparison,
+	rect,
+}: {
+	translation: Translation;
+	comparison: boolean;
+	rect: Rect;
+}) {
+	const { source, result, lines, results } = translation;
+	if (!result && !comparison)
+		return hasBoxes(lines) ? <LiveText lines={lines} rect={rect} /> : null;
+	if (!comparison && results && hasBoxes(lines)) {
+		return (
+			<div className="snip-reader snip-live">
+				{lines.map(
+					({ box }, i) =>
+						box &&
+						results[i] && (
+							<div
+								className="snip-phrase"
+								data-up={box.y > 0.5}
+								key={i}
+								style={
+									{
+										...boxStyle(box),
+										"--room": (1 - box.x) * rect.width + "px",
+										"--height": Math.max(box.y + box.height, 1 - box.y) * rect.height + "px",
+										fontSize: clamp(box.height * rect.height * 0.8, 13, 24),
+									} as CSSProperties
+								}
+							>
+								<span>{results[i]}</span>
+							</div>
+						),
+				)}
+			</div>
+		);
+	}
+	return (
+		<div className="snip-reader snip-document">
+			{comparison && results ? (
+				lines.map(({ text }, i) => (
+					<div className="snip-pair" key={i}>
+						<p>{text}</p>
+						{results[i]}
+					</div>
+				))
+			) : (
+				<div className="snip-pair">
+					{comparison && <p>{source}</p>}
+					{result}
+				</div>
+			)}
+		</div>
 	);
 }
 
@@ -85,8 +163,8 @@ export function SnipSelection({
 	const { tool, select, color, width, fontSize, font, bold, canUndo, canRedo } = ink.controls;
 	const [toolbar, setToolbar] = useState(!pin);
 	const [crop, setCrop] = useState<Rect | null>(null);
-	const [ocr, setOcr] = useState<string | null>(null);
-	const [comparison, setComparison] = useState(true);
+	const [ocr, setOcr] = useState<Recognition | null>(null);
+	const [comparison, setComparison] = useState(false);
 	const [translation, setTranslation] = useState<Translation | null>(null);
 	const [status, setStatus] = useState("");
 	const request = useRef(0);
@@ -104,8 +182,7 @@ export function SnipSelection({
 				source,
 				lines,
 				result: results.join("\n"),
-				results:
-					lines.length === results.length && lines.every((line) => line.box) ? results : undefined,
+				results: lines.length === results.length ? results : undefined,
 			});
 		}
 		setStatus("正在翻译…");
@@ -143,6 +220,9 @@ export function SnipSelection({
 			select(null);
 			setToolbar(false);
 		} else cancel();
+	}
+	function copyTranslation() {
+		copyText(translation?.result ?? "");
 	}
 	function copyText(value: string) {
 		void (window.electronAPI.copyToClipboard?.(value) ?? navigator.clipboard.writeText(value))
@@ -192,7 +272,7 @@ export function SnipSelection({
 				await transform("crop");
 				return;
 			}
-			const edited = action === "translate" ? ocr?.trim() : undefined;
+			const edited = action === "translate" ? ocr?.text.trim() : undefined;
 			const image = edited ? undefined : ink.exportImage();
 			const payload = {
 				...(pin ? {} : shared ? { generation: shared.generation } : { rect: r }),
@@ -206,11 +286,13 @@ export function SnipSelection({
 				const recognized = edited
 					? undefined
 					: await window.electronAPI.snip({ action: "read", ...payload });
-				const source = edited ?? recognized?.text?.trim() ?? "";
-				const lines = recognized?.lines?.filter((line) => line.text.trim()) ?? [];
+				const lines =
+					(edited ? ocr?.lines : recognized?.lines)?.filter((line) => line.text.trim()) ?? [];
+				const source =
+					edited ?? (recognized?.text?.trim() || lines.map((line) => line.text).join("\n"));
 				if (request.current !== id) return;
 				if (action === "ocr") {
-					setOcr(source);
+					setOcr({ text: source, lines });
 					setStatus(source ? "" : "未识别到文字");
 					return;
 				}
@@ -232,6 +314,7 @@ export function SnipSelection({
 		}
 	}
 	const translating = !!translation;
+	const reading = translating || !!ocr;
 	const cropping = !!crop;
 	const showTools =
 		(!shared || (shared.toolbar && shared.settled)) && (toolbar || translating || cropping);
@@ -240,7 +323,7 @@ export function SnipSelection({
 		void window.electronAPI.snip({
 			action: "pin-toolbar-state",
 			toolbarState: {
-				visible: showTools,
+				visible: showTools && !reading,
 				tool,
 				color,
 				width,
@@ -256,6 +339,7 @@ export function SnipSelection({
 		});
 	}, [
 		pin,
+		reading,
 		showTools,
 		tool,
 		color,
@@ -308,7 +392,7 @@ export function SnipSelection({
 					setComparison((current) => !current);
 					break;
 				case "copyText":
-					copyText(translation?.result ?? "");
+					copyTranslation();
 					break;
 			}
 		});
@@ -328,6 +412,23 @@ export function SnipSelection({
 	}, [autoPin, ownsToolbar, pin]);
 	useEffect(() => {
 		function key(e: KeyboardEvent) {
+			if (reading) {
+				if (e.key === "Escape") {
+					e.stopImmediatePropagation();
+					close();
+				} else if (
+					(e.ctrlKey || e.metaKey) &&
+					e.key.toLowerCase() === "c" &&
+					!(e.target instanceof HTMLTextAreaElement)
+				) {
+					const text = window.getSelection()?.toString();
+					if (text) {
+						e.preventDefault();
+						copyText(text);
+					}
+				}
+				return;
+			}
 			const sizeTool = ink.selectedFontSize === undefined ? tool : "text";
 			const size =
 				translating || cropping
@@ -370,36 +471,21 @@ export function SnipSelection({
 	});
 	const { x: left, y, width: viewWidth, height: viewHeight } = r;
 	const below = y + viewHeight + 10;
-	const toolbarHeight = tool ? 98 : 64;
+	const toolbarHeight = reading ? 48 : tool ? 98 : 64;
 	const preferredTop =
 		below + toolbarHeight <= b.y + b.height
 			? below
-			: y >= b.y + (tool ? 108 : 74)
-				? y - (tool ? 108 : 74)
+			: y >= b.y + (toolbarHeight + 10)
+				? y - (toolbarHeight + 10)
 				: b.y + b.height - toolbarHeight;
 	const top = clamp(preferredTop, b.y, b.y + b.height - toolbarHeight);
-	const panelWidth = Math.min(280, b.width);
-	const panelLeft =
-		r.x + r.width + panelWidth + 12 <= b.x + b.width
-			? r.x + r.width + 12
-			: r.x - b.x >= panelWidth + 12
-				? r.x - panelWidth - 12
-				: b.x + b.width - panelWidth;
-	const roomRight = b.x + b.width - (r.x + r.width) - 12;
-	const roomLeft = r.x - b.x - 12;
-	const dockWidth = Math.min(280, Math.max(roomRight, roomLeft));
-	const docked = !pin && dockWidth >= 160;
-	const split = translation && comparison && !docked;
-	const frozen = split
-		? document.querySelector<HTMLImageElement>(
-				`img[data-frozen="${pin ? "pin" : b.x + "," + b.y}"]`,
-			)?.src
-		: undefined;
-	const toolbarWidth = Math.min(b.width, translation ? 142 : crop ? 102 : 790);
+	const toolbarWidth = Math.min(b.width, reading ? (translation ? 460 : 270) : crop ? 102 : 790);
 	const toolbarLeft = clamp(left + viewWidth - toolbarWidth, b.x, b.x + b.width - toolbarWidth);
+	const inside = reading && top < y + viewHeight && top + toolbarHeight > y;
 	return (
 		<>
 			<div
+				data-reader-inset={inside || undefined}
 				className={"absolute " + (pin ? "" : "outline outline-1 outline-emerald-400 ")}
 				style={{
 					left,
@@ -408,24 +494,24 @@ export function SnipSelection({
 					height: viewHeight,
 					cursor: tool || crop ? "crosshair" : "move",
 				}}
-				data-move-pin={pin && !tool && !crop && !translation ? "true" : undefined}
+				data-move-pin={pin && !tool && !crop && !reading ? "true" : undefined}
 				onContextMenu={(e) => {
 					e.preventDefault();
 					if (pin) void window.electronAPI.snip({ action: "pin-menu" });
 				}}
 				onWheel={(e) => {
-					if (pin && !crop && !translation)
+					if (pin && !crop && !reading)
 						void window.electronAPI.snip({
 							action: e.ctrlKey ? "opacity" : "scale",
 							y: -Math.sign(e.deltaY),
 						});
 				}}
 				onDoubleClick={(e) => {
-					if (!crop && !translation && ink.editText(e)) return;
-					if (pin && !toolbar && !crop && !translation) cancel();
+					if (!crop && !reading && ink.editText(e)) return;
+					if (pin && !toolbar && !crop && !reading) cancel();
 				}}
 				onPointerDown={(e) => {
-					if (translation || e.button !== 0 || busy.current || (shared && !shared.settled)) return;
+					if (reading || e.button !== 0 || busy.current || (shared && !shared.settled)) return;
 					if (!crop && ink.start(e)) {
 						e.stopPropagation();
 						return;
@@ -470,34 +556,21 @@ export function SnipSelection({
 					drag.current = null;
 				}}
 			>
-				<div className={translation || crop ? "pointer-events-none contents" : "contents"}>
+				<div className={reading || crop ? "pointer-events-none contents" : "contents"}>
 					{ink.layer}
 				</div>
 				{translation ? (
-					comparison ? (
-						!split && <TextHighlights lines={translation.lines} />
-					) : translation.results ? (
-						<div className="pointer-events-none absolute inset-0 overflow-hidden">
-							{translation.lines.map(
-								({ box }, i) =>
-									box && (
-										<div key={i} className="absolute" style={boxStyle(box)}>
-											<span
-												className="block max-h-[min(4em,20vh)] overflow-hidden rounded bg-slate-950/80 px-1 text-white [overflow-wrap:anywhere]"
-												style={{ fontSize: clamp(box.height * r.height * 0.8, 9, 24) }}
-											>
-												{translation.results?.[i]}
-											</span>
-										</div>
-									),
-							)}
-						</div>
+					<TranslatedText translation={translation} comparison={comparison} rect={r} />
+				) : ocr ? (
+					hasBoxes(ocr.lines) ? (
+						<LiveText lines={ocr.lines} rect={r} />
 					) : (
-						translation.result && (
-							<div className="absolute inset-x-1 bottom-1 mx-auto max-h-[min(5em,30%)] w-fit max-w-full overflow-auto whitespace-pre-wrap rounded bg-slate-950/65 px-2 text-sm text-white">
-								{translation.result}
-							</div>
-						)
+						<textarea
+							aria-label="识别文字"
+							className="snip-reader snip-document"
+							value={ocr.text}
+							onChange={(e) => setOcr({ text: e.target.value, lines: [] })}
+						/>
 					)
 				) : crop ? (
 					<div
@@ -518,117 +591,11 @@ export function SnipSelection({
 					!tool && <Handles pin={!!pin} />
 				)}
 			</div>
-			{translation?.source && (!shared || shared.toolbar) && (
-				<div
-					className="absolute z-50 flex rounded bg-slate-900 text-xs text-white"
-					style={{ left: clamp(left, b.x, b.x + b.width - 138), top: y >= b.y + 28 ? y - 28 : y }}
-				>
-					{(["fast", "ai"] as const).map((choice) => (
-						<button
-							key={choice}
-							type="button"
-							aria-pressed={engine === choice}
-							className="px-2 py-1 aria-pressed:bg-blue-600"
-							onClick={() => {
-								busy.current = true;
-								void runBatch(translation.source, translation.lines, ++request.current, choice);
-							}}
-						>
-							{choice === "ai" ? "AI 精翻" : "极速翻译"}
-						</button>
-					))}
-				</div>
-			)}
-			{(!shared || shared.toolbar) &&
-				translation &&
-				comparison &&
-				(docked ? (
-					<div
-						className={
-							styles.hudPopover +
-							" absolute select-text overflow-auto whitespace-pre-wrap break-words p-3 text-sm text-white"
-						}
-						style={{
-							left: roomRight >= roomLeft ? r.x + r.width + 12 : r.x - dockWidth - 12,
-							top: clamp(r.y, b.y, b.y + b.height - Math.min(240, b.height)),
-							width: dockWidth,
-							maxHeight: Math.min(240, b.height),
-						}}
-					>
-						<p className="mb-2 border-b border-white/20 pb-2 text-slate-300">
-							{translation.source}
-						</p>
-						{translation.result}
-					</div>
-				) : (
-					<div
-						className="absolute flex overflow-hidden text-white"
-						style={{ left, top: y, width: viewWidth, height: viewHeight }}
-					>
-						<div className="relative h-full w-1/2 shrink-0 overflow-hidden bg-slate-950">
-							{!frozen && (
-								<p className="h-full select-text overflow-auto whitespace-pre-wrap break-words p-2 pt-7 text-xs">
-									{translation.source}
-								</p>
-							)}
-							{frozen && (
-								<div
-									className="absolute origin-top-left overflow-hidden"
-									style={{
-										width: r.width,
-										height: r.height,
-										top: r.height / 4,
-										transform: "scale(.5)",
-									}}
-								>
-									<img
-										alt="原始截图"
-										src={frozen}
-										className="absolute max-w-none"
-										style={{ left: b.x - r.x, top: b.y - r.y, width: b.width, height: b.height }}
-									/>
-									<TextHighlights lines={translation.lines} />
-								</div>
-							)}
-						</div>
-						<div className="min-w-0 flex-1 select-text overflow-auto whitespace-pre-wrap break-words bg-slate-950 p-2 text-xs">
-							{frozen && (
-								<p className="mb-2 border-b border-white/20 pb-2 text-slate-300">
-									{translation.source}
-								</p>
-							)}
-							{translation.result}
-						</div>
-					</div>
-				))}
-			{(!shared || shared.toolbar) && ocr !== null && (
-				<div
-					className={styles.hudPopover + " absolute flex flex-col p-2 text-white"}
-					style={{
-						left: panelLeft,
-						top: clamp(r.y, b.y, b.y + b.height - 256),
-						width: panelWidth,
-						height: Math.min(190, Math.max(32, b.height - (!pin && showTools ? 66 : 0))),
-					}}
-				>
-					<div className="flex items-center text-xs">
-						<span className="mr-auto pl-2">提取文字</span>
-						<IconButton label="复制文字" icon={Copy} click={() => copyText(ocr)} />
-						<IconButton label="关闭文字面板" icon={X} click={back} />
-					</div>
-					<textarea
-						aria-label="识别文字"
-						className="min-h-0 flex-1 resize-none select-text rounded-lg bg-black/25 p-2 text-sm"
-						value={ocr}
-						onChange={(e) => setOcr(e.target.value)}
-					/>
-				</div>
-			)}
 			<div
-				className="absolute left-0 top-0 flex cursor-default justify-end"
+				className="absolute left-0 top-0 z-50 flex cursor-default justify-end"
 				style={{
 					width: toolbarWidth,
-					transform: pin ? undefined : `translate3d(${toolbarLeft}px,${top}px,0)`,
+					transform: pin && !reading ? undefined : `translate3d(${toolbarLeft}px,${top}px,0)`,
 					pointerEvents: "none",
 				}}
 			>
@@ -636,12 +603,76 @@ export function SnipSelection({
 					<div
 						role="status"
 						className="absolute max-w-full rounded-lg bg-slate-900 p-2 text-xs text-white"
-						style={!pin && top > b.y + 60 ? { bottom: "110%" } : { top: "110%" }}
+						style={(!pin || reading) && top > b.y + 60 ? { bottom: "110%" } : { top: "110%" }}
 					>
 						{status}
 					</div>
 				)}
-				{!pin && showTools && (
+				{ownsToolbar && reading && (
+					<div
+						className="snip-actions"
+						role="toolbar"
+						aria-label="文字操作"
+						onWheel={(event) => {
+							event.currentTarget.scrollLeft += event.deltaY;
+						}}
+					>
+						{ocr ? (
+							<>
+								{hasBoxes(ocr.lines) && (
+									<button type="button" onClick={() => setOcr({ text: ocr.text, lines: [] })}>
+										编辑
+									</button>
+								)}
+								<button type="button" onClick={() => copyText(ocr.text)}>
+									复制全部
+								</button>
+								<button type="button" onClick={() => void run("translate")}>
+									翻译
+								</button>
+							</>
+						) : (
+							translation && (
+								<>
+									{(["fast", "ai"] as const).map((choice) => (
+										<button
+											key={choice}
+											type="button"
+											disabled={!translation.source}
+											aria-pressed={engine === choice}
+											onClick={() => {
+												busy.current = true;
+												setEngine(choice);
+												void runBatch(
+													translation.source,
+													translation.lines,
+													++request.current,
+													choice,
+												);
+											}}
+										>
+											{choice === "ai" ? "AI 精翻" : "极速翻译"}
+										</button>
+									))}
+									<button
+										type="button"
+										aria-pressed={comparison}
+										onClick={() => setComparison(!comparison)}
+									>
+										{comparison ? "仅译文" : "原文对比"}
+									</button>
+									<button type="button" disabled={!translation.result} onClick={copyTranslation}>
+										复制译文
+									</button>
+								</>
+							)
+						)}
+						<button type="button" onClick={back}>
+							关闭
+						</button>
+					</div>
+				)}
+				{!pin && showTools && !reading && (
 					<SnipToolbar
 						{...ink.controls}
 						pin={!!pin}
@@ -651,7 +682,7 @@ export function SnipSelection({
 						comparison={comparison}
 						toggle={() => setComparison(!comparison)}
 						back={back}
-						copyText={() => copyText(translation?.result ?? "")}
+						copyText={copyTranslation}
 					/>
 				)}
 			</div>

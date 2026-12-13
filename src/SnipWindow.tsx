@@ -65,7 +65,8 @@ export function SnipWindow() {
 				),
 			)}
 			<p>
-				OCR 在 Windows 本机运行。极速翻译将文字发送给 Google，AI 精翻使用自定义接口。
+				OCR 在 Windows 本机运行。极速翻译优先使用微软，失败时依次尝试 Google 和 MyMemory。AI
+				精翻使用自定义接口。
 				<select
 					aria-label="翻译引擎"
 					value={config.engine ?? (config.base && config.model ? "ai" : "fast")}

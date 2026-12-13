@@ -74,3 +74,50 @@ it("translates edited OCR in a pin and copies through the Electron bridge", asyn
 		expect.objectContaining({ action: "submit", engine: "ai", batch: ["你好"] }),
 	);
 });
+
+it("selects OCR text in place and keeps its boxes when translating", async () => {
+	const lines = [{ text: "hello world", box: { x: 0.1, y: 0.2, width: 0.5, height: 0.1 } }];
+	const snip = vi.fn().mockImplementation(async ({ action }) => {
+		if (action === "init") return { state: { mode: "pin", image: "snip.png" } };
+		if (action === "read") return { text: "hello world", lines };
+		if (action === "submit") return { results: ["你好世界"] };
+		return {};
+	});
+	const copyToClipboard = vi.fn().mockResolvedValue(undefined);
+	let control: (value: PinControl) => void = () => undefined;
+	vi.stubGlobal("electronAPI", {
+		snip,
+		copyToClipboard,
+		onPinControl: (callback: typeof control) => {
+			control = callback;
+			return () => undefined;
+		},
+	});
+	render(<SnipWindow />);
+	await screen.findByAltText("贴图");
+	act(() => control({ action: "run", value: "ocr" }));
+	const line = await screen.findByText("hello world");
+	expect(line.parentElement?.style.left).toBe("10%");
+	const range = document.createRange();
+	range.setStart(line.childNodes[0], 6);
+	range.setEnd(line.childNodes[0], 11);
+	window.getSelection()?.removeAllRanges();
+	window.getSelection()?.addRange(range);
+	fireEvent.keyDown(window, { key: "c", ctrlKey: true });
+	expect(copyToClipboard).toHaveBeenCalledWith("world");
+	fireEvent.click(screen.getByText("复制全部"));
+	expect(copyToClipboard).toHaveBeenCalledWith("hello world");
+	fireEvent.click(screen.getByText("翻译"));
+	const output = await screen.findByText("你好世界");
+	expect(output.parentElement?.style.top).toBe("20%");
+	expect(snip.mock.calls.filter(([cmd]) => cmd.action === "read")).toHaveLength(1);
+	fireEvent.click(screen.getByText("原文对比"));
+	expect(screen.getByText("hello world")).toBeTruthy();
+	expect(screen.getByText("你好世界")).toBeTruthy();
+	fireEvent.click(screen.getByText("复制译文"));
+	expect(copyToClipboard).toHaveBeenCalledWith("你好世界");
+	fireEvent.click(screen.getByText("仅译文"));
+	expect(screen.queryByText("hello world")).toBeNull();
+	fireEvent.click(screen.getByText("关闭"));
+	expect(screen.queryByText("你好世界")).toBeNull();
+});
