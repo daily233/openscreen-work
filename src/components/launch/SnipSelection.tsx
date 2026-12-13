@@ -1,6 +1,6 @@
 import { Copy, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import type { PinAction } from "../../../electron/snipCore";
+import type { OcrLine, PinAction } from "../../../electron/snipCore";
 import styles from "./LaunchWindow.module.css";
 import { IconButton, SnipToolbar, sizeShortcut } from "./SnipToolbar";
 import type { Transform } from "./snipDrawing";
@@ -29,6 +29,27 @@ export function adjust(r: Rect, b: Rect, edge: string, dx: number, dy: number) {
 			? clamp(bottom + dy - y, Math.min(8, r.height), b.y + b.height - y)
 			: bottom - y,
 	};
+}
+
+type Translation = { source: string; result: string; lines: OcrLine[]; results?: string[] };
+const boxStyle = (box: Rect) => ({
+	left: `${box.x * 100}%`,
+	top: `${box.y * 100}%`,
+	width: `${box.width * 100}%`,
+	height: `${box.height * 100}%`,
+});
+
+function TextHighlights({ lines }: { lines: OcrLine[] }) {
+	return lines.map(
+		({ box }, i) =>
+			box && (
+				<span
+					key={i}
+					className="pointer-events-none absolute rounded-sm bg-sky-400/15 ring-1 ring-inset ring-sky-300/70"
+					style={boxStyle(box)}
+				/>
+			),
+	);
 }
 
 function Handles({ pin = false }: { pin?: boolean }) {
@@ -74,7 +95,7 @@ export function SnipSelection({
 	const [crop, setCrop] = useState<Rect | null>(null);
 	const [ocr, setOcr] = useState<string | null>(null);
 	const [comparison, setComparison] = useState(true);
-	const [translation, setTranslation] = useState<{ source: string; result: string } | null>(null);
+	const [translation, setTranslation] = useState<Translation | null>(null);
 	const [status, setStatus] = useState("");
 	const request = useRef(0);
 	const busy = useRef(false);
@@ -148,12 +169,13 @@ export function SnipSelection({
 			if (action === "ocr" || action === "translate") {
 				select(null);
 				setOcr(null);
-				setTranslation(action === "translate" ? { source: "", result: "" } : null);
+				setTranslation(action === "translate" ? { source: "", result: "", lines: [] } : null);
 				setStatus(edited ? "正在翻译…" : "正在识别…");
-				const source =
-					edited ??
-					(await window.electronAPI.snip({ action: "read", ...payload })).text?.trim() ??
-					"";
+				const recognized = edited
+					? undefined
+					: await window.electronAPI.snip({ action: "read", ...payload });
+				const source = edited ?? recognized?.text?.trim() ?? "";
+				const lines = recognized?.lines?.filter((line) => line.text.trim()) ?? [];
 				if (request.current !== id) return;
 				if (action === "ocr") {
 					setOcr(source);
@@ -161,12 +183,29 @@ export function SnipSelection({
 					return;
 				}
 				if (!source) throw Error("未识别到文字");
-				setTranslation({ source, result: "" });
+				setTranslation({ source, result: "", lines });
 				setStatus("正在翻译…");
-				const result =
-					(await window.electronAPI.snip({ action: "submit", text: source })).text ?? "";
+				const submit = async (text: string) =>
+					(await window.electronAPI.snip({ action: "submit", text })).text ?? "";
+				let results: string[] | undefined;
+				if (lines.length && lines.every((line) => line.box)) {
+					const translated: string[] = [];
+					try {
+						for (let i = 0; i < lines.length; i += 4) {
+							if (request.current !== id) return;
+							translated.push(
+								...(await Promise.all(lines.slice(i, i + 4).map((line) => submit(line.text)))),
+							);
+						}
+						if (translated.every(Boolean)) results = translated;
+					} catch {
+						// A failed line falls back to translating the complete OCR text.
+					}
+				}
+				if (request.current !== id) return;
+				const result = results?.join("\n") ?? (await submit(source));
 				if (request.current === id) {
-					setTranslation({ source, result });
+					setTranslation({ source, result, lines, results });
 					setStatus("");
 				}
 			} else {
@@ -277,9 +316,13 @@ export function SnipSelection({
 	}, [autoPin, pin]);
 	useEffect(() => {
 		function key(e: KeyboardEvent) {
-			const size = sizeShortcut(e, tool, width, fontSize);
+			const sizeTool = ink.selectedFontSize === undefined ? tool : "text";
+			const size =
+				translating || cropping
+					? undefined
+					: sizeShortcut(e, sizeTool, width, ink.selectedFontSize ?? fontSize);
 			if (size !== undefined) {
-				if (tool === "text") ink.controls.setFontSize(size);
+				if (sizeTool === "text") ink.controls.setFontSize(size);
 				else ink.controls.setWidth(size);
 				return;
 			}
@@ -313,15 +356,8 @@ export function SnipSelection({
 		window.addEventListener("keydown", key, true);
 		return () => window.removeEventListener("keydown", key, true);
 	});
-	const view = translation
-		? {
-				width: Math.min(b.width, Math.max(200, r.width)),
-				height: Math.min(b.height, Math.max(88, r.height)),
-			}
-		: r;
-	const left = Math.min(r.x, b.x + b.width - view.width),
-		y = Math.min(r.y, b.y + b.height - view.height);
-	const below = y + view.height + 10;
+	const { x: left, y, width: viewWidth, height: viewHeight } = r;
+	const below = y + viewHeight + 10;
 	const top =
 		below + (tool ? 98 : 64) <= b.y + b.height
 			? below
@@ -335,8 +371,18 @@ export function SnipSelection({
 			: r.x - b.x >= panelWidth + 12
 				? r.x - panelWidth - 12
 				: b.x + b.width - panelWidth;
+	const roomRight = b.x + b.width - (r.x + r.width) - 12;
+	const roomLeft = r.x - b.x - 12;
+	const dockWidth = Math.min(280, Math.max(roomRight, roomLeft));
+	const docked = !pin && dockWidth >= 160;
+	const split = translation && comparison && !docked;
+	const frozen = split
+		? document.querySelector<HTMLImageElement>(
+				`img[data-frozen="${pin ? "pin" : b.x + "," + b.y}"]`,
+			)?.src
+		: undefined;
 	const toolbarWidth = Math.min(b.width, translation ? 142 : crop ? 102 : 790);
-	const toolbarLeft = clamp(left + view.width - toolbarWidth, b.x, b.x + b.width - toolbarWidth);
+	const toolbarLeft = clamp(left + viewWidth - toolbarWidth, b.x, b.x + b.width - toolbarWidth);
 	return (
 		<>
 			<div
@@ -344,8 +390,8 @@ export function SnipSelection({
 				style={{
 					left,
 					top: y,
-					width: view.width,
-					height: view.height,
+					width: viewWidth,
+					height: viewHeight,
 					cursor: tool || crop ? "crosshair" : "move",
 				}}
 				data-move-pin={pin && !tool && !crop && !translation ? "true" : undefined}
@@ -360,13 +406,14 @@ export function SnipSelection({
 							y: -Math.sign(e.deltaY),
 						});
 				}}
-				onDoubleClick={() => {
+				onDoubleClick={(e) => {
+					if (!crop && !translation && ink.editText(e)) return;
 					if (pin && !toolbar && !crop && !translation) cancel();
 				}}
 				onPointerDown={(e) => {
 					if (translation || e.button !== 0 || busy.current) return;
-					if (tool) {
-						ink.start(e);
+					if (!crop && ink.start(e)) {
+						e.stopPropagation();
 						return;
 					}
 					if (pin && !crop) return;
@@ -376,10 +423,7 @@ export function SnipSelection({
 					drag.current = { edge, start: crop ?? r, x: e.clientX, y: e.clientY };
 				}}
 				onPointerMove={(e) => {
-					if (tool) {
-						ink.move(e);
-						return;
-					}
+					ink.move(e);
 					const d = drag.current;
 					if (!d) return;
 					const dx = e.clientX - d.x,
@@ -397,23 +441,43 @@ export function SnipSelection({
 					} else (crop ? setCrop : change)?.(adjust(d.start, b, d.edge, dx, dy));
 				}}
 				onPointerUp={(e) => {
-					if (tool) ink.finish(e);
+					ink.finish(e);
 					drag.current = null;
 				}}
 				onLostPointerCapture={() => {
+					ink.cancelDrag();
 					drag.current = null;
 				}}
 			>
-				<div className={translation ? "hidden" : "contents"}>{ink.layer}</div>
+				<div className={translation || crop ? "pointer-events-none contents" : "contents"}>
+					{ink.layer}
+				</div>
 				{translation ? (
-					<div className="relative h-full cursor-text select-text overflow-auto whitespace-pre-wrap break-words bg-slate-950/95 p-3 text-sm text-white">
-						{comparison && translation.source && (
-							<p className="mb-2 border-b border-white/20 pb-2 text-slate-300">
-								{translation.source}
-							</p>
-						)}
-						{translation.result}
-					</div>
+					comparison ? (
+						!split && <TextHighlights lines={translation.lines} />
+					) : translation.results ? (
+						<div className="pointer-events-none absolute inset-0 overflow-hidden">
+							{translation.lines.map(
+								({ box }, i) =>
+									box && (
+										<div key={i} className="absolute" style={boxStyle(box)}>
+											<span
+												className="block max-h-[min(4em,20vh)] overflow-hidden rounded bg-slate-950/80 px-1 text-white [overflow-wrap:anywhere]"
+												style={{ fontSize: clamp(box.height * r.height * 0.8, 9, 24) }}
+											>
+												{translation.results?.[i]}
+											</span>
+										</div>
+									),
+							)}
+						</div>
+					) : (
+						translation.result && (
+							<div className="absolute inset-x-1 bottom-1 mx-auto max-h-[min(5em,30%)] w-fit max-w-full overflow-auto whitespace-pre-wrap rounded bg-slate-950/65 px-2 text-sm text-white">
+								{translation.result}
+							</div>
+						)
+					)
 				) : crop ? (
 					<div
 						data-edge={crop.width === r.width && crop.height === r.height ? undefined : "move"}
@@ -433,6 +497,60 @@ export function SnipSelection({
 					!tool && <Handles pin={!!pin} />
 				)}
 			</div>
+			{translation &&
+				comparison &&
+				(docked ? (
+					<div
+						className={
+							styles.hudPopover +
+							" absolute select-text overflow-auto whitespace-pre-wrap break-words p-3 text-sm text-white"
+						}
+						style={{
+							left: roomRight >= roomLeft ? r.x + r.width + 12 : r.x - dockWidth - 12,
+							top: clamp(r.y, b.y, b.y + b.height - Math.min(240, b.height)),
+							width: dockWidth,
+							maxHeight: Math.min(240, b.height),
+						}}
+					>
+						<p className="mb-2 border-b border-white/20 pb-2 text-slate-300">
+							{translation.source}
+						</p>
+						{translation.result}
+					</div>
+				) : (
+					<div
+						className="absolute flex overflow-hidden bg-slate-950 text-white"
+						style={{ left, top: y, width: viewWidth, height: viewHeight }}
+					>
+						<div className="relative h-full w-1/2 shrink-0 overflow-hidden">
+							{frozen && (
+								<div
+									className="absolute origin-top-left overflow-hidden"
+									style={{
+										width: r.width,
+										height: r.height,
+										top: r.height / 4,
+										transform: "scale(.5)",
+									}}
+								>
+									<img
+										alt="原始截图"
+										src={frozen}
+										className="absolute max-w-none"
+										style={{ left: b.x - r.x, top: b.y - r.y, width: b.width, height: b.height }}
+									/>
+									<TextHighlights lines={translation.lines} />
+								</div>
+							)}
+						</div>
+						<div className="min-w-0 flex-1 select-text overflow-auto whitespace-pre-wrap break-words p-2 text-xs">
+							<p className="mb-2 border-b border-white/20 pb-2 text-slate-300">
+								{translation.source}
+							</p>
+							{translation.result}
+						</div>
+					</div>
+				))}
 			{ocr !== null && (
 				<div
 					className={styles.hudPopover + " absolute flex flex-col p-2 text-white"}

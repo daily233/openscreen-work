@@ -1,6 +1,13 @@
-import { expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { defaults, type SnipCommand } from "./snipCore";
 import { registerSnips } from "./snips";
+
+const target = { id: 1, bounds: { x: -800, y: 0, width: 800, height: 600 }, scaleFactor: 1.5 };
+
+beforeEach(() =>
+	vi.stubGlobal("process", Object.create(process, { platform: { value: "win32" } })),
+);
+afterEach(() => vi.unstubAllGlobals());
 
 const mocks = vi.hoisted(() => ({
 	bounds: vi.fn(),
@@ -33,10 +40,9 @@ vi.mock("electron", () => ({
 	Menu: { buildFromTemplate: mocks.buildMenu },
 	nativeImage: { createFromDataURL: () => mocks.decoded },
 	screen: {
-		getDisplayNearestPoint: () => ({ scaleFactor: 1.5 }),
-		getAllDisplays: () => [
-			{ id: 1, bounds: { x: -800, y: 0, width: 800, height: 600 }, scaleFactor: 1.5 },
-		],
+		getCursorScreenPoint: () => ({ x: -400, y: 300 }),
+		getDisplayNearestPoint: () => target,
+		getAllDisplays: () => [target],
 	},
 	desktopCapturer: { getSources: mocks.capture },
 	clipboard: { writeImage: mocks.copy },
@@ -77,8 +83,12 @@ it("freezes before opening the picker and copies the original pixels at display 
 	registerSnips({ ...defaults }, () => null);
 	const invoke = (cmd: SnipCommand) => mocks.handle.mock.calls[0][1]({ sender: mocks.sender }, cmd);
 	mocks.shortcuts.get("F1")?.();
-	await vi.waitFor(() => expect(mocks.open).toHaveBeenCalledWith("snip"));
+	await vi.waitFor(() => expect(mocks.open).toHaveBeenCalledWith("snip", target.bounds));
 	expect(mocks.capture).toHaveBeenCalledBefore(mocks.open);
+	expect(mocks.capture).toHaveBeenCalledWith({
+		types: ["screen"],
+		thumbnailSize: { width: 1200, height: 900 },
+	});
 	expect(await invoke({ action: "init" })).toMatchObject({
 		autoPin: false,
 		generation: 1,

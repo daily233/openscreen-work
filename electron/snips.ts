@@ -80,7 +80,13 @@ export function registerSnips(config: Preferences, main: () => BrowserWindow | n
 		const hide = hud?.isVisible() && hud.webContents.getURL().includes("windowType=hud-overlay");
 		try {
 			if (hide) hud?.hide();
-			const displays = screen.getAllDisplays();
+			// A Windows HWND has one DPI. Use the display under the cursor so a
+			// mixed-DPI virtual desktop cannot stretch the frozen frame.
+			const target =
+				process.platform === "win32"
+					? screen.getDisplayNearestPoint(screen.getCursorScreenPoint())
+					: undefined;
+			const displays = target ? [target] : screen.getAllDisplays();
 			const sources = await desktopCapturer.getSources({
 				types: ["screen"],
 				thumbnailSize: {
@@ -92,12 +98,13 @@ export function registerSnips(config: Preferences, main: () => BrowserWindow | n
 			frozen = displays.map((d) => {
 				const source =
 					sources.find((s) => s.display_id === String(d.id)) ??
-					(displays.length === 1 ? sources[0] : undefined);
+					(sources.length === 1 ? sources[0] : undefined);
 				if (!source || source.thumbnail.isEmpty()) throw Error("无法获取屏幕，请检查录屏权限");
 				return { image: source.thumbnail, rect: d.bounds };
 			});
 			autoPin = pinImmediately;
-			await openRegionPicker("snip");
+			if (target) await openRegionPicker("snip", target.bounds);
+			else await openRegionPicker("snip");
 		} finally {
 			picking = false;
 			frozen = [];
@@ -160,7 +167,7 @@ export function registerSnips(config: Preferences, main: () => BrowserWindow | n
 		return image;
 	}
 	async function output(win: BrowserWindow, image: NativeImage, action: SnipCommand["action"]) {
-		if (action === "read") return { text: await recognize(image.toPNG()) };
+		if (action === "read") return recognize(image.toPNG());
 		if (action === "copy") clipboard.writeImage(image);
 		else if (action === "save") {
 			const { filePath } = await dialog.showSaveDialog(win, {

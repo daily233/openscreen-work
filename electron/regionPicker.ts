@@ -55,6 +55,7 @@ export function showSnipPicker(generation: number): boolean {
 	awaitingFrame = false;
 	clearTimeout(frameTimeout);
 	win.show();
+	win.moveTop();
 	win.focus();
 	return true;
 }
@@ -116,7 +117,10 @@ export function virtualDesktopBounds(): Rect {
  * Opens the picker across every display and resolves with the chosen rectangle in physical screen
  * pixels of the display it belongs to, or null when it was dismissed.
  */
-export function openRegionPicker(mode: "record" | "snip" = "record"): Promise<RegionRect | null> {
+export function openRegionPicker(
+	mode: "record" | "snip" = "record",
+	displayBounds?: Rect,
+): Promise<RegionRect | null> {
 	// A second click on the button while a pick is in flight must not orphan the first promise.
 	logRegion("open: requested");
 	if (settlePick) {
@@ -125,7 +129,7 @@ export function openRegionPicker(mode: "record" | "snip" = "record"): Promise<Re
 	}
 
 	pickerGeneration++;
-	const desktop = virtualDesktopBounds();
+	const desktop = displayBounds ?? virtualDesktopBounds();
 
 	return new Promise((resolve) => {
 		settlePick = resolve;
