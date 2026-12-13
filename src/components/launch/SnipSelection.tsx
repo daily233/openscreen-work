@@ -521,7 +521,7 @@ export function SnipSelection({
 			{translation?.source && (!shared || shared.toolbar) && (
 				<div
 					className="absolute z-50 flex rounded bg-slate-900 text-xs text-white"
-					style={{ left, top: y }}
+					style={{ left: clamp(left, b.x, b.x + b.width - 138), top: y >= b.y + 28 ? y - 28 : y }}
 				>
 					{(["fast", "ai"] as const).map((choice) => (
 						<button
@@ -562,10 +562,15 @@ export function SnipSelection({
 					</div>
 				) : (
 					<div
-						className="absolute flex overflow-hidden bg-slate-950 text-white"
+						className="absolute flex overflow-hidden text-white"
 						style={{ left, top: y, width: viewWidth, height: viewHeight }}
 					>
-						<div className="relative h-full w-1/2 shrink-0 overflow-hidden">
+						<div className="relative h-full w-1/2 shrink-0 overflow-hidden bg-slate-950">
+							{!frozen && (
+								<p className="h-full select-text overflow-auto whitespace-pre-wrap break-words p-2 pt-7 text-xs">
+									{translation.source}
+								</p>
+							)}
 							{frozen && (
 								<div
 									className="absolute origin-top-left overflow-hidden"
@@ -586,10 +591,12 @@ export function SnipSelection({
 								</div>
 							)}
 						</div>
-						<div className="min-w-0 flex-1 select-text overflow-auto whitespace-pre-wrap break-words p-2 text-xs">
-							<p className="mb-2 border-b border-white/20 pb-2 text-slate-300">
-								{translation.source}
-							</p>
+						<div className="min-w-0 flex-1 select-text overflow-auto whitespace-pre-wrap break-words bg-slate-950 p-2 text-xs">
+							{frozen && (
+								<p className="mb-2 border-b border-white/20 pb-2 text-slate-300">
+									{translation.source}
+								</p>
+							)}
 							{translation.result}
 						</div>
 					</div>
