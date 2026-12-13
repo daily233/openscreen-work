@@ -117,7 +117,9 @@ it("falls back to MyMemory after incomplete Edge results and Google failure", as
 it("reads plain AI JSON and reports streaming and HTTP errors", async () => {
 	const config = { ...defaults, base: "https://example.org", model: "test" };
 	const run = (response: Response) => translateBatch(["hi"], config, vi.fn(), async () => response);
-	expect(await run(Response.json({ choices: [{ message: { content: "你好" } }] }))).toEqual(["你好"]);
+	expect(await run(Response.json({ choices: [{ message: { content: "你好" } }] }))).toEqual([
+		"你好",
+	]);
 	await expect(run(new Response('data: {"error":{"message":"quota"}}'))).rejects.toThrow("quota");
 	await expect(run(new Response("busy", { status: 503 }))).rejects.toThrow("503 busy");
 });

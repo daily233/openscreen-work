@@ -695,7 +695,8 @@ export function registerSnips(config: Preferences, main: () => BrowserWindow | n
 		}
 		if (!shot || !current) return {};
 		if (cmd.action === "frame-ready") {
-			if (cmd.generation !== current.generation || current.visible || shot.painted || !shot.sent) return {};
+			if (cmd.generation !== current.generation || current.visible || shot.painted || !shot.sent)
+				return {};
 			shot.painted = true;
 			if (current.shots.every((item) => item.painted)) {
 				if (getRegionPickerBounds()) {
@@ -733,7 +734,7 @@ export function registerSnips(config: Preferences, main: () => BrowserWindow | n
 			return {};
 		}
 		if (cmd.action === "close") {
-			if (cmd.generation === current.generation) finish();
+			if (cmd.generation === current.generation) await finish();
 			return {};
 		}
 		if (!current.visible || cmd.generation !== current.generation) return {};
@@ -882,12 +883,12 @@ export function registerSnips(config: Preferences, main: () => BrowserWindow | n
 			return {};
 		const image = cmd.image ? decode(cmd.image) : await composite(current, r);
 		if (cmd.action === "pin") {
-			finish();
+			await finish();
 			open("pin", { image, rect: r });
 			return { done: true };
 		}
 		const result = await output(overlay.win, image, cmd.action);
-		if (current === session && "done" in result && result.done) finish();
+		if (current === session && "done" in result && result.done) await finish();
 		return result;
 	}
 

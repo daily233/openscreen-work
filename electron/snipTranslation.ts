@@ -69,7 +69,11 @@ async function fast(lines: string[], input: string, to: string, request: typeof 
 	try {
 		const response = await request(
 			"https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&dt=t&tl=" + to,
-			{ method: "POST", signal: AbortSignal.timeout(6000), body: new URLSearchParams({ q: input }) },
+			{
+				method: "POST",
+				signal: AbortSignal.timeout(6000),
+				body: new URLSearchParams({ q: input }),
+			},
 		);
 		if (!response.ok) throw Error("Google HTTP " + response.status);
 		const text = (await response.json())[0].map((part: string[]) => part[0]).join("");
