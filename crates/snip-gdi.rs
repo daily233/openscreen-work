@@ -1,5 +1,5 @@
-// Built directly with rustc. Each record contains width, height (LE u32),
-// opaque RGBA for ImageData, then opaque BGRA for Electron NativeImage.
+// First send all (width, height, RGBA) records. Editing needs BGRA,
+// so send those planes only after the last display is ready to paint.
 use std::io::{self, Write};
 type Handle = isize;
 
@@ -48,7 +48,7 @@ fn main() -> io::Result<()> {
         assert_ne!(GdiFlush(),0);
         DeleteDC(dc);
         ReleaseDC(0,screen);
-        for (w,h,bitmap,bits) in frames {
+        for &(w,h,_,bits) in &frames {
             let data = std::slice::from_raw_parts_mut(bits,w as usize*h as usize*4);
             for p in data.chunks_exact_mut(4) {
                 p.swap(0,2);
@@ -57,6 +57,10 @@ fn main() -> io::Result<()> {
             out.write_all(&w.to_le_bytes())?;
             out.write_all(&h.to_le_bytes())?;
             out.write_all(data)?;
+        }
+        out.flush()?;
+        for (w,h,bitmap,bits) in frames {
+            let data = std::slice::from_raw_parts_mut(bits,w as usize*h as usize*4);
             for p in data.chunks_exact_mut(4) { p.swap(0,2); }
             out.write_all(data)?;
             DeleteObject(bitmap);

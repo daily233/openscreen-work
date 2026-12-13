@@ -2,11 +2,11 @@ import { expect, it, vi } from "vitest";
 import { captureFrames, decodeFrames } from "./gdi";
 import { defaults } from "./snipCore";
 import { engineFor, translateBatch } from "./snipTranslation";
-import { cleanLines } from "./winOcr";
+import { cleanLines, worker } from "./winOcr";
 
 it("matches exact monitor sizes, preserves channels and falls back without a helper", async () => {
 	const rects = [{ x: -1, y: 0, width: 1, height: 1 }];
-	const frame = Buffer.from([1, 0, 0, 0, 1, 0, 0, 0, 255, 0, 0, 255, 0, 0, 255, 255]);
+	const frame = Buffer.from([1, 0, 0, 0, 1, 0, 0, 0, 255, 0, 0, 255]);
 	expect([...decodeFrames(frame, rects)[0].rgba]).toEqual([255, 0, 0, 255]);
 	expect(() => decodeFrames(frame.subarray(0, -1), rects)).toThrow();
 	expect(await captureFrames(undefined, rects)).toBeUndefined();
@@ -63,4 +63,21 @@ it("maps a reordered fast response without sending model credentials", async () 
 	).toEqual(["你好", "世界"]);
 	expect(request).toHaveBeenCalledTimes(1);
 	expect(request.mock.calls[0][1]?.headers).toBeUndefined();
+});
+it("queues OCR requests on one warm process", async () => {
+	const command = vi.fn(() => [
+		process.execPath,
+		"-e",
+		`
+const reader=require("node:readline").createInterface({input:process.stdin});
+let count=0;
+reader.on("line",line=>{
+ console.log(JSON.stringify([{text:JSON.parse(line)+ ++count}]));
+ if(count===2)process.stdin.destroy();
+});
+`,
+	]);
+	const run = worker(command);
+	expect(await Promise.all([run("a"), run("b")])).toEqual([[{ text: "a1" }], [{ text: "b2" }]]);
+	expect(command).toHaveBeenCalledOnce();
 });

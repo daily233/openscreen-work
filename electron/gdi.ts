@@ -10,9 +10,7 @@ export function decodeFrames(data: Buffer, rects: Rectangle[]) {
 		offset += 8;
 		const rgba = data.subarray(offset, offset + length);
 		offset += length;
-		const bitmap = data.subarray(offset, offset + length);
-		offset += length;
-		return { rgba, bitmap, width, height };
+		return { rgba, width, height };
 	});
 	if (offset !== data.length) throw Error("Invalid GDI frame length");
 	return frames;
@@ -20,22 +18,42 @@ export function decodeFrames(data: Buffer, rects: Rectangle[]) {
 
 export async function captureFrames(helper: string | undefined, rects: Rectangle[]) {
 	if (!helper) return;
-	const data = Buffer.allocUnsafe(rects.reduce((n, r) => n + 8 + r.width * r.height * 8, 0));
+	const planeSize = rects.reduce((n, r) => n + r.width * r.height * 4, 0);
+	const display = Buffer.allocUnsafe(planeSize + 8 * rects.length);
+	const editing = Buffer.allocUnsafe(planeSize);
 	const child = spawn(
 		helper,
 		rects.flatMap((r) => [r.x, r.y, r.width, r.height].map(String)),
 		{ windowsHide: true, timeout: 5000 },
 	);
 	let offset = 0;
-	await new Promise<void>((resolve, reject) => {
+	let painted: () => void;
+	const ready = new Promise<void>((resolve) => {
+		painted = resolve;
+	});
+	const complete = new Promise<boolean>((resolve) => {
 		child.stdout.on("data", (chunk: Buffer) => {
-			chunk.copy(data, offset);
-			offset += chunk.length;
+			let start = 0;
+			if (offset < display.length) {
+				start = chunk.copy(display, offset);
+				offset += start;
+				if (offset === display.length) painted();
+			}
+			if (start < chunk.length) {
+				chunk.copy(editing, offset - display.length, start);
+				offset += chunk.length - start;
+			}
 		});
-		child.once("error", reject);
+		child.once("error", () => resolve(false));
 		child.once("close", (code) =>
-			code === 0 && offset === data.length ? resolve() : reject(Error("GDI capture failed")),
+			resolve(code === 0 && offset === display.length + editing.length),
 		);
 	});
-	return decodeFrames(data, rects);
+	if ((await Promise.race([ready, complete])) === false) throw Error("GDI capture failed");
+	let cursor = 0;
+	return decodeFrames(display, rects).map((frame) => {
+		const bitmap = editing.subarray(cursor, cursor + frame.rgba.length);
+		cursor += frame.rgba.length;
+		return { ...frame, bitmap, complete };
+	});
 }

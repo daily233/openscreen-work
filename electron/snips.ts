@@ -72,7 +72,15 @@ export function registerSnips(config: Preferences, main: () => BrowserWindow | n
 		scale: number;
 		online: boolean;
 	};
-	type ScreenShot = Shot & { rgba?: Buffer; overlay: Overlay; sent: boolean; painted: boolean };
+	type ScreenShot = {
+		rect: Rectangle;
+		size: { width: number; height: number };
+		image: NativeImage | (() => Promise<NativeImage>);
+		rgba?: Buffer;
+		overlay: Overlay;
+		sent: boolean;
+		painted: boolean;
+	};
 	type Session = {
 		generation: number;
 		autoPin: boolean;
@@ -121,8 +129,11 @@ export function registerSnips(config: Preferences, main: () => BrowserWindow | n
 
 	function sendFrame(shot: ScreenShot, current: Session) {
 		if (!shot.overlay.online || shot.sent) return;
+		const bitmap =
+			shot.rgba ?? (typeof shot.image === "function" ? undefined : shot.image.toBitmap());
+		if (!bitmap) throw Error("Missing frame");
 		shot.sent = true;
-		const size = shot.image.getSize();
+		const size = shot.size;
 		sendOverlay(shot.overlay, {
 			type: "frame",
 			generation: current.generation,
@@ -134,8 +145,9 @@ export function registerSnips(config: Preferences, main: () => BrowserWindow | n
 			pixelWidth: size.width,
 			pixelHeight: size.height,
 			rgba: !!shot.rgba,
-			bitmap: shot.rgba ?? shot.image.toBitmap(),
+			bitmap,
 		});
+		shot.rgba = undefined;
 	}
 
 	function makeOverlay(display: Display) {
@@ -278,15 +290,13 @@ export function registerSnips(config: Preferences, main: () => BrowserWindow | n
 			current.shots = targets.map(({ display, overlay }, index) => {
 				const frame = frames?.[index];
 				if (frame) {
-					const { width, height, bitmap, rgba } = frame;
-					return {
-						image: nativeImage.createFromBitmap(bitmap, { width, height }),
-						rgba,
-						rect: overlay.bounds,
-						overlay,
-						sent: false,
-						painted: false,
-					};
+					const { width, height, bitmap, rgba, complete } = frame;
+					const size = { width, height };
+					async function image() {
+						if (!(await complete)) throw Error("GDI editing frame incomplete");
+						return nativeImage.createFromBitmap(bitmap, size);
+					}
+					return { image, size, rgba, rect: overlay.bounds, overlay, sent: false, painted: false };
 				}
 				const source =
 					sources.find((item) => item.display_id === String(display.id)) ??
@@ -294,6 +304,7 @@ export function registerSnips(config: Preferences, main: () => BrowserWindow | n
 				if (!source || source.thumbnail.isEmpty()) throw Error("无法获取屏幕，请检查录屏权限");
 				return {
 					image: source.thumbnail,
+					size: source.thumbnail.getSize(),
 					rect: overlay.bounds,
 					overlay,
 					sent: false,
@@ -301,8 +312,7 @@ export function registerSnips(config: Preferences, main: () => BrowserWindow | n
 				};
 			});
 			current.scale = Math.max(
-				...current.shots.flatMap(({ image, rect }) => {
-					const size = image.getSize();
+				...current.shots.flatMap(({ size, rect }) => {
 					return [size.width / rect.width, size.height / rect.height];
 				}),
 			);
@@ -825,14 +835,21 @@ export function registerSnips(config: Preferences, main: () => BrowserWindow | n
 			}
 			return {};
 		}
-		function composite(active: Session, region: Rectangle) {
+		async function composite(active: Session, region: Rectangle) {
 			if (active.composite?.rect !== region) {
-				active.composite = { rect: region, image: composeSnip(region, active.shots, active.scale) };
+				const shots: Shot[] = [];
+				for (const item of active.shots) {
+					if (!intersectRegion(item.rect, region)) continue;
+					if (typeof item.image === "function") item.image = await item.image();
+					shots.push({ rect: item.rect, image: item.image });
+				}
+				if (session !== active) throw Error("截屏已结束");
+				active.composite = { rect: region, image: composeSnip(region, shots, active.scale) };
 			}
 			return active.composite.image;
 		}
 		if (cmd.action === "selection-source") {
-			const image = composite(current, r);
+			const image = await composite(current, r);
 			return { frame: { ...image.getSize(), bitmap: image.toBitmap() } };
 		}
 		if (!current.selected) return {};
@@ -844,7 +861,7 @@ export function registerSnips(config: Preferences, main: () => BrowserWindow | n
 			cmd.action !== "read"
 		)
 			return {};
-		const image = cmd.image ? decode(cmd.image) : composite(current, r);
+		const image = cmd.image ? decode(cmd.image) : await composite(current, r);
 		if (cmd.action === "pin") {
 			finish();
 			open("pin", { image, rect: r });
