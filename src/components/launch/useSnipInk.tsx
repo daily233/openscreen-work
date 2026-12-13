@@ -27,6 +27,19 @@ export function useSnipInk(r: Rect, b: Rect, pinned: boolean) {
 	const committed = useRef<HTMLCanvasElement | null>(null);
 	const frame = useRef(0);
 
+	useLayoutEffect(() => {
+		const canvas = overlay.current;
+		return () => {
+			if (canvas) {
+				canvas.width = 1;
+				canvas.height = 1;
+			}
+			base.current = null;
+			committed.current = null;
+			active.current = null;
+		};
+	}, []);
+
 	// Work in source pixels, independent of the pin's current zoom and monitor DPI.
 	const source = useCallback(() => {
 		if (base.current) return base.current;

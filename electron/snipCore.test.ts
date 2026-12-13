@@ -77,3 +77,27 @@ it.each([
 	expect(await discoverModels(base, "secret", request)).toEqual(["a", "b"]);
 	expect(request.mock.calls[0][0]).toBe(expected);
 });
+
+it("supports an unversioned API at the origin", async () => {
+	const request = vi
+		.fn<typeof fetch>()
+		.mockResolvedValueOnce(new Response(null, { status: 404 }))
+		.mockResolvedValueOnce(Response.json({ models: ["custom"] }));
+	await expect(discoverModels("https://example.com", "secret", request)).resolves.toEqual([
+		"custom",
+	]);
+	expect(request.mock.calls.map(([url]) => url)).toEqual([
+		"https://example.com/v1/models",
+		"https://example.com/models",
+	]);
+});
+
+it("uses the normalized chat endpoint for translation", async () => {
+	const request = vi
+		.fn<typeof fetch>()
+		.mockResolvedValue(Response.json({ choices: [{ message: { content: "你好" } }] }));
+	await expect(
+		translate("hello", { ...custom, base: "https://example.com/v1/chat/completions/" }, request),
+	).resolves.toBe("你好");
+	expect(request.mock.calls[0][0]).toBe("https://example.com/v1/chat/completions");
+});

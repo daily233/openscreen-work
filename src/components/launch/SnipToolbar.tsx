@@ -62,7 +62,7 @@ export function sizeShortcut(
 	if (!tool || event.altKey || event.ctrlKey || event.metaKey) return;
 	if (
 		event.target instanceof Element &&
-		event.target.closest("input, textarea, select, [contenteditable]")
+		event.target.closest("input:not([type=range]), textarea, select, [contenteditable]")
 	)
 		return;
 	if (event.key !== "1" && event.key !== "2") return;

@@ -95,30 +95,32 @@ export async function checkForSelfUpdate(channel: InstallChannel): Promise<Updat
 	}
 }
 
+async function downloadInstaller(autoUpdater: Awaited<ReturnType<typeof getUpdater>>) {
+	try {
+		return await autoUpdater.downloadUpdate();
+	} catch (error) {
+		if (!rollingWindows || updatePreferences.token) throw error;
+		let lastError = error;
+		const failedSource = installerSource;
+		for (const source of releaseMirrors.keys()) {
+			if (source === failedSource) continue;
+			installerSource = source;
+			try {
+				// Keep the successful route for the elevated installer's cache lookup.
+				return await autoUpdater.downloadUpdate();
+			} catch (retryError) {
+				lastError = retryError;
+			}
+		}
+		installerSource = undefined;
+		throw lastError;
+	}
+}
+
 /** Download the pending update. Separate from the check so the user approves the transfer. */
 export async function downloadSelfUpdate(): Promise<UpdateOutcome> {
 	try {
-		const autoUpdater = await getUpdater();
-		try {
-			await autoUpdater.downloadUpdate();
-		} catch (error) {
-			if (!rollingWindows || updatePreferences.token) throw error;
-			let lastError = error;
-			try {
-				for (const index of releaseMirrors.keys()) {
-					installerSource = index;
-					try {
-						await autoUpdater.downloadUpdate();
-						return { kind: "downloaded", version: app.getVersion() };
-					} catch (retryError) {
-						lastError = retryError;
-					}
-				}
-				throw lastError;
-			} finally {
-				installerSource = undefined;
-			}
-		}
+		await downloadInstaller(await getUpdater());
 		return { kind: "downloaded", version: app.getVersion() };
 	} catch (error) {
 		return { kind: "failed", error: error instanceof Error ? error : new Error(String(error)) };
@@ -180,7 +182,7 @@ export async function installSelfUpdate(canInstall: () => boolean = () => true):
 		}
 		silent = installsSilently("win32", (hive) => installed[hive] === 0);
 		if (silent && installed.HKLM === 0) {
-			await installWindowsUpdate(() => autoUpdater.downloadUpdate(), canInstall);
+			await installWindowsUpdate(() => downloadInstaller(autoUpdater), canInstall);
 			return;
 		}
 	}

@@ -13,6 +13,8 @@ const mocks = vi.hoisted(() => ({
 	capture: vi.fn(),
 	open: vi.fn(),
 	handle: vi.fn(),
+	buildMenu: vi.fn(),
+	popup: vi.fn(),
 }));
 vi.mock("electron", () => ({
 	app: { getPath: () => "/unused" },
@@ -24,9 +26,11 @@ vi.mock("electron", () => ({
 		loadFile = vi.fn();
 		setAlwaysOnTop = vi.fn();
 		getPosition = () => [-500, 0];
+		getContentBounds = () => ({ x: -500, y: 0, width: 550, height: 244 });
 		setBounds = mocks.bounds;
 		setSize = mocks.size;
 	},
+	Menu: { buildFromTemplate: mocks.buildMenu },
 	nativeImage: { createFromDataURL: () => mocks.decoded },
 	screen: {
 		getDisplayNearestPoint: () => ({ scaleFactor: 1.5 }),
@@ -125,5 +129,15 @@ it("locks pin size during repeated moves and resets to the source at 150% scale"
 	expect(mocks.size).toHaveBeenLastCalledWith(550, 244, false);
 	await send({ action: "copy" });
 	expect(mocks.copy).toHaveBeenLastCalledWith(mocks.decoded);
+	mocks.buildMenu.mockReturnValue({ popup: mocks.popup });
+	await send({ action: "pin-menu" });
+	expect(mocks.popup).toHaveBeenCalledWith({ window: expect.any(Object) });
+	expect(mocks.buildMenu).toHaveBeenCalledWith(
+		expect.arrayContaining([
+			expect.objectContaining({ label: "图像处理", submenu: expect.any(Array) }),
+			expect.objectContaining({ label: "缩放", submenu: expect.any(Array) }),
+			{ label: "550 × 244 px", enabled: false },
+		]),
+	);
 	finish();
 });

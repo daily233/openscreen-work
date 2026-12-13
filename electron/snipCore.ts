@@ -21,35 +21,44 @@ export async function translate(source: string, config: Preferences, request = f
 	const chinese = /\p{Script=Han}/u.test(text);
 	const from = chinese ? "zh-CN" : "en";
 	const to = chinese ? "en" : "zh-CN";
-	async function json(url: string, init?: RequestInit) {
-		const response = await request(url, {
+	async function json(url: string, init?: RequestInit, fallback?: string) {
+		const options = {
 			...init,
 			redirect: "error",
 			signal: AbortSignal.timeout(15000),
-		});
+		} satisfies RequestInit;
+		let response = await request(url, options);
+		if (response.status === 404 && fallback && fallback !== url) {
+			response = await request(fallback, options);
+		}
 		if (!response.ok) throw Error(String(response.status));
 		return response.json();
 	}
 	const providers = [];
 	if (config.base && config.model)
 		providers.push(async () => {
-			const data = await json(providerEndpoint(config.base, "/chat/completions").href, {
-				method: "POST",
-				headers: {
-					"Content-Type": "application/json",
-					...(config.key ? { Authorization: "Bearer " + config.key } : {}),
+			const endpoint = "/chat/completions";
+			const data = await json(
+				providerEndpoint(config.base, endpoint).href,
+				{
+					method: "POST",
+					headers: {
+						"Content-Type": "application/json",
+						...(config.key ? { Authorization: "Bearer " + config.key } : {}),
+					},
+					body: JSON.stringify({
+						model: config.model,
+						messages: [
+							{
+								role: "system",
+								content: "Translate the input into " + to + ". Return only the translation.",
+							},
+							{ role: "user", content: text },
+						],
+					}),
 				},
-				body: JSON.stringify({
-					model: config.model,
-					messages: [
-						{
-							role: "system",
-							content: "Translate the input into " + to + ". Return only the translation.",
-						},
-						{ role: "user", content: text },
-					],
-				}),
-			});
+				providerEndpoint(config.base, endpoint, "").href,
+			);
 			return data.choices[0].message.content;
 		});
 	providers.push(
@@ -181,13 +190,13 @@ export type SnipApi = (command: SnipCommand) => Promise<{
 	text?: string;
 }>;
 
-function providerEndpoint(base: string, endpoint: string) {
+function providerEndpoint(base: string, endpoint: string, defaultPath = "/v1") {
 	const url = new URL(base.trim());
 	if (url.protocol !== "https:" || url.username || url.password || url.search || url.hash) {
 		throw Error("请填写 HTTPS 地址");
 	}
 	const path = url.pathname.replace(/\/+$/, "").replace(/\/chat\/completions$/, "");
-	url.pathname = (path || "/v1") + endpoint;
+	url.pathname = (path || defaultPath) + endpoint;
 	return url;
 }
 
@@ -198,12 +207,17 @@ export async function discoverModels(
 ): Promise<string[]> {
 	if (!key.trim()) throw Error("请输入 API Key");
 	const url = providerEndpoint(base, "/models");
-	const response = await request(url.href, {
+	const options = {
 		method: "GET",
 		headers: { Authorization: "Bearer " + key },
 		redirect: "error",
 		signal: AbortSignal.timeout(10000),
-	});
+	} satisfies RequestInit;
+	let response = await request(url.href, options);
+	if (response.status === 404) {
+		const unversioned = providerEndpoint(base, "/models", "");
+		if (unversioned.href !== url.href) response = await request(unversioned.href, options);
+	}
 	if (!response.ok) throw Error("HTTP " + response.status);
 	const body = await response.json();
 	const entries = Array.isArray(body?.data) ? body.data : body?.models;

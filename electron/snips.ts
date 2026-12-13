@@ -233,6 +233,7 @@ export function registerSnips(config: Preferences, main: () => BrowserWindow | n
 		function updateToolbar(state: PinToolbarState) {
 			toolbarState = state;
 			if (!state.visible) {
+				if (toolbar?.isFocused() && !win.isDestroyed()) win.focus();
 				toolbar?.hide();
 				return;
 			}
@@ -284,7 +285,7 @@ export function registerSnips(config: Preferences, main: () => BrowserWindow | n
 				click: () => run(action),
 			});
 			const zoom = (cmd: SnipCommand) => () => void handle(cmd);
-			const dimensions = shot?.image.getSize();
+			const dimensions = win.getContentBounds();
 			Menu.buildFromTemplate([
 				item("复制图片", "copy"),
 				item("图片另存为…", "save"),
@@ -322,7 +323,7 @@ export function registerSnips(config: Preferences, main: () => BrowserWindow | n
 				{ type: "separator" },
 				{ label: "关闭", click: () => win.close() },
 				{ label: "关闭全部贴图", click: () => void handle({ action: "closeAll" }) },
-				{ label: `${dimensions?.width} × ${dimensions?.height} px`, enabled: false },
+				{ label: `${dimensions.width} × ${dimensions.height}`, enabled: false },
 			]).popup({ window: win });
 		}
 		// Never use a rounded native window measurement as the next requested size.
