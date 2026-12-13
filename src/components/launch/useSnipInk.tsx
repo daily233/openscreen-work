@@ -6,7 +6,11 @@ import {
 	useRef,
 	useState,
 } from "react";
-import { type AnnotationFont, annotationFonts } from "../../../electron/snipCore";
+import {
+	type AnnotationFont,
+	annotationFonts,
+	type SnipInkState,
+} from "../../../electron/snipCore";
 import type { Rect } from "./SnipSelection";
 import {
 	canvas,
@@ -20,19 +24,42 @@ import {
 	textBounds,
 } from "./snipDrawing";
 
-export function useSnipInk(r: Rect, b: Rect, pinned: boolean) {
-	const [tool, select] = useState<Tool | null>(null);
-	const [color, setColor] = useState("#ff4949");
-	const [width, setWidth] = useState(4);
-	const [fontSize, setFontSize] = useState(20);
-	const [font, setFont] = useState<AnnotationFont>("system");
-	const [bold, setBold] = useState(false);
-	const [history, setHistory] = useState<Mark[][]>([[]]);
-	const [index, setIndex] = useState(0);
+export type SharedInk = {
+	state: SnipInkState | undefined;
+	update: (state: SnipInkState) => void;
+	preview: (mark: Mark | null) => void;
+	remote: Mark | null;
+	source: HTMLCanvasElement | null;
+	ready: boolean;
+	origin: Rect;
+};
+
+const initialInk: SnipInkState = {
+	history: [[]],
+	index: 0,
+	tool: null,
+	color: "#ff4949",
+	width: 4,
+	fontSize: 20,
+	font: "system",
+	bold: false,
+};
+
+export function useSnipInk(r: Rect, b: Rect, pinned: boolean, shared?: SharedInk) {
+	const [local, setLocal] = useState(initialInk);
+	const state = shared ? (shared.state ?? initialInk) : local;
+	const { tool, color, width, fontSize, font, bold, history, index } = state;
+	const update = (patch: Partial<SnipInkState>) =>
+		(shared?.update ?? setLocal)({ ...state, ...patch });
+	const select = (tool: Tool | null) => update({ tool });
 	const marks = history[index];
 	const [selected, setSelected] = useState<number | null>(null);
 	const [text, setText] = useState<{ mark: Mark; index?: number } | null>(null);
 	const editor = useRef<HTMLInputElement>(null);
+	const sharedSource = shared?.source;
+	const isShared = !!shared;
+	const remote = shared?.remote;
+	const remoteMark = useRef<Mark | null>(null);
 	const [preview, setPreview] = useState<Mark | null>(null);
 	const textDrag = useRef<{
 		index: number;
@@ -61,6 +88,7 @@ export function useSnipInk(r: Rect, b: Rect, pinned: boolean) {
 
 	// Work in source pixels, independent of the pin's current zoom and monitor DPI.
 	const source = useCallback(() => {
+		if (sharedSource) return sharedSource;
 		if (base.current) return base.current;
 		const key = pinned ? "pin" : b.x + "," + b.y;
 		const img = document.querySelector<HTMLCanvasElement>('canvas[data-frozen="' + key + '"]');
@@ -71,12 +99,11 @@ export function useSnipInk(r: Rect, b: Rect, pinned: boolean) {
 		context(el).drawImage(img, -Math.floor((r.x - b.x) * sx), -Math.floor((r.y - b.y) * sy));
 		base.current = el;
 		return el;
-	}, [pinned, r, b]);
+	}, [pinned, r.width, r.height, r.x, r.y, b.width, b.height, b.x, b.y, sharedSource]);
 	function commit(mark: Mark, at = marks.length) {
 		const next = [...marks];
 		next[at] = mark;
-		setHistory([...history.slice(0, index + 1), next]);
-		setIndex(index + 1);
+		update({ history: [...history.slice(0, index + 1), next], index: index + 1 });
 	}
 	function commitText(value: string) {
 		if (!text) return;
@@ -90,7 +117,7 @@ export function useSnipInk(r: Rect, b: Rect, pinned: boolean) {
 	const redraw = useCallback(() => {
 		const el = overlay.current;
 		if (!el) return;
-		if (!marks.length && !active.current) {
+		if ((!marks.length && !active.current && !remoteMark.current) || (isShared && !sharedSource)) {
 			el.width = 1;
 			committed.current = null;
 			return;
@@ -109,22 +136,34 @@ export function useSnipInk(r: Rect, b: Rect, pinned: boolean) {
 			committed.current = saved;
 		}
 		ctx.drawImage(committed.current, 0, 0);
-		if (active.current) paint(ctx, active.current, image);
-	}, [marks, preview, selected, source, text?.index]);
+		const transient = active.current ?? remoteMark.current;
+		if (transient) paint(ctx, transient, image);
+	}, [isShared, marks, preview, selected, sharedSource, source, text?.index]);
 
 	useLayoutEffect(() => {
 		base.current = null;
-	}, [source]);
-	useLayoutEffect(() => {
 		committed.current = null;
 		redraw();
 		return () => cancelAnimationFrame(frame.current);
 	}, [redraw]);
+	useLayoutEffect(() => {
+		if (remoteMark.current === (remote ?? null)) return;
+		remoteMark.current = remote ?? null;
+		redraw();
+	}, [remote, redraw]);
 	function point(e: PointerEvent | MouseEvent) {
 		const image = source();
+		const outside =
+			shared &&
+			(e.clientX < 0 ||
+				e.clientX >= shared.origin.width ||
+				e.clientY < 0 ||
+				e.clientY >= shared.origin.height);
+		const x = shared && outside ? e.screenX - shared.origin.x : e.clientX;
+		const y = shared && outside ? e.screenY - shared.origin.y : e.clientY;
 		return {
-			x: Math.max(0, Math.min(1, (e.clientX - r.x) / r.width)) * image.width,
-			y: Math.max(0, Math.min(1, (e.clientY - r.y) / r.height)) * image.height,
+			x: Math.max(0, Math.min(1, (x - r.x) / r.width)) * image.width,
+			y: Math.max(0, Math.min(1, (y - r.y) / r.height)) * image.height,
 		};
 	}
 	function hitText(e: PointerEvent | MouseEvent) {
@@ -140,6 +179,7 @@ export function useSnipInk(r: Rect, b: Rect, pinned: boolean) {
 		return -1;
 	}
 	function editText(e: MouseEvent) {
+		if (shared && !shared.ready) return false;
 		const at = hitText(e);
 		if (at < 0) return false;
 		setSelected(at);
@@ -147,7 +187,7 @@ export function useSnipInk(r: Rect, b: Rect, pinned: boolean) {
 		return true;
 	}
 	function start(e: PointerEvent) {
-		if (e.button !== 0) return false;
+		if (e.button !== 0 || (shared && !shared.ready)) return !!tool;
 		if (text) {
 			e.preventDefault();
 			editor.current?.blur();
@@ -231,7 +271,10 @@ export function useSnipInk(r: Rect, b: Rect, pinned: boolean) {
 		if (["erase", "brush", "highlight"].includes(mark.tool)) mark.points.push(p);
 		else mark.points[1] = p;
 		cancelAnimationFrame(frame.current);
-		frame.current = requestAnimationFrame(redraw);
+		frame.current = requestAnimationFrame(() => {
+			redraw();
+			shared?.preview(active.current);
+		});
 	}
 	function finish(e: PointerEvent) {
 		const drag = textDrag.current;
@@ -246,6 +289,7 @@ export function useSnipInk(r: Rect, b: Rect, pinned: boolean) {
 		if (!mark) return;
 		move(e);
 		active.current = null;
+		shared?.preview(null);
 		commit(mark);
 	}
 	function exportImage(transform?: Transform, crop?: Rect) {
@@ -267,9 +311,10 @@ export function useSnipInk(r: Rect, b: Rect, pinned: boolean) {
 				: undefined,
 		);
 	}
-	const selectedMark = selected === null ? undefined : (preview ?? marks[selected]);
+	const selectedMark =
+		selected === null || (shared && !sharedSource) ? undefined : (preview ?? marks[selected]);
 	const box = selectedMark && !text ? textBounds(context(source()), selectedMark) : null;
-	const editing = text?.mark;
+	const editing = shared && !sharedSource ? undefined : text?.mark;
 	const layer = (
 		<>
 			<canvas ref={overlay} className="pointer-events-none absolute inset-0 h-full w-full" />
@@ -340,18 +385,21 @@ export function useSnipInk(r: Rect, b: Rect, pinned: boolean) {
 		cancelDrag: () => {
 			textDrag.current = null;
 			setPreview(null);
+			if (active.current) {
+				active.current = null;
+				shared?.preview(null);
+				redraw();
+			}
 		},
 		selectedFontSize:
 			selectedMark && !text
 				? ((selectedMark.fontSize ?? 20) * r.width) / source().width
 				: undefined,
 		clear: () => {
-			setHistory([[]]);
+			update({ history: [[]], index: 0, tool: null });
 			setSelected(null);
 			setText(null);
-			setIndex(0);
 			base.current = null;
-			select(null);
 		},
 		controls: {
 			tool,
@@ -360,28 +408,33 @@ export function useSnipInk(r: Rect, b: Rect, pinned: boolean) {
 				select(next);
 			},
 			color,
-			setColor,
+			setColor: (color: string) => update({ color }),
 			width,
-			setWidth,
+			setWidth: (width: number) => update({ width }),
 			fontSize,
 			setFontSize: (size: number) => {
-				setFontSize(size);
 				if (selected !== null && selectedMark && !text) {
 					const image = source();
-					commit({ ...selectedMark, fontSize: (size * image.width) / r.width }, selected);
-				}
+					const next = [...marks];
+					next[selected] = { ...selectedMark, fontSize: (size * image.width) / r.width };
+					update({
+						fontSize: size,
+						history: [...history.slice(0, index + 1), next],
+						index: index + 1,
+					});
+				} else update({ fontSize: size });
 			},
 			font,
-			setFont,
+			setFont: (font: AnnotationFont) => update({ font }),
 			bold,
-			setBold,
+			setBold: (bold: boolean) => update({ bold }),
 			undo: () => {
 				setSelected(null);
-				setIndex(Math.max(0, index - 1));
+				update({ index: Math.max(0, index - 1) });
 			},
 			redo: () => {
 				setSelected(null);
-				setIndex(Math.min(history.length - 1, index + 1));
+				update({ index: Math.min(history.length - 1, index + 1) });
 			},
 			canUndo: index > 0,
 			canRedo: index < history.length - 1,
