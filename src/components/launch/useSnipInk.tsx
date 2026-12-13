@@ -59,6 +59,7 @@ export function useSnipInk(r: Rect, b: Rect, pinned: boolean, shared?: SharedInk
 	const sharedSource = shared?.source;
 	const isShared = !!shared;
 	const remote = shared?.remote;
+	const remoteMark = useRef<Mark | null>(null);
 	const [preview, setPreview] = useState<Mark | null>(null);
 	const textDrag = useRef<{
 		index: number;
@@ -116,7 +117,7 @@ export function useSnipInk(r: Rect, b: Rect, pinned: boolean, shared?: SharedInk
 	const redraw = useCallback(() => {
 		const el = overlay.current;
 		if (!el) return;
-		if ((!marks.length && !active.current && !remote) || (isShared && !sharedSource)) {
+		if ((!marks.length && !active.current && !remoteMark.current) || (isShared && !sharedSource)) {
 			el.width = 1;
 			committed.current = null;
 			return;
@@ -135,18 +136,21 @@ export function useSnipInk(r: Rect, b: Rect, pinned: boolean, shared?: SharedInk
 			committed.current = saved;
 		}
 		ctx.drawImage(committed.current, 0, 0);
-		const transient = active.current ?? remote;
+		const transient = active.current ?? remoteMark.current;
 		if (transient) paint(ctx, transient, image);
-	}, [isShared, marks, preview, remote, selected, sharedSource, source, text?.index]);
+	}, [isShared, marks, preview, selected, sharedSource, source, text?.index]);
 
 	useLayoutEffect(() => {
 		base.current = null;
-	}, [source]);
-	useLayoutEffect(() => {
 		committed.current = null;
 		redraw();
 		return () => cancelAnimationFrame(frame.current);
 	}, [redraw]);
+	useLayoutEffect(() => {
+		if (remoteMark.current === (remote ?? null)) return;
+		remoteMark.current = remote ?? null;
+		redraw();
+	}, [remote, redraw]);
 	function point(e: PointerEvent | MouseEvent) {
 		const image = source();
 		const outside =

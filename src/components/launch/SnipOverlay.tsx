@@ -48,6 +48,7 @@ export function SnipOverlay() {
 	const [locked, setLocked] = useState(false);
 	const [snap, setSnap] = useState<Rect | null>(null);
 	const [ink, setInk] = useState<SnipInkState>();
+	const needsSource = !!ink?.tool || (ink?.history.length ?? 0) > 1;
 	const [remote, setRemote] = useState<Mark | null>(null);
 	const [source, setSource] = useState<{ selection: Selection; canvas: HTMLCanvasElement }>();
 	const [sourceError, setSourceError] = useState("");
@@ -155,24 +156,27 @@ export function SnipOverlay() {
 	}, [display, send]);
 
 	useEffect(() => {
-		function escape(event: KeyboardEvent) {
+		function handleEscape(event: KeyboardEvent) {
 			if (event.key === "Escape") {
 				event.preventDefault();
 				cancel();
 			}
 		}
-		window.addEventListener("keydown", escape);
-		return () => window.removeEventListener("keydown", escape);
+		window.addEventListener("keydown", handleEscape);
+		return () => window.removeEventListener("keydown", handleEscape);
 	}, [cancel]);
 
 	useEffect(() => {
+		if (!selection?.settled) return;
 		if (
-			!selection?.settled ||
+			!needsSource ||
 			!selection.rect ||
 			!display ||
 			!intersectRegion(selection.rect, display.bounds)
-		)
+		) {
+			setSource(undefined);
 			return;
+		}
 		let stale = false;
 		setSourceError("");
 		void send({ action: "selection-source" })
@@ -189,7 +193,7 @@ export function SnipOverlay() {
 		return () => {
 			stale = true;
 		};
-	}, [display, selection, send]);
+	}, [display, needsSource, selection, send]);
 
 	useEffect(() => {
 		const canvas = source?.canvas;

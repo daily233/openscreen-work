@@ -174,7 +174,10 @@ it("locks pin size during repeated moves and resets to the source at 150% scale"
 	const { second, first } = await capture();
 	await invoke(second.webContents, { action: "frame-ready", generation: 1 });
 	await invoke(first.webContents, { action: "frame-ready", generation: 1 });
+	mocks.cursor = { x: -780, y: 20 };
 	await invoke(second.webContents, { action: "selection-start", generation: 1 });
+	mocks.cursor = { x: -230, y: 264 };
+	await invoke(second.webContents, { action: "selection-end", generation: 1 });
 	const image = "data:image/png;base64,fixture";
 	const rect = { x: 20, y: 20, width: 550, height: 244 };
 	await invoke(second.webContents, { action: "pin", image, generation: 1 });
@@ -228,6 +231,22 @@ it("broadcasts a global rectangle while dragging and moves the toolbar across di
 		rect,
 		settled: true,
 		toolbar: true,
+	});
+	const ink = {
+		history: [[]],
+		index: 0,
+		tool: "brush",
+		color: "#ff4949",
+		width: 4,
+		fontSize: 20,
+		font: "system",
+		bold: false,
+	} as const;
+	const shared = { ...ink, history: [[]] };
+	await invoke(first.webContents, { action: "ink", generation: 1, ink: shared });
+	expect(second.webContents.send).toHaveBeenLastCalledWith("snip-overlay", {
+		type: "ink",
+		ink: shared,
 	});
 	await command(first, "selection-gesture", "move");
 	mocks.cursor = { x: -100, y: 250 };

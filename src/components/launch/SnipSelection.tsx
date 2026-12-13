@@ -305,17 +305,18 @@ export function SnipSelection({
 		});
 	});
 
+	const ownsToolbar = shared?.toolbar ?? true;
 	const started = useRef(false);
 	const latest = useRef(run);
 	latest.current = run;
 	useEffect(() => {
-		if (pin || (shared && !shared.toolbar)) return;
+		if (pin || !ownsToolbar) return;
 		if (autoPin && !started.current) {
 			started.current = true;
 			void latest.current("pin");
 		}
 		return window.electronAPI.onPinSelection?.(() => void latest.current("pin"));
-	}, [autoPin, pin, shared?.toolbar]);
+	}, [autoPin, ownsToolbar, pin]);
 	useEffect(() => {
 		function key(e: KeyboardEvent) {
 			const sizeTool = ink.selectedFontSize === undefined ? tool : "text";
