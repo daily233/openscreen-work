@@ -1,4 +1,4 @@
-import { type Preferences, providerEndpoint } from "./snipCore";
+import { type Preferences, providerEndpoint, providerError, providerRequest } from "./snipCore";
 
 export function engineFor(config: Preferences) {
 	return config.base && config.model && config.engine !== "fast" ? "ai" : "fast";
@@ -109,10 +109,7 @@ async function fast(lines: string[], input: string, to: string, request: typeof 
 }
 
 export async function readStream(response: Response, update: (text: string) => void) {
-	if (!response.ok) {
-		const body = await response.text();
-		throw Error("AI HTTP " + response.status + " " + body.slice(0, 500));
-	}
+	if (!response.ok) throw await providerError(response);
 	const reader = response.body?.getReader();
 	if (!reader) throw Error("无响应");
 	const decoder = new TextDecoder();
@@ -171,28 +168,29 @@ export async function translateBatch(
 	const to = /\p{Script=Han}/u.test(input) ? "en" : "zh-CN";
 	if (engineFor(config) === "fast") return fast(lines, input, to, request);
 	const signal = AbortSignal.timeout(60000);
-	const response = await request(providerEndpoint(config.base, "/chat/completions").href, {
-		method: "POST",
-		signal,
-		headers: {
-			"Content-Type": "application/json",
-			...(config.key ? { Authorization: "Bearer " + config.key } : {}),
+	const response = await providerRequest(
+		request,
+		providerEndpoint(config.base, "/chat/completions"),
+		config.key,
+		{
+			method: "POST",
+			signal,
+			body: JSON.stringify({
+				model: config.model,
+				stream: true,
+				messages: [
+					{
+						role: "system",
+						content:
+							"Translate every numbered line into " +
+							to +
+							". Output one line per input, preserving each [number] prefix exactly. No commentary.",
+					},
+					{ role: "user", content: input },
+				],
+			}),
 		},
-		body: JSON.stringify({
-			model: config.model,
-			stream: true,
-			messages: [
-				{
-					role: "system",
-					content:
-						"Translate every numbered line into " +
-						to +
-						". Output one line per input, preserving each [number] prefix exactly. No commentary.",
-				},
-				{ role: "user", content: input },
-			],
-		}),
-	});
+	);
 	const text = await readStream(response, (partial) => update(numbered(partial, lines.length)));
 	if (!text?.trim()) throw Error("翻译失败");
 	const results = numbered(text, lines.length);

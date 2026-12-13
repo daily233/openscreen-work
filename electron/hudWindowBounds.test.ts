@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 import {
 	clampHudBoundsToWorkArea,
 	clampHudContentToWorkArea,
+	dockHudBounds,
 	hudBarAnchor,
+	hudDockEdge,
 	hudDragDestination,
 	hudResizeBounds,
 	parseHudContentRect,
@@ -342,5 +344,30 @@ describe("snapHudBounds", () => {
 		const bounds = { x: 300, y: 300, width: 930, height: 696 };
 		const content = { x: 185, y: 200, width: 560, height: 64 };
 		expect(snapHudBounds(bounds, content, WORK_AREA)).toEqual(bounds);
+	});
+});
+
+describe("HUD docking on a secondary display", () => {
+	const area = { x: -1600, y: -200, width: 1600, height: 900 };
+	it.each([
+		["left", -1584, 100, -1600, 100],
+		["right", -575, 100, -560, 100],
+		["top", -900, -184, -900, -200],
+		["bottom", -900, 620, -900, 636],
+	] as const)("anchors the visible bar at the %s edge", (edge, x, y, left, top) => {
+		const bounds = { ...WINDOW, x: x - BAR.x, y: y - BAR.y };
+		const dock = hudDockEdge({ ...BAR, x, y }, area);
+		expect(dock).toBe(edge);
+		const next = dockHudBounds(bounds, BAR, area, dock);
+		expect(barOnScreen(next)).toMatchObject({ left, top });
+		expect(next).toEqual(snapHudBounds(bounds, BAR, area));
+		expect(dockHudBounds(next, BAR, area, dock)).toEqual(next);
+	});
+	it("undocks outside the threshold and preserves the right edge after a resize", () => {
+		expect(hudDockEdge({ ...BAR, x: -579, y: 100 }, area)).toBeNull();
+		expect(dockHudBounds(WINDOW, BAR, area, null)).toEqual(WINDOW);
+		const smaller = { ...BAR, width: 200 };
+		const next = dockHudBounds(WINDOW, smaller, area, "right");
+		expect(next.x + smaller.x + smaller.width).toBe(0);
 	});
 });

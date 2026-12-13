@@ -65,7 +65,9 @@ unsafe fn window_command(command: &str, hwnd: Handle) -> io::Result<()> {
             }
             let style = GetWindowLongW(hwnd, GWL_EXSTYLE);
             let tool = (style | WS_EX_TOOLWINDOW) & !WS_EX_APPWINDOW;
-            SetWindowLongW(hwnd, GWL_EXSTYLE, tool);
+            if tool != style {
+                SetWindowLongW(hwnd, GWL_EXSTYLE, tool);
+            }
             // Avoid round-tripping fractional DPI bounds through integer DIPs.
             let mut info: MonitorInfo = std::mem::zeroed();
             info.size = std::mem::size_of::<MonitorInfo>() as u32;
@@ -74,8 +76,9 @@ unsafe fn window_command(command: &str, hwnd: Handle) -> io::Result<()> {
             }
             let [x, y, right, bottom] = info.bounds;
             let (w, h) = (right - x, bottom - y);
-            // SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED
-            if SetWindowPos(hwnd, 0, x, y, w, h, 0x34) == 0 {
+            // Refresh the non-client frame only when changing the extended style.
+            let flags = 0x14 | if tool != style { 0x20 } else { 0 };
+            if SetWindowPos(hwnd, 0, x, y, w, h, flags) == 0 {
                 return Err(io::Error::last_os_error());
             }
             println!("[{x},{y},{w},{h}]");

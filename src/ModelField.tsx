@@ -1,6 +1,6 @@
 import { RefreshCw } from "lucide-react";
 import { useEffect, useState } from "react";
-import type { Preferences } from "../electron/snipCore";
+import { cleanApiKey, type Preferences } from "../electron/snipCore";
 
 export function ModelField({
 	config,
@@ -16,7 +16,7 @@ export function ModelField({
 	useEffect(() => {
 		setModels([]);
 		setMessage("");
-		if (!base || !key) return;
+		if (!base.trim() || !cleanApiKey(key)) return;
 		let active = true;
 		const timer = setTimeout(
 			async () => {
@@ -24,7 +24,7 @@ export function ModelField({
 				try {
 					const response = await window.electronAPI.snip({
 						action: "models",
-						provider: { base, key },
+						provider: { base, key: cleanApiKey(key) },
 					});
 					if (!active) return;
 					const list = response.models ?? [];
@@ -33,7 +33,7 @@ export function ModelField({
 				} catch (error) {
 					if (active) {
 						const reason = String(error);
-						const http = reason.match(/HTTP \d{3}/)?.[0];
+						const http = reason.match(/HTTP \d{3}.*|已阻止跨域重定向.*|重定向次数过多.*/)?.[0];
 						setMessage(`无法获取模型（${http ?? "请检查 Base URL、API Key 和网络"}），可手动输入`);
 					}
 				}

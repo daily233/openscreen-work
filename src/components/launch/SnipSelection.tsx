@@ -495,8 +495,36 @@ export function SnipSelection({
 					cursor: tool || crop ? "crosshair" : "move",
 				}}
 				data-move-pin={pin && !tool && !crop && !reading ? "true" : undefined}
-				onContextMenu={(e) => {
+				onContextMenu={async (e) => {
+					if (!reading && !pin) return;
 					e.preventDefault();
+					e.stopPropagation();
+					if (reading) {
+						const reader = e.currentTarget.querySelector(".snip-reader");
+						const selection = window.getSelection();
+						const selected =
+							reader instanceof HTMLTextAreaElement
+								? reader.value.slice(reader.selectionStart, reader.selectionEnd)
+								: selection &&
+										reader?.contains(selection.anchorNode) &&
+										reader.contains(selection.focusNode)
+									? selection.toString()
+									: "";
+						const reply = await window.electronAPI.snip({
+							action: "text-menu",
+							generation: shared?.generation,
+							reader: {
+								selected,
+								source: ocr?.text ?? translation?.source ?? "",
+								translated: translation?.result ?? "",
+							},
+						});
+						if (reply.selectAll && reader?.isConnected) {
+							if (reader instanceof HTMLTextAreaElement) reader.select();
+							else selection?.selectAllChildren(reader);
+						}
+						return;
+					}
 					if (pin) void window.electronAPI.snip({ action: "pin-menu" });
 				}}
 				onWheel={(e) => {

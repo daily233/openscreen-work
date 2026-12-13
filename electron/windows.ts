@@ -11,10 +11,13 @@ import {
 } from "./editorWindowState";
 import {
 	clampHudBoundsToWorkArea,
+	dockHudBounds,
 	HUD_WINDOW_MIN,
 	type HudContentRect,
+	type HudEdge,
 	hudBarAnchor,
 	hudContentScreenRect,
+	hudDockEdge,
 	hudDragDestination,
 	hudResizeBounds,
 	parseHudContentRect,
@@ -186,6 +189,7 @@ let hudDragOrigin: { x: number; y: number } | null = null;
 // reserve that may overhang any edge (see hudWindowBounds.ts). Null until the
 // renderer's first measurement.
 let hudContentRect: HudContentRect | null = null;
+let hudEdge: HudEdge | null = null;
 
 // Where the user left the bar: its bottom-centre on screen, set by a drag and by the first
 // resize. A re-clamp places the bar from here, never from where the window was last pushed:
@@ -214,7 +218,7 @@ function reclampHud() {
 
 	const bounds = hudBounds(win);
 	const workArea = hudWorkAreaFor(bounds);
-	const next = hudBarHome
+	const clamped = hudBarHome
 		? hudResizeBounds({
 				bounds,
 				previousContent: hudContentRect,
@@ -225,6 +229,7 @@ function reclampHud() {
 				workArea,
 			})
 		: clampHudBoundsToWorkArea(bounds, hudContentRect, workArea);
+	const next = dockHudBounds(clamped, hudContentRect, workArea, hudEdge);
 	if (!sameRect(next, bounds)) {
 		win.setBounds(next, false);
 	}
@@ -388,7 +393,7 @@ ipcMain.on("hud-overlay-drag-to", (_event, deltaX: number, deltaY: number) => {
 
 	// setBounds with the HUD's own size, not setPosition, which re-applies the size read
 	// back from the window and grows it every frame under fractional scaling.
-	hudOverlayWindow.setBounds(next, false);
+	if (!sameRect(next, bounds)) hudOverlayWindow.setBounds(next, false);
 	hudBarHome = hudBarAnchor(next, hudContentRect);
 });
 
@@ -404,7 +409,9 @@ ipcMain.on("hud-overlay-drag-end", () => {
 	if (win && !win.isDestroyed() && hudContentRect) {
 		const bounds = hudBounds(win);
 		const workArea = hudWorkAreaFor(bounds);
+		hudEdge = hudDockEdge(hudContentScreenRect(bounds, hudContentRect), workArea);
 		const snapped = snapHudBounds(bounds, hudContentRect, workArea);
+		win.webContents.send("hud-overlay-dock", hudEdge);
 		if (!sameRect(snapped, bounds)) {
 			win.setBounds(snapped, false);
 			hudBarHome = hudBarAnchor(snapped, hudContentRect);
@@ -454,15 +461,17 @@ ipcMain.on("hud-overlay-set-size", (_event, width: number, height: number, conte
 	const bounds = hudBounds(hudOverlayWindow);
 	const nextContent = HUD_CLAMPS_CONTENT ? parseHudContentRect(content) : null;
 	hudBarHome ??= hudBarAnchor(bounds, hudContentRect);
-	const next = hudResizeBounds({
+	const workArea = hudWorkAreaFor(bounds);
+	const clamped = hudResizeBounds({
 		bounds,
 		previousContent: hudContentRect,
 		anchor: hudBarHome,
 		width,
 		height,
 		nextContent,
-		workArea: hudWorkAreaFor(bounds),
+		workArea,
 	});
+	const next = dockHudBounds(clamped, nextContent, workArea, hudEdge);
 	// A malformed rect must not clobber the last good one: the stored rect is
 	// what every later positioning decision clamps by.
 	if (nextContent) {
@@ -632,6 +641,7 @@ export function createHudOverlayWindow(): BrowserWindow {
 			hudDragOrigin = null;
 			// The next HUD is a new window: a rect measured in this one would misplace it.
 			hudContentRect = null;
+			hudEdge = null;
 			hudBarHome = null;
 			stopHudCursorPoll();
 			// The frame and its watcher belong to the recorder. Opening the studio closes this

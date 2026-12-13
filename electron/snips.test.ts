@@ -31,6 +31,7 @@ class TestWindow {
 	setAlwaysOnTop = vi.fn();
 	setMenuBarVisibility = vi.fn();
 	isDestroyed = () => false;
+	setOpacity = vi.fn();
 	showInactive = vi.fn();
 	focus = vi.fn();
 	isFocused = () => this.focus.mock.calls.length > 0;
@@ -67,7 +68,7 @@ vi.mock("electron", () => ({
 		getAllDisplays: () => [secondary, primary],
 	},
 	desktopCapturer: { getSources: mocks.capture },
-	clipboard: { writeImage: mocks.copy },
+	clipboard: { writeImage: mocks.copy, writeText: mocks.copy },
 	globalShortcut: {
 		isRegistered: () => false,
 		register: (key: string, callback: () => void) => {
@@ -284,6 +285,13 @@ it("restores foreground before hiding both overlays and redraws afterwards", asy
 		]);
 		const [before, restore, redraw] = command.mock.invocationCallOrder;
 		for (const win of [first, second]) {
+			expect(win.setOpacity.mock.calls).toEqual([[0], [1], [0]]);
+			const [invisible, reveal, conceal] = win.setOpacity.mock.invocationCallOrder;
+			const [show] = win.showInactive.mock.invocationCallOrder;
+			expect(invisible).toBeLessThan(show);
+			expect(show).toBeLessThan(reveal);
+			expect(reveal).toBeLessThan(conceal);
+			expect(conceal).toBeLessThan(win.hide.mock.invocationCallOrder[0]);
 			expect(before).toBeLessThan(win.showInactive.mock.invocationCallOrder[0]);
 			expect(restore).toBeLessThan(win.hide.mock.invocationCallOrder[0]);
 			expect(redraw).toBeGreaterThan(win.hide.mock.invocationCallOrder[0]);
@@ -294,4 +302,33 @@ it("restores foreground before hiding both overlays and redraws afterwards", asy
 		configure.mockRestore();
 		exists.mockRestore();
 	}
+});
+
+it.each([
+	"",
+	"译文",
+])("copies reader text without ending capture (translation: %s)", async (translated) => {
+	const { first, second } = await capture();
+	await vi.waitFor(() => expect(first.webContents.send).toHaveBeenCalled());
+	for (const win of [first, second])
+		await invoke(win.webContents, { action: "frame-ready", generation: 1 });
+	mocks.buildMenu.mockReturnValue({ popup: mocks.popup });
+	const reply = invoke(first.webContents, {
+		action: "text-menu",
+		generation: 1,
+		reader: { selected: "原", source: "原文", translated },
+	});
+	expect(mocks.popup).toHaveBeenCalledWith(expect.objectContaining({ window: first }));
+	const items = mocks.buildMenu.mock.calls[0][0];
+	expect(items.map((item: { label: string }) => item.label)).toEqual([
+		"复制",
+		"复制全部原文",
+		...(translated ? ["复制全部译文"] : []),
+		"全选",
+	]);
+	for (const item of items) item.click();
+	expect(mocks.copy.mock.calls).toEqual([["原"], ["原文"], ...(translated ? [[translated]] : [])]);
+	await expect(reply).resolves.toEqual({ selectAll: true });
+	expect(first.hide).not.toHaveBeenCalled();
+	await invoke(first.webContents, { action: "close", generation: 1 });
 });

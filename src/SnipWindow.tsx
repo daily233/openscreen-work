@@ -59,7 +59,12 @@ export function SnipWindow() {
 							type={key === "key" || key === "token" ? "password" : "text"}
 							value={config[key]}
 							placeholder={placeholder}
-							onChange={(e) => setConfig({ ...config, [key]: e.target.value.trim() })}
+							onChange={(e) =>
+								setConfig({
+									...config,
+									[key]: key === "key" ? e.target.value : e.target.value.trim(),
+								})
+							}
 						/>
 					</label>
 				),

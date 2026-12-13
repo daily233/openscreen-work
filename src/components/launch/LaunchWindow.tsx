@@ -67,6 +67,7 @@ import {
 import { hudPlacement, hudWorkArea } from "./hudPlacement";
 import styles from "./LaunchWindow.module.css";
 import { SourceSelector } from "./SourceSelector";
+import { useHudDock } from "./useHudDock";
 
 // Locale list is computed once at module load; keeping the reference stable lets
 // the language menu sit behind a memo boundary.
@@ -704,6 +705,13 @@ export function LaunchWindow() {
 		};
 	}, [windowsHud, isVertical, sourceOpen, isLanguageMenuOpen, isPopoverOpen]);
 
+	const hasNotices =
+		Boolean(systemLocaleSuggestion) ||
+		softwareEncoderFallbackNoticeVisible ||
+		Boolean(lastSavedTake);
+	const { edge, collapsed, setHovered, setDragging } = useHudDock(
+		controlsLocked || isPopoverOpen || hasNotices,
+	);
 	const hudIgnoreMouseEventsRef = useRef<boolean | undefined>(undefined);
 	const setHudMouseEventsEnabled = useCallback(
 		(enabled: boolean) => {
@@ -738,6 +746,10 @@ export function LaunchWindow() {
 		setHudMouseEventsEnabled(isPopoverOpen);
 	}, [isPopoverOpen, setHudMouseEventsEnabled]);
 
+	useEffect(() => {
+		if (collapsed) setHudMouseEventsEnabled(false);
+	}, [collapsed, setHudMouseEventsEnabled]);
+
 	// The way back out of click-through. Every other route below — pointerenter and
 	// pointerdown on the bar, pointermove on the root — needs an event this document
 	// stops receiving the moment the window goes input-transparent, which is what left
@@ -754,6 +766,7 @@ export function LaunchWindow() {
 			const overInteractive = document
 				.elementFromPoint(x, y)
 				?.closest("[data-hud-interactive='true']");
+			setHovered(Boolean(overInteractive));
 			if (overInteractive) {
 				setHudMouseEventsEnabled(true);
 				return;
@@ -762,7 +775,7 @@ export function LaunchWindow() {
 			// reaches this document while it is input-transparent, so tooltips are closed from here.
 			window.dispatchEvent(new CustomEvent("hud-pointer-left"));
 		});
-	}, [setHudMouseEventsEnabled]);
+	}, [setHovered, setHudMouseEventsEnabled]);
 
 	const defaultSourceName = t("sourceSelector.defaultSourceName");
 	const [selectedSource, setSelectedSource] = useState(defaultSourceName);
@@ -1324,8 +1337,9 @@ export function LaunchWindow() {
 	);
 
 	const enableHudMouseEvents = useCallback(() => {
+		setHovered(true);
 		setHudMouseEventsEnabled(true);
-	}, [setHudMouseEventsEnabled]);
+	}, [setHovered, setHudMouseEventsEnabled]);
 
 	// ---------------------------------------------------------------------------
 	// Dragging
@@ -1350,9 +1364,10 @@ export function LaunchWindow() {
 			dragOriginRef.current = { x: event.screenX, y: event.screenY };
 			lastDragDeltaRef.current = { x: 0, y: 0 };
 			isDraggingHudRef.current = true;
+			setDragging(true);
 			window.electronAPI?.beginHudOverlayDrag?.();
 		},
-		[setHudMouseEventsEnabled],
+		[setDragging, setHudMouseEventsEnabled],
 	);
 
 	const handleHudDragPointerMove = useCallback((event: React.PointerEvent<HTMLDivElement>) => {
@@ -1374,10 +1389,12 @@ export function LaunchWindow() {
 				event.currentTarget.releasePointerCapture(event.pointerId);
 			}
 			isDraggingHudRef.current = false;
+			setDragging(false);
+			setHovered(!!hudBarRef.current?.matches(":hover"));
 			window.electronAPI?.endHudOverlayDrag?.();
 			measureHudSize();
 		},
-		[measureHudSize],
+		[measureHudSize, setDragging, setHovered],
 	);
 
 	const handleRootPointerMove = useCallback(
@@ -1385,18 +1402,19 @@ export function LaunchWindow() {
 			// The pointer is captured by the drag handle anyway; skip the DOM walk.
 			if (isDraggingHudRef.current) return;
 			const target = event.target as HTMLElement | null;
-			setHudMouseEventsEnabled(
-				isPopoverOpen || Boolean(target?.closest("[data-hud-interactive='true']")),
-			);
+			const interactive = Boolean(target?.closest("[data-hud-interactive='true']"));
+			setHovered(interactive);
+			setHudMouseEventsEnabled(isPopoverOpen || interactive);
 		},
-		[isPopoverOpen, setHudMouseEventsEnabled],
+		[isPopoverOpen, setHovered, setHudMouseEventsEnabled],
 	);
 
 	const handlePointerLeave = useCallback(() => {
-		if (!isPopoverOpen) {
+		setHovered(false);
+		if (!isPopoverOpen && !isDraggingHudRef.current) {
 			setHudMouseEventsEnabled(false);
 		}
-	}, [isPopoverOpen, setHudMouseEventsEnabled]);
+	}, [isPopoverOpen, setHovered, setHudMouseEventsEnabled]);
 
 	const dismissSoftwareFallbackForever = useCallback(() => {
 		dismissSoftwareEncoderFallbackNotice(true);
@@ -1482,13 +1500,6 @@ export function LaunchWindow() {
 
 	const versionLabel = appInfo ? t("deviceSettings.version", { version: appInfo.version }) : null;
 
-	const hasNotices =
-		Boolean(systemLocaleSuggestion) ||
-		softwareEncoderFallbackNoticeVisible ||
-		// The saved-take offer is a notice too: without it here the column never rendered, and a
-		// finished recording produced no panel at all.
-		Boolean(lastSavedTake);
-
 	return (
 		// Avoid w-screen/h-screen: 100vw can exceed the inner layout width when scrollbars
 		// affect the viewport (Windows), causing a horizontal scrollbar (issue #305).
@@ -1507,7 +1518,21 @@ export function LaunchWindow() {
 			{/* One bottom-anchored stack: the bar, then whatever floats above it.
 			    Everything is laid out by flexbox relative to the bar, so no popover
 			    needs a measured position and none of them can move the window. */}
-			<div ref={hudAnchorRef} className={styles.hudAnchor}>
+			<div
+				ref={hudAnchorRef}
+				className={styles.hudAnchor}
+				data-edge={edge ?? undefined}
+				data-tucked={collapsed || undefined}
+			>
+				{edge && (
+					<div
+						aria-hidden="true"
+						className={styles.hudGrip}
+						data-hud-interactive="true"
+						onPointerEnter={enableHudMouseEvents}
+						onMouseEnter={enableHudMouseEvents}
+					/>
+				)}
 				<HudLayoutProvider value={isVertical}>
 					<div
 						ref={setHudBarEl}
