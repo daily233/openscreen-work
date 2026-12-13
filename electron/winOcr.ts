@@ -3,6 +3,7 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
+import type { OcrLine } from "./snipCore";
 
 const script = String.raw`
 $ErrorActionPreference='Stop'
@@ -31,7 +32,25 @@ $lang=[Windows.Media.Ocr.OcrEngine]::AvailableRecognizerLanguages | Where-Object
 if(!$lang){$lang=[Windows.Media.Ocr.OcrEngine]::AvailableRecognizerLanguages | Where-Object LanguageTag -like 'en*' | Select-Object -First 1}
 $engine=[Windows.Media.Ocr.OcrEngine]::TryCreateFromLanguage($lang)
 $result=WaitOp ($engine.RecognizeAsync($bitmap)) ([Windows.Media.Ocr.OcrResult])
-$result.Lines | ForEach-Object { $_.Text }
+$lines=@(foreach($line in $result.Lines){
+ $entry=@{text=$line.Text}
+ if($line.Words.Count -gt 0){
+  $left=$bitmap.PixelWidth; $top=$bitmap.PixelHeight; $right=0; $bottom=0
+  foreach($word in $line.Words){
+   $r=$word.BoundingRect
+   $left=[Math]::Min($left,$r.X); $top=[Math]::Min($top,$r.Y)
+   $right=[Math]::Max($right,$r.X+$r.Width); $bottom=[Math]::Max($bottom,$r.Y+$r.Height)
+  }
+  if($right -gt $left -and $bottom -gt $top){
+   $entry.box=@{
+    x=$left/$bitmap.PixelWidth; y=$top/$bitmap.PixelHeight
+    width=($right-$left)/$bitmap.PixelWidth; height=($bottom-$top)/$bitmap.PixelHeight
+   }
+  }
+ }
+ $entry
+})
+ConvertTo-Json -InputObject $lines -Depth 4 -Compress
 `;
 export async function recognize(png: Buffer) {
 	if (process.platform !== "win32") throw Error("离线 OCR 需要 Windows");
@@ -49,7 +68,8 @@ export async function recognize(png: Buffer) {
 			],
 			{ windowsHide: true, timeout: 30000, env: { ...process.env, SNIP_FILE: file } },
 		);
-		return stdout.trim();
+		const lines: OcrLine[] = JSON.parse(stdout);
+		return { text: lines.map((line) => line.text).join("\n"), lines };
 	} catch {
 		throw Error("识别失败，请确认已安装 Windows 中文或英文 OCR 语言包");
 	} finally {

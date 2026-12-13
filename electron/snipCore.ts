@@ -179,6 +179,12 @@ export interface SnipCommand {
 	text?: string;
 	config?: Preferences;
 }
+// Coordinates are fractions of the exact bitmap sent to the OCR engine.
+export interface OcrLine {
+	text: string;
+	box?: { x: number; y: number; width: number; height: number };
+}
+
 export type SnipApi = (command: SnipCommand) => Promise<{
 	autoPin?: boolean;
 	models?: string[];
@@ -188,6 +194,7 @@ export type SnipApi = (command: SnipCommand) => Promise<{
 	state?: SnipState;
 	toolbarState?: PinToolbarState;
 	text?: string;
+	lines?: OcrLine[];
 }>;
 
 function providerEndpoint(base: string, endpoint: string, defaultPath = "/v1") {

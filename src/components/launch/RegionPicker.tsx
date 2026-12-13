@@ -161,23 +161,17 @@ export function RegionPicker() {
 	useEffect(() => {
 		if (!frames.length || generation === undefined) return;
 		let active = true;
-		let animation = 0;
 		const images = document.querySelectorAll<HTMLImageElement>("img[data-frozen]");
 		void Promise.all(Array.from(images, (image) => image.decode()))
 			.then(() => {
-				if (!active) return;
-				animation = requestAnimationFrame(() => {
-					animation = requestAnimationFrame(() => {
-						if (active) void window.electronAPI.snip({ action: "frame-ready", generation });
-					});
-				});
+				// Hidden Windows overlays may never receive a compositor frame.
+				if (active) return window.electronAPI.snip({ action: "frame-ready", generation });
 			})
 			.catch(() => {
 				if (active) cancel();
 			});
 		return () => {
 			active = false;
-			cancelAnimationFrame(animation);
 		};
 	}, [frames, generation, cancel]);
 
@@ -286,7 +280,6 @@ export function RegionPicker() {
 					style={{ left: f.x, top: f.y, width: f.width, height: f.height }}
 				/>
 			))}
-			{snipping && !preview && dim({ inset: 0 })}
 			{preview ? (
 				<>
 					{/* Four plain strips instead of one huge box-shadow: a 9999px rounded shadow

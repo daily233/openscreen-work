@@ -1,4 +1,11 @@
-import { type PointerEvent, useCallback, useLayoutEffect, useRef, useState } from "react";
+import {
+	type MouseEvent,
+	type PointerEvent,
+	useCallback,
+	useLayoutEffect,
+	useRef,
+	useState,
+} from "react";
 import { type AnnotationFont, annotationFonts } from "../../../electron/snipCore";
 import type { Rect } from "./SnipSelection";
 import {
@@ -6,9 +13,11 @@ import {
 	context,
 	flatten,
 	type Mark,
+	type Point,
 	paint,
 	type Tool,
 	type Transform,
+	textBounds,
 } from "./snipDrawing";
 
 export function useSnipInk(r: Rect, b: Rect, pinned: boolean) {
@@ -18,9 +27,19 @@ export function useSnipInk(r: Rect, b: Rect, pinned: boolean) {
 	const [fontSize, setFontSize] = useState(20);
 	const [font, setFont] = useState<AnnotationFont>("system");
 	const [bold, setBold] = useState(false);
-	const [marks, setMarks] = useState<Mark[]>([]);
+	const [history, setHistory] = useState<Mark[][]>([[]]);
 	const [index, setIndex] = useState(0);
-	const [text, setText] = useState<Mark | null>(null);
+	const marks = history[index];
+	const [selected, setSelected] = useState<number | null>(null);
+	const [text, setText] = useState<{ mark: Mark; index?: number } | null>(null);
+	const editor = useRef<HTMLInputElement>(null);
+	const [preview, setPreview] = useState<Mark | null>(null);
+	const textDrag = useRef<{
+		index: number;
+		mark: Mark;
+		origin: Point;
+		edge?: string;
+	} | null>(null);
 	const overlay = useRef<HTMLCanvasElement>(null);
 	const base = useRef<HTMLCanvasElement | null>(null);
 	const active = useRef<Mark | null>(null);
@@ -53,14 +72,25 @@ export function useSnipInk(r: Rect, b: Rect, pinned: boolean) {
 		base.current = el;
 		return el;
 	}, [pinned, r, b]);
-	function commit(mark: Mark) {
-		setMarks([...marks.slice(0, index), mark]);
+	function commit(mark: Mark, at = marks.length) {
+		const next = [...marks];
+		next[at] = mark;
+		setHistory([...history.slice(0, index + 1), next]);
 		setIndex(index + 1);
+	}
+	function commitText(value: string) {
+		if (!text) return;
+		const at = text.index ?? marks.length;
+		if (value.trim()) {
+			if (value !== text.mark.text) commit({ ...text.mark, text: value }, at);
+			setSelected(at);
+		}
+		setText(null);
 	}
 	const redraw = useCallback(() => {
 		const el = overlay.current;
 		if (!el) return;
-		if (!index && !active.current) {
+		if (!marks.length && !active.current) {
 			el.width = 1;
 			committed.current = null;
 			return;
@@ -72,41 +102,129 @@ export function useSnipInk(r: Rect, b: Rect, pinned: boolean) {
 		if (!committed.current) {
 			const saved = canvas(image.width, image.height);
 			const ink = context(saved);
-			for (const mark of marks.slice(0, index)) paint(ink, mark, image);
+			marks.forEach((mark, at) => {
+				if (at === text?.index) return;
+				paint(ink, at === selected && preview ? preview : mark, image);
+			});
 			committed.current = saved;
 		}
 		ctx.drawImage(committed.current, 0, 0);
 		if (active.current) paint(ctx, active.current, image);
-	}, [index, marks, source]);
+	}, [marks, preview, selected, source, text?.index]);
 
 	useLayoutEffect(() => {
 		base.current = null;
+	}, [source]);
+	useLayoutEffect(() => {
 		committed.current = null;
 		redraw();
 		return () => cancelAnimationFrame(frame.current);
 	}, [redraw]);
-	function point(e: PointerEvent) {
+	function point(e: PointerEvent | MouseEvent) {
 		const image = source();
 		return {
 			x: Math.max(0, Math.min(1, (e.clientX - r.x) / r.width)) * image.width,
 			y: Math.max(0, Math.min(1, (e.clientY - r.y) / r.height)) * image.height,
 		};
 	}
+	function hitText(e: PointerEvent | MouseEvent) {
+		if (!marks.some((mark) => mark.tool === "text")) return -1;
+		const p = point(e);
+		const ctx = context(source());
+		for (let at = marks.length - 1; at >= 0; at--) {
+			const mark = marks[at];
+			if (mark.tool !== "text") continue;
+			const { x, y, width, height } = textBounds(ctx, mark);
+			if (p.x >= x && p.x <= x + width && p.y >= y && p.y <= y + height) return at;
+		}
+		return -1;
+	}
+	function editText(e: MouseEvent) {
+		const at = hitText(e);
+		if (at < 0) return false;
+		setSelected(at);
+		setText({ mark: marks[at], index: at });
+		return true;
+	}
 	function start(e: PointerEvent) {
-		if (!tool || e.button !== 0) return;
+		if (e.button !== 0) return false;
+		if (text) {
+			e.preventDefault();
+			editor.current?.blur();
+			return true;
+		}
+		const target = e.target as HTMLElement;
+		const edge = target.dataset.textHandle;
+		const at =
+			edge !== undefined && selected !== null
+				? selected
+				: !tool || tool === "text"
+					? hitText(e)
+					: -1;
+		if (at >= 0) {
+			e.preventDefault();
+			e.currentTarget.setPointerCapture(e.pointerId);
+			setSelected(at);
+			textDrag.current = { index: at, mark: marks[at], origin: point(e), edge };
+			return true;
+		}
+		setSelected(null);
+		if (!tool) return false;
 		const scale = source().width / r.width;
 		const mark = { points: [point(e)], tool, color, width: width * scale };
 		if (tool === "text") {
 			// Keep the pointer press from blurring the new input before typing starts.
 			e.preventDefault();
-			setText({ ...mark, fontSize: fontSize * scale, font, bold });
-			return;
+			setText({ mark: { ...mark, fontSize: fontSize * scale, font, bold } });
+			return true;
 		}
 		e.currentTarget.setPointerCapture(e.pointerId);
 		active.current = mark;
 		redraw();
+		return true;
+	}
+	function transformText(e: PointerEvent) {
+		const drag = textDrag.current;
+		if (!drag) return null;
+		const { mark, origin, edge } = drag;
+		const p = point(e);
+		const dx = p.x - origin.x;
+		const dy = p.y - origin.y;
+		if (!dx && !dy) return mark;
+		const image = source();
+		const box = textBounds(context(image), mark);
+		const xDirection = edge?.includes("w") ? -1 : edge?.includes("e") ? 1 : 0;
+		const yDirection = edge?.includes("n") ? -1 : edge?.includes("s") ? 1 : 0;
+		const vx = xDirection * box.width;
+		const vy = yDirection * box.height;
+		const initialSize = mark.fontSize ?? 20;
+		const scale = image.width / r.width;
+		const size =
+			vx || vy
+				? Math.max(
+						10 * scale,
+						Math.min(144 * scale, initialSize * (1 + (dx * vx + dy * vy) / (vx * vx + vy * vy))),
+					)
+				: initialSize;
+		const ratio = size / initialSize;
+		const x = box.x + (edge ? (xDirection < 0 ? box.width * (1 - ratio) : 0) : dx);
+		const y = box.y + (edge ? (yDirection < 0 ? box.height * (1 - ratio) : 0) : dy);
+		return {
+			...mark,
+			fontSize: size,
+			points: [
+				{
+					x: Math.max(0, Math.min(image.width - box.width * ratio, x)),
+					y: Math.max(0, Math.min(image.height - box.height * ratio, y)),
+				},
+			],
+		};
 	}
 	function move(e: PointerEvent) {
+		if (textDrag.current) {
+			setPreview(transformText(e));
+			return;
+		}
 		const mark = active.current;
 		if (!mark) return;
 		const p = point(e);
@@ -116,6 +234,14 @@ export function useSnipInk(r: Rect, b: Rect, pinned: boolean) {
 		frame.current = requestAnimationFrame(redraw);
 	}
 	function finish(e: PointerEvent) {
+		const drag = textDrag.current;
+		if (drag) {
+			const changed = transformText(e);
+			textDrag.current = null;
+			setPreview(null);
+			if (changed && changed !== drag.mark) commit(changed, drag.index);
+			return;
+		}
 		const mark = active.current;
 		if (!mark) return;
 		move(e);
@@ -123,13 +249,13 @@ export function useSnipInk(r: Rect, b: Rect, pinned: boolean) {
 		commit(mark);
 	}
 	function exportImage(transform?: Transform, crop?: Rect) {
-		if (!index && !transform) return undefined;
+		if (!marks.length && !transform) return undefined;
 		const image = source();
 		const sx = image.width / r.width,
 			sy = image.height / r.height;
 		return flatten(
 			image,
-			marks.slice(0, index),
+			marks,
 			transform,
 			crop
 				? {
@@ -141,28 +267,57 @@ export function useSnipInk(r: Rect, b: Rect, pinned: boolean) {
 				: undefined,
 		);
 	}
+	const selectedMark = selected === null ? undefined : (preview ?? marks[selected]);
+	const box = selectedMark && !text ? textBounds(context(source()), selectedMark) : null;
+	const editing = text?.mark;
 	const layer = (
 		<>
 			<canvas ref={overlay} className="pointer-events-none absolute inset-0 h-full w-full" />
-			{text && (
+			{box && (
+				<div
+					className="pointer-events-none absolute z-10 outline outline-1 outline-sky-300/80"
+					style={{
+						left: (box.x / source().width) * r.width,
+						top: (box.y / source().height) * r.height,
+						width: (box.width / source().width) * r.width,
+						height: (box.height / source().height) * r.height,
+					}}
+				>
+					<span data-text-handle="" className="pointer-events-auto absolute inset-0 cursor-move" />
+					{["nw", "n", "ne", "e", "se", "s", "sw", "w"].map((edge) => (
+						<span
+							key={edge}
+							data-text-handle={edge}
+							className="pointer-events-auto absolute size-2 rounded-sm border border-sky-600 bg-white"
+							style={{
+								left: edge.includes("w") ? 0 : edge.includes("e") ? "100%" : "50%",
+								top: edge.includes("n") ? 0 : edge.includes("s") ? "100%" : "50%",
+								transform: "translate(-50%, -50%)",
+								cursor: edge + "-resize",
+							}}
+						/>
+					))}
+				</div>
+			)}
+			{editing && (
 				<input
+					ref={editor}
 					autoFocus
+					defaultValue={editing.text}
 					aria-label="标注文字"
 					className="absolute z-20 select-text rounded bg-black/50 p-0 leading-none outline outline-1 outline-white"
 					style={{
-						left: (text.points[0].x / source().width) * r.width,
-						top: (text.points[0].y / source().height) * r.height,
+						left: (editing.points[0].x / source().width) * r.width,
+						top: (editing.points[0].y / source().height) * r.height,
 						maxWidth: "100%",
-						color: text.color,
-						fontFamily: annotationFonts[text.font ?? "system"],
-						fontWeight: text.bold ? 700 : 400,
-						fontSize: ((text.fontSize ?? 20) / source().width) * r.width,
+						color: editing.color,
+						fontFamily: annotationFonts[editing.font ?? "system"],
+						fontWeight: editing.bold ? 700 : 400,
+						fontSize: ((editing.fontSize ?? 20) / source().width) * r.width,
 					}}
 					onPointerDown={(e) => e.stopPropagation()}
-					onBlur={(e) => {
-						if (e.target.value) commit({ ...text, text: e.target.value });
-						setText(null);
-					}}
+					onDoubleClick={(e) => e.stopPropagation()}
+					onBlur={(e) => commitText(e.currentTarget.value)}
 					onKeyDown={(e) => {
 						if (e.nativeEvent.isComposing) return;
 						if (e.key === "Enter") e.currentTarget.blur();
@@ -181,29 +336,55 @@ export function useSnipInk(r: Rect, b: Rect, pinned: boolean) {
 		move,
 		finish,
 		exportImage,
+		editText,
+		cancelDrag: () => {
+			textDrag.current = null;
+			setPreview(null);
+		},
+		selectedFontSize:
+			selectedMark && !text
+				? ((selectedMark.fontSize ?? 20) * r.width) / source().width
+				: undefined,
 		clear: () => {
-			setMarks([]);
+			setHistory([[]]);
+			setSelected(null);
+			setText(null);
 			setIndex(0);
 			base.current = null;
 			select(null);
 		},
 		controls: {
 			tool,
-			select,
+			select: (next: Tool | null) => {
+				if (!next || next !== tool) setSelected(null);
+				select(next);
+			},
 			color,
 			setColor,
 			width,
 			setWidth,
 			fontSize,
-			setFontSize,
+			setFontSize: (size: number) => {
+				setFontSize(size);
+				if (selected !== null && selectedMark && !text) {
+					const image = source();
+					commit({ ...selectedMark, fontSize: (size * image.width) / r.width }, selected);
+				}
+			},
 			font,
 			setFont,
 			bold,
 			setBold,
-			undo: () => setIndex(Math.max(0, index - 1)),
-			redo: () => setIndex(Math.min(marks.length, index + 1)),
+			undo: () => {
+				setSelected(null);
+				setIndex(Math.max(0, index - 1));
+			},
+			redo: () => {
+				setSelected(null);
+				setIndex(Math.min(history.length - 1, index + 1));
+			},
 			canUndo: index > 0,
-			canRedo: index < marks.length,
+			canRedo: index < history.length - 1,
 		},
 	};
 }

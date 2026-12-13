@@ -64,6 +64,8 @@ it("keeps a frozen selection through translation, comparison and pinning", async
 		static revokeObjectURL = revokeObjectURL;
 	}
 	vi.stubGlobal("URL", TestURL);
+	// A hidden compositor can indefinitely withhold animation frames.
+	vi.stubGlobal("requestAnimationFrame", vi.fn());
 	const decode = vi.fn(async () => undefined);
 	const originalDecode = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, "decode");
 	Object.defineProperty(HTMLImageElement.prototype, "decode", {
@@ -77,7 +79,11 @@ it("keeps a frozen selection through translation, comparison and pinning", async
 				generation: 5,
 				frames: [{ x: 0, y: 0, width: 800, height: 600, png: new Uint8Array([1]) }],
 			};
-		if (action === "read") return { text: "hello" };
+		if (action === "read")
+			return {
+				text: "hello",
+				lines: [{ text: "hello", box: { x: 0.1, y: 0.2, width: 0.3, height: 0.1 } }],
+			};
 		if (action === "submit") return { text: "你好" };
 		return { done: true };
 	});
@@ -113,6 +119,12 @@ it("keeps a frozen selection through translation, comparison and pinning", async
 	expect(view.getByText("hello")).toBeVisible();
 	fireEvent.click(view.getByRole("switch"));
 	expect(view.queryByText("hello")).toBeNull();
+	expect(view.getByText("你好").parentElement).toHaveStyle({
+		left: "10%",
+		top: "20%",
+		width: "30%",
+		height: "10%",
+	});
 	fireEvent.click(view.getByLabelText("复制"));
 	await view.findByText("已复制");
 	expect(copyToClipboard).toHaveBeenCalledWith("你好");

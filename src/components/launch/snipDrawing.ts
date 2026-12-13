@@ -34,6 +34,18 @@ export function context(el: HTMLCanvasElement) {
 	if (!ctx) throw Error("无法创建画布");
 	return ctx;
 }
+function textFont(mark: Mark) {
+	return `${mark.bold ? 700 : 400} ${mark.fontSize ?? 20}px ${annotationFonts[mark.font ?? "system"]}`;
+}
+
+export function textBounds(ctx: CanvasRenderingContext2D, mark: Mark): Rect {
+	ctx.save();
+	ctx.font = textFont(mark);
+	const width = ctx.measureText(mark.text ?? "").width;
+	ctx.restore();
+	return { ...mark.points[0], width: Math.max(1, width), height: (mark.fontSize ?? 20) * 1.2 };
+}
+
 export function paint(ctx: CanvasRenderingContext2D, mark: Mark, base: HTMLCanvasElement) {
 	const { tool, points, width, color } = mark;
 	const a = points[0],
@@ -49,7 +61,7 @@ export function paint(ctx: CanvasRenderingContext2D, mark: Mark, base: HTMLCanva
 	ctx.beginPath();
 	switch (tool) {
 		case "text":
-			ctx.font = `${mark.bold ? 700 : 400} ${mark.fontSize ?? 20}px ${annotationFonts[mark.font ?? "system"]}`;
+			ctx.font = textFont(mark);
 			ctx.textBaseline = "top";
 			ctx.fillText(mark.text ?? "", a.x, a.y);
 			break;
