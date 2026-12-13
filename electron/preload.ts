@@ -18,7 +18,7 @@ import {
 	NATIVE_BRIDGE_CHANNEL,
 	type NativeBridgeRequest,
 } from "../src/native/contracts";
-import type { UpdateBadge } from "./background-update";
+import type { HudUpdateStatus, UpdateBadge } from "./background-update";
 import type { RecordingPrefs } from "./ipc/handlers";
 import type {
 	SttStatusEvent,
@@ -502,6 +502,14 @@ contextBridge.exposeInMainWorld("electronAPI", {
 		}>,
 	/** Resolves once the check has a verdict. The dialogs that verdict leads to — download,
 	 *  restart — are the main process's conversation, not the caller's. */
+	checkForHudUpdate: () => ipcRenderer.invoke("check-for-hud-update") as Promise<void>,
+	getHudUpdateStatus: () =>
+		ipcRenderer.invoke("get-hud-update-status") as Promise<HudUpdateStatus | null>,
+	onHudUpdateStatus: (callback: (status: HudUpdateStatus) => void) => {
+		const listener = (_event: unknown, status: HudUpdateStatus) => callback(status);
+		ipcRenderer.on("hud-update-status", listener);
+		return () => ipcRenderer.removeListener("hud-update-status", listener);
+	},
 	checkForUpdates: () => ipcRenderer.invoke("check-for-updates") as Promise<void>,
 	/** Opens the main process's About box (or the native panel on macOS). Resolves as soon as
 	 *  the box is up, NOT when it is dismissed — there is no verdict to wait for, unlike
@@ -571,6 +579,12 @@ contextBridge.exposeInMainWorld("electronAPI", {
 			callback(control);
 		ipcRenderer.on("pin-control", handler);
 		return () => ipcRenderer.removeListener("pin-control", handler);
+	},
+	onSnipOverlay: (callback: (message: import("./snipCore").SnipOverlayEvent) => void) => {
+		const listener = (_event: unknown, message: import("./snipCore").SnipOverlayEvent) =>
+			callback(message);
+		ipcRenderer.on("snip-overlay", listener);
+		return () => ipcRenderer.removeListener("snip-overlay", listener);
 	},
 	snip: (cmd: import("./snipCore").SnipCommand) => ipcRenderer.invoke("snip", cmd),
 	/** The picker's two answers, called from its own window. */

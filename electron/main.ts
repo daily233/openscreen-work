@@ -34,6 +34,7 @@ import {
 import {
 	BACKGROUND_UPDATE_FIRST_CHECK_MS,
 	BACKGROUND_UPDATE_INTERVAL_MS,
+	type HudUpdateStatus,
 	runUnblockedDownloadAndInstall,
 	shouldStartBackgroundUpdateTimer,
 	type UpdateBadge,
@@ -669,6 +670,14 @@ let updateBadge: UpdateBadge | null = null;
  *  then opens this page, the one way out a broken updater leaves. */
 let updateReleasePage: string | null = null;
 let applyUpdateInFlight = false;
+let hudUpdateStatus: HudUpdateStatus | null = null;
+
+function setHudUpdateStatus(status: HudUpdateStatus) {
+	hudUpdateStatus = status;
+	if (mainWindow && !mainWindow.isDestroyed()) {
+		mainWindow.webContents.send("hud-update-status", status);
+	}
+}
 
 function setUpdateBadge(badge: UpdateBadge | null, releasePage: string | null = null) {
 	updateBadge = badge;
@@ -757,17 +766,19 @@ async function downloadAndInstall(latestVersion: string) {
 	}
 }
 
-/** Never a dialog: a background find becomes the update button, and a failure is only logged. */
+/** Shared by the background timer and the HUD, with installation left to a separate click. */
 async function runBackgroundUpdateCheck() {
-	if (updateCheckInFlight || !canOfferUpdateCheck()) return;
+	if (updateCheckInFlight || applyUpdateInFlight || !canOfferUpdateCheck()) return;
 	updateCheckInFlight = true;
+	setHudUpdateStatus({ phase: "checking" });
 	try {
 		const outcome = await probeSelfUpdate();
-		if (outcome.kind === "failed") {
+		if (outcome.kind === "failed" || outcome.kind === "unsupported") {
 			// A broken updater or a missing feed. The release lookup does not go through
 			// electron-updater, so the user is still pointed at the release page instead of being
 			// left on this version for good.
-			console.warn("[updates] background self-update probe failed", outcome.error.message);
+			if (outcome.kind === "failed")
+				console.warn("[updates] self-update probe failed", outcome.error.message);
 			const release = await checkLatestRelease({
 				currentVersion: app.getVersion(),
 				fetchLatest: fetchRelease,
@@ -775,33 +786,53 @@ async function runBackgroundUpdateCheck() {
 			});
 			if (release.kind === "available") {
 				setUpdateBadge({ state: "available", version: release.latestVersion }, release.releaseUrl);
+				setHudUpdateStatus({ phase: "available" });
+			} else {
+				setUpdateBadge(null);
+				setHudUpdateStatus({ phase: "current" });
 			}
 			return;
 		}
 		if (outcome.kind !== "downloaded") {
 			// The release it advertised was pulled, or this copy got there another way. A ready
 			// badge stays: its installer is on disk and still installs.
-			if (outcome.kind === "current" && updateBadge?.state === "available") setUpdateBadge(null);
+			if (updateBadge?.state === "available") setUpdateBadge(null);
+			setHudUpdateStatus(
+				updateBadge?.state === "ready"
+					? { phase: "ready", version: updateBadge.version }
+					: { phase: "current" },
+			);
 			return;
 		}
 		const { version } = outcome;
-		if (updateBadge?.state === "ready" && updateBadge.version === version) return;
-		// A translocated Mac cannot install, so there is no point fetching: it gets the button
-		// alone, whose click says to move the app.
-		if (installBlock() === "not-in-applications") {
-			setUpdateBadge({ state: "available", version });
+		if (updateBadge?.state === "ready" && updateBadge.version === version) {
+			setHudUpdateStatus({ phase: "ready", version });
 			return;
 		}
-		const downloaded = await downloadSelfUpdate();
+		// A translocated Mac cannot install, so there is no point fetching: it gets the button
+		// alone, whose click says to move the app.
+		const blocked = installBlock();
+		if (blocked === "not-in-applications" || blocked === "recording") {
+			setUpdateBadge({ state: "available", version });
+			setHudUpdateStatus({ phase: "available" });
+			return;
+		}
+		setHudUpdateStatus({ phase: "downloading" });
+		const downloaded = await downloadSelfUpdate(({ percent, transferred, total }) => {
+			setHudUpdateStatus({ phase: "downloading", progress: { percent, transferred, total } });
+		});
 		if (downloaded.kind === "failed") {
 			console.warn("[updates] background download failed", downloaded.error.message);
 			// The click downloads it again, through the dialogs that can report a second failure.
 			setUpdateBadge({ state: "available", version });
+			setHudUpdateStatus({ phase: "download-error" });
 			return;
 		}
 		setUpdateBadge({ state: "ready", version });
+		setHudUpdateStatus({ phase: "ready", version });
 	} catch (error) {
-		console.error("[updates] background check failed", error);
+		setHudUpdateStatus({ phase: "check-error" });
+		console.error("[updates] check failed", error);
 	} finally {
 		updateCheckInFlight = false;
 	}
@@ -1413,6 +1444,8 @@ appReady?.then(async () => {
 
 	// The update button. Pushed as `update-badge-changed`; this is for a window that mounts later.
 	ipcMain.handle("get-update-badge", () => updateBadge);
+	ipcMain.handle("get-hud-update-status", () => hudUpdateStatus);
+	ipcMain.handle("check-for-hud-update", () => runBackgroundUpdateCheck());
 	// Returns at once: whatever follows the click is a native dialog or a quit, owned by this side.
 	ipcMain.handle("apply-update", () => {
 		runApplyUpdate();

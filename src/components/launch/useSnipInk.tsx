@@ -63,10 +63,10 @@ export function useSnipInk(r: Rect, b: Rect, pinned: boolean) {
 	const source = useCallback(() => {
 		if (base.current) return base.current;
 		const key = pinned ? "pin" : b.x + "," + b.y;
-		const img = document.querySelector<HTMLImageElement>('[data-frozen="' + key + '"]');
-		if (!img?.naturalWidth) throw Error("图片尚未加载");
-		const sx = img.naturalWidth / b.width,
-			sy = img.naturalHeight / b.height;
+		const img = document.querySelector<HTMLCanvasElement>('canvas[data-frozen="' + key + '"]');
+		if (!img?.width) throw Error("图片尚未加载");
+		const sx = img.width / b.width,
+			sy = img.height / b.height;
 		const el = canvas(r.width * sx, r.height * sy);
 		context(el).drawImage(img, -Math.floor((r.x - b.x) * sx), -Math.floor((r.y - b.y) * sy));
 		base.current = el;

@@ -20,6 +20,11 @@ export interface UpdateBadge {
 	version: string;
 }
 
+export type HudUpdateStatus =
+	| { phase: "checking" | "current" | "available" | "check-error" | "download-error" }
+	| { phase: "downloading"; progress?: { percent: number; transferred: number; total: number } }
+	| { phase: "ready"; version: string };
+
 export function shouldStartBackgroundUpdateTimer(input: {
 	isPackaged: boolean;
 	ownsItsUpdates: boolean;

@@ -2,12 +2,15 @@
 import "@testing-library/jest-dom";
 import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
+import type { SnipOverlayEvent } from "../../../electron/snipCore";
 import { RegionPicker } from "./RegionPicker";
 
 vi.mock("@/contexts/I18nContext", () => ({ useScopedT: () => (key: string) => key }));
 
 afterEach(() => {
 	cleanup();
+	vi.restoreAllMocks();
+	window.history.replaceState({}, "", "/");
 	vi.unstubAllGlobals();
 });
 
@@ -40,45 +43,16 @@ it("shows a fresh dashed preview after confirming a drag and reopening the picke
 	expect(regionWindowAt).toHaveBeenLastCalledWith(70, 90);
 });
 
-it("switches hints when the same picker is reused for a screenshot and a recording", () => {
-	let reset: ((mode: "snip" | "record") => void) | undefined;
-	vi.stubGlobal("electronAPI", {
-		onRegionPickerReset: (handler: typeof reset) => {
-			reset = handler;
-			return () => undefined;
-		},
-	});
-	const { container } = render(<RegionPicker />);
-	act(() => reset?.("snip"));
-	expect(container).toHaveTextContent("截屏区域");
-	act(() => reset?.("record"));
-	expect(container).toHaveTextContent("recording.regionHint");
-});
-
 it("keeps a frozen selection through translation, comparison and pinning", async () => {
-	let reset: ((mode: "snip" | "record") => void) | undefined;
+	window.history.replaceState({}, "", "/?mode=snip");
+	let receive: ((message: SnipOverlayEvent) => void) | undefined;
 	const copyToClipboard = vi.fn(async () => undefined);
-	const revokeObjectURL = vi.fn();
-	class TestURL extends URL {
-		static createObjectURL = () => "blob:frozen";
-		static revokeObjectURL = revokeObjectURL;
-	}
-	vi.stubGlobal("URL", TestURL);
-	// A hidden compositor can indefinitely withhold animation frames.
-	vi.stubGlobal("requestAnimationFrame", vi.fn());
-	const decode = vi.fn(async () => undefined);
-	const originalDecode = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, "decode");
-	Object.defineProperty(HTMLImageElement.prototype, "decode", {
-		configurable: true,
-		value: decode,
-	});
-	const regionPickerCancel = vi.fn();
+	const putImageData = vi.fn();
+	vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({
+		createImageData: () => ({ data: new Uint8ClampedArray(4) }),
+		putImageData,
+	} as unknown as CanvasRenderingContext2D);
 	const snip = vi.fn(async ({ action }: { action: string }) => {
-		if (action === "init")
-			return {
-				generation: 5,
-				frames: [{ x: 0, y: 0, width: 800, height: 600, png: new Uint8Array([1]) }],
-			};
 		if (action === "read")
 			return {
 				text: "hello",
@@ -89,18 +63,30 @@ it("keeps a frozen selection through translation, comparison and pinning", async
 	});
 	vi.stubGlobal("electronAPI", {
 		snip,
-		regionPickerCancel,
 		copyToClipboard,
-		onRegionPickerReset: (fn: typeof reset) => {
-			reset = fn;
+		onSnipOverlay: (callback: typeof receive) => {
+			receive = callback;
 		},
 	});
 	const view = render(<RegionPicker />);
-	act(() => reset?.("snip"));
-	await waitFor(() =>
-		expect(view.container.querySelector("img")).toHaveAttribute("src", "blob:frozen"),
+	act(() =>
+		receive?.({
+			type: "frame",
+			generation: 5,
+			autoPin: false,
+			width: 800,
+			height: 600,
+			pixelWidth: 1,
+			pixelHeight: 1,
+			bitmap: new Uint8Array([10, 20, 30, 255]),
+		}),
 	);
-	await waitFor(() => expect(snip).toHaveBeenCalledWith({ action: "frame-ready", generation: 5 }));
+	expect(putImageData).toHaveBeenCalledWith(
+		{ data: new Uint8ClampedArray([30, 20, 10, 255]) },
+		0,
+		0,
+	);
+	expect(snip).toHaveBeenCalledWith({ action: "frame-ready", generation: 5 });
 	const picker = view.container.firstElementChild as HTMLElement;
 	fireEvent.mouseDown(picker, { clientX: 20, clientY: 50 });
 	fireEvent.mouseUp(picker, { clientX: 400, clientY: 300 });
@@ -113,7 +99,7 @@ it("keeps a frozen selection through translation, comparison and pinning", async
 	await view.findByText("已复制");
 	expect(copyToClipboard).toHaveBeenCalledWith("edited");
 	fireEvent.click(view.getByLabelText("关闭文字面板"));
-	expect(regionPickerCancel).not.toHaveBeenCalled();
+	expect(snip).not.toHaveBeenCalledWith({ action: "close", generation: 5 });
 	fireEvent.click(view.getByLabelText("翻译"));
 	await view.findByText("你好");
 	expect(view.getByText("hello")).toBeVisible();
@@ -129,16 +115,13 @@ it("keeps a frozen selection through translation, comparison and pinning", async
 	await view.findByText("已复制");
 	expect(copyToClipboard).toHaveBeenCalledWith("你好");
 	fireEvent.click(view.getByLabelText("返回"));
-	expect(regionPickerCancel).not.toHaveBeenCalled();
+	expect(snip).not.toHaveBeenCalledWith({ action: "close", generation: 5 });
 	fireEvent.keyDown(window, { key: "p" });
-	await waitFor(() => expect(regionPickerCancel).toHaveBeenCalledOnce());
-	expect(snip).toHaveBeenLastCalledWith({
+	await waitFor(() => expect(snip).toHaveBeenCalledWith({ action: "close", generation: 5 }));
+	expect(snip).toHaveBeenCalledWith({
 		action: "pin",
 		rect: { x: 20, y: 50, width: 380, height: 250 },
 	});
-	act(() => reset?.("record"));
-	expect(view.container.querySelector("img")).toBeNull();
-	expect(revokeObjectURL).toHaveBeenCalledWith("blob:frozen");
-	if (originalDecode) Object.defineProperty(HTMLImageElement.prototype, "decode", originalDecode);
-	else Reflect.deleteProperty(HTMLImageElement.prototype, "decode");
+	act(() => receive?.({ type: "clear" }));
+	expect(view.container.querySelector("canvas")?.width).toBe(1);
 });

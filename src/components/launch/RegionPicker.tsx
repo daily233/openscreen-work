@@ -2,15 +2,9 @@
  * Drag a rectangle over the desktop, or click a window to snap to it — the grammar every
  * screenshot tool uses.
  *
- * The overlay is one window spanning every display, so a drag may start anywhere, including on a
- * second monitor. Hovering asks the main process which top-level window is under the pointer and
- * draws it as a snap preview; a click (a press and release without a real drag) selects that
- * window, while a drag still means "this exact rectangle".
- *
- * The preview and confirmation use picker-relative DIPs. Main converts them using the
- * current bounds of the picker window.
+ * Recordings use desktop-relative selection. Screenshot windows each use the DIPs of one display.
  */
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useScopedT } from "@/contexts/I18nContext";
 import { type Rect, SnipSelection } from "./SnipSelection";
 
@@ -48,15 +42,14 @@ function clipToDisplay(r: Rect, from: Point, frames: Rect[]) {
 
 export function RegionPicker() {
 	const t = useScopedT("launch");
-	const [snipping, setSnipping] = useState(
+	const [snipping] = useState(
 		() => new URLSearchParams(window.location.search).get("mode") === "snip",
 	);
-	const [frames, setFrames] = useState<(Rect & { url: string })[]>([]);
-	const [generation, setGeneration] = useState<number>();
+	const canvas = useRef<HTMLCanvasElement>(null);
+	const generation = useRef<number | undefined>(undefined);
+	const [frames, setFrames] = useState<Rect[]>([]);
+	const [locked, setLocked] = useState(false);
 	const [session, setSession] = useState(0);
-	const init = useRef<{ session: number; data: ReturnType<typeof window.electronAPI.snip> } | null>(
-		null,
-	);
 	const [selected, setSelected] = useState<Rect | null>(null);
 	const [bounds, setBounds] = useState<Rect | null>(null);
 	const [autoPin, setAutoPin] = useState(false);
@@ -85,32 +78,79 @@ export function RegionPicker() {
 		setSnap(null);
 	}, []);
 
-	useEffect(
-		() =>
-			window.electronAPI?.onRegionPickerReset?.((mode) => {
-				init.current = null;
-				setSession((n) => n + 1);
-				setSelected(null);
-				setFrames([]);
-				setBounds(null);
-				setAutoPin(false);
-				setGeneration(undefined);
-				setSnipping(mode === "snip");
-				resetPick();
-			}),
-		[resetPick],
-	);
-
-	const cancel = useCallback(() => {
-		init.current = null;
+	const clearFrame = useCallback(() => {
+		generation.current = undefined;
+		if (canvas.current) {
+			canvas.current.width = 1;
+			canvas.current.height = 1;
+		}
 		setSelected(null);
 		setFrames([]);
 		setBounds(null);
 		setAutoPin(false);
-		setGeneration(undefined);
+		setLocked(false);
 		resetPick();
-		void window.electronAPI?.regionPickerCancel?.();
 	}, [resetPick]);
+
+	useEffect(() => {
+		if (!snipping) return window.electronAPI?.onRegionPickerReset?.(resetPick);
+		const api = window.electronAPI;
+		const unsubscribe = api.onSnipOverlay((message) => {
+			if (message.type === "clear") {
+				clearFrame();
+				return;
+			}
+			if (message.type === "lock") {
+				resetPick();
+				setSelected(null);
+				setBounds(null);
+				setLocked(message.locked);
+				return;
+			}
+			clearFrame();
+			generation.current = message.generation;
+			const surface = canvas.current;
+			const ctx = surface?.getContext("2d", { alpha: false });
+			if (
+				!surface ||
+				!ctx ||
+				message.bitmap.byteLength !== message.pixelWidth * message.pixelHeight * 4
+			) {
+				void api.snip({ action: "close", generation: message.generation });
+				return;
+			}
+			surface.width = message.pixelWidth;
+			surface.height = message.pixelHeight;
+			const pixels = ctx.createImageData(message.pixelWidth, message.pixelHeight);
+			for (let i = 0; i < message.bitmap.length; i += 4) {
+				pixels.data[i] = message.bitmap[i + 2];
+				pixels.data[i + 1] = message.bitmap[i + 1];
+				pixels.data[i + 2] = message.bitmap[i];
+				pixels.data[i + 3] = 255;
+			}
+			ctx.putImageData(pixels, 0, 0);
+			setSession(message.generation);
+			setFrames([{ x: 0, y: 0, width: message.width, height: message.height }]);
+			setAutoPin(message.autoPin);
+		});
+		void api.snip({ action: "overlay-online" });
+		return unsubscribe;
+	}, [clearFrame, resetPick, snipping]);
+
+	useLayoutEffect(() => {
+		if (frames.length && generation.current === session) {
+			// The bitmap and its interaction state are committed before the hidden window is shown.
+			void window.electronAPI.snip({ action: "frame-ready", generation: session });
+		}
+	}, [frames, session]);
+
+	const cancel = useCallback(() => {
+		if (snipping) void window.electronAPI.snip({ action: "close", generation: generation.current });
+		else {
+			resetPick();
+			void window.electronAPI?.regionPickerCancel?.();
+		}
+	}, [resetPick, snipping]);
 
 	useEffect(() => {
 		const onKeyDown = (event: KeyboardEvent) => {
@@ -123,57 +163,15 @@ export function RegionPicker() {
 		return () => window.removeEventListener("keydown", onKeyDown);
 	}, [cancel]);
 
-	useEffect(() => {
-		if (!snipping || !window.electronAPI?.snip) return;
-		let active = true;
-		const urls: string[] = [];
-		if (init.current?.session !== session)
-			init.current = { session, data: window.electronAPI.snip({ action: "init" }) };
-		void init.current.data
-			.then((data) => {
-				if (active && init.current?.session === session) {
-					if (!data.frames?.length) {
-						cancel();
-						return;
-					}
-					setGeneration(data.generation);
-					setFrames(
-						data.frames.map(({ png, ...rect }) => {
-							const url = URL.createObjectURL(
-								new Blob([Uint8Array.from(png)], { type: "image/png" }),
-							);
-							urls.push(url);
-							return { ...rect, url };
-						}),
-					);
-					setAutoPin(!!data.autoPin);
-				}
-			})
-			.catch(() => {
-				if (active && init.current?.session === session) cancel();
-			});
-		return () => {
-			active = false;
-			for (const url of urls) URL.revokeObjectURL(url);
-		};
-	}, [snipping, session, cancel]);
-
-	useEffect(() => {
-		if (!frames.length || generation === undefined) return;
-		let active = true;
-		const images = document.querySelectorAll<HTMLImageElement>("img[data-frozen]");
-		void Promise.all(Array.from(images, (image) => image.decode()))
-			.then(() => {
-				// Hidden Windows overlays may never receive a compositor frame.
-				if (active) return window.electronAPI.snip({ action: "frame-ready", generation });
-			})
-			.catch(() => {
-				if (active) cancel();
-			});
-		return () => {
-			active = false;
-		};
-	}, [frames, generation, cancel]);
+	const windowAt = useCallback(
+		(x: number, y: number) =>
+			snipping
+				? window.electronAPI
+						.snip({ action: "window-at", x, y })
+						.then((data) => data.windowBounds ?? null)
+				: window.electronAPI?.regionWindowAt?.(x, y),
+		[snipping],
+	);
 
 	useEffect(() => {
 		const onMouseUp = async (event: MouseEvent) => {
@@ -187,10 +185,17 @@ export function RegionPicker() {
 					return;
 				}
 				const clipped = clipToDisplay(r, from, frames);
-				if (clipped && clipped.rect.width > 0 && clipped.rect.height > 0) {
+				if (clipped && clipped.rect.width >= 1 && clipped.rect.height >= 1) {
 					setBounds(clipped.bounds);
 					setSelected(clipped.rect);
-				}
+				} else release();
+			}
+			function release() {
+				if (snipping)
+					void window.electronAPI.snip({
+						action: "selection-release",
+						generation: generation.current,
+					});
 			}
 			const moved = dragged.width >= MIN_DRAG_PX || dragged.height >= MIN_DRAG_PX;
 			if (moved) {
@@ -205,19 +210,17 @@ export function RegionPicker() {
 			try {
 				await hoverProbe.current?.catch(() => null);
 				if (revision !== pickRevision.current) return;
-				const hit = await window.electronAPI
-					?.regionWindowAt?.(event.clientX, event.clientY)
-					.catch(() => null);
+				const hit = await windowAt(event.clientX, event.clientY)?.catch(() => null);
 				if (revision === pickRevision.current && hit) {
 					choose(hit);
-				}
+				} else if (revision === pickRevision.current) release();
 			} finally {
 				if (revision === pickRevision.current) resetPick();
 			}
 		};
 		window.addEventListener("mouseup", onMouseUp);
 		return () => window.removeEventListener("mouseup", onMouseUp);
-	}, [resetPick, snipping, frames]);
+	}, [resetPick, snipping, frames, windowAt]);
 
 	const onMouseMove = (event: React.MouseEvent) => {
 		if (dragRef.current) {
@@ -236,7 +239,7 @@ export function RegionPicker() {
 		}
 		lastHoverRef.current = now;
 		const revision = pickRevision.current;
-		const probe = window.electronAPI?.regionWindowAt?.(event.clientX, event.clientY);
+		const probe = windowAt(event.clientX, event.clientY);
 		hoverProbe.current = probe;
 		void probe
 			?.then((hit) => {
@@ -248,9 +251,13 @@ export function RegionPicker() {
 			});
 	};
 
-	const preview =
-		selected ??
-		(snipping && start && rect ? clipToDisplay(rect, start, frames)?.rect : (rect ?? snap));
+	const candidate = rect ?? snap;
+	const preview = locked
+		? null
+		: (selected ??
+			(snipping && candidate
+				? clipToDisplay(candidate, start ?? { x: 0, y: 0 }, frames)?.rect
+				: candidate));
 	const dim = (style: React.CSSProperties) => (
 		<div className="absolute bg-black/35" style={{ ...style, pointerEvents: "none" }} />
 	);
@@ -259,27 +266,47 @@ export function RegionPicker() {
 		<div
 			className="fixed inset-0 select-none overflow-hidden"
 			style={{ cursor: "crosshair", background: snipping ? "#111827" : "rgba(0,0,0,0.35)" }}
+			onPointerDown={(event) => {
+				if (snipping && !locked && !selected && frames.length && event.button === 0) {
+					event.currentTarget.setPointerCapture(event.pointerId);
+				}
+			}}
+			onPointerCancel={() => {
+				if (!snipping || !dragRef.current) return;
+				resetPick();
+				void window.electronAPI.snip({
+					action: "selection-release",
+					generation: generation.current,
+				});
+			}}
 			onMouseDown={(event) => {
-				if (selected || (snipping && !frames.length) || confirming.current || event.button !== 0)
+				if (
+					locked ||
+					selected ||
+					(snipping && !frames.length) ||
+					confirming.current ||
+					event.button !== 0
+				)
 					return;
+				if (snipping)
+					void window.electronAPI.snip({
+						action: "selection-start",
+						generation: generation.current,
+					});
 				dragRef.current = true;
 				startRef.current = { x: event.clientX, y: event.clientY };
 				setStart({ x: event.clientX, y: event.clientY });
 				setCurrent({ x: event.clientX, y: event.clientY });
 			}}
-			onMouseMove={selected ? undefined : onMouseMove}
+			onMouseMove={selected || locked ? undefined : onMouseMove}
 		>
-			{frames.map((f) => (
-				<img
-					key={f.x + "," + f.y}
-					data-frozen={f.x + "," + f.y}
-					alt=""
-					draggable={false}
-					src={f.url}
-					className="pointer-events-none absolute max-w-none"
-					style={{ left: f.x, top: f.y, width: f.width, height: f.height }}
+			{snipping && (
+				<canvas
+					ref={canvas}
+					data-frozen="0,0"
+					className="pointer-events-none absolute inset-0 h-full w-full"
 				/>
-			))}
+			)}
 			{preview ? (
 				<>
 					{/* Four plain strips instead of one huge box-shadow: a 9999px rounded shadow
@@ -329,8 +356,12 @@ export function RegionPicker() {
 						</>
 					)}
 				</>
+			) : locked ? (
+				dim({ inset: 0 })
 			) : (
-				<div className="absolute inset-0 flex items-center justify-center">
+				<div
+					className={`absolute inset-0 flex items-center justify-center ${snipping ? "bg-black/35" : ""}`}
+				>
 					<div className="rounded-lg bg-black/70 px-4 py-2 text-sm text-white">
 						{snipping ? "拖动框选截屏区域 · 单击选择窗口 · Esc 取消" : t("recording.regionHint")}
 					</div>

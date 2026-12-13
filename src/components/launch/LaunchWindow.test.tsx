@@ -285,7 +285,7 @@ function stubElectronAPI(getSelectedSource: Window["electronAPI"]["getSelectedSo
 			available: linuxHelperAvailable.value,
 		})),
 		getAppInfo: vi.fn(async () => appInfoState.value),
-		checkForUpdates: updateCheckMock,
+		checkForHudUpdate: updateCheckMock,
 		getRecordingsDir: vi.fn(async () => ({ path: "/old/videos", isDefault: true })),
 		chooseRecordingsDir: vi.fn(async () => ({ success: true, path: "/new/videos" })),
 		setHudOverlaySize: vi.fn(),
@@ -2032,8 +2032,9 @@ describe("LaunchWindow device settings", () => {
 	it("shows the current recording folder and refreshes it after choosing a directory", async () => {
 		renderLaunchWindow();
 		fireEvent.click(await screen.findByTestId("launch-device-settings-button"));
-		fireEvent.click(await screen.findByText("/old/videos"));
-		expect(await screen.findByText("/new/videos")).toBeVisible();
+		fireEvent.click(await screen.findByTitle("/old/videos"));
+		expect(window.electronAPI.chooseRecordingsDir).toHaveBeenCalledOnce();
+		expect(await screen.findByTitle("/new/videos")).toBeVisible();
 	});
 	it("shows the running version and offers an update check", async () => {
 		renderLaunchWindow();

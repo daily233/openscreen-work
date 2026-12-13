@@ -22,6 +22,8 @@ const mocks = vi.hoisted(() => ({
 		logger: {} as unknown,
 		checkForUpdates: vi.fn(),
 		downloadUpdate: vi.fn(),
+		on: vi.fn(),
+		removeListener: vi.fn(),
 		quitAndInstall: vi.fn(),
 	},
 	app: { isPackaged: true, getVersion: vi.fn(() => "1.9.2") },
@@ -178,6 +180,20 @@ describe("self-update flow", () => {
 		const result = await downloadSelfUpdate();
 		expect(result.kind).toBe("failed");
 		expect(result).toMatchObject({ error: { message: "connection reset" } });
+	});
+
+	it("forwards download progress and detaches its listener when the download finishes", async () => {
+		const progress = vi.fn();
+		const event = { percent: 45, transferred: 450, total: 1000, bytesPerSecond: 100, delta: 50 };
+		mocks.autoUpdater.downloadUpdate.mockImplementationOnce(async () => {
+			const [, listener] = mocks.autoUpdater.on.mock.lastCall ?? [];
+			listener(event);
+			return [];
+		});
+
+		await expect(downloadSelfUpdate(progress)).resolves.toMatchObject({ kind: "downloaded" });
+		expect(progress).toHaveBeenCalledWith(event);
+		expect(mocks.autoUpdater.removeListener).toHaveBeenCalledWith("download-progress", progress);
 	});
 
 	// Other platforms retain electron-updater's own quit/relaunch handoff.

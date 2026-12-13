@@ -141,6 +141,20 @@ export interface SnipState {
 	image?: string;
 	config?: Preferences;
 }
+export type SnipOverlayEvent =
+	| {
+			type: "frame";
+			generation: number;
+			autoPin: boolean;
+			width: number;
+			height: number;
+			pixelWidth: number;
+			pixelHeight: number;
+			bitmap: Uint8Array;
+	  }
+	| { type: "clear" }
+	| { type: "lock"; locked: boolean };
+
 export interface SnipCommand {
 	image?: string;
 	generation?: number;
@@ -153,6 +167,10 @@ export interface SnipCommand {
 	action:
 		| "start"
 		| "frame-ready"
+		| "overlay-online"
+		| "selection-start"
+		| "selection-release"
+		| "window-at"
 		| "pin-menu"
 		| "pin-toolbar-state"
 		| "pin-control"
@@ -186,10 +204,8 @@ export interface OcrLine {
 }
 
 export type SnipApi = (command: SnipCommand) => Promise<{
-	autoPin?: boolean;
 	models?: string[];
-	frames?: Array<import("electron").Rectangle & { png: Uint8Array }>;
-	generation?: number;
+	windowBounds?: import("electron").Rectangle | null;
 	done?: boolean;
 	state?: SnipState;
 	toolbarState?: PinToolbarState;

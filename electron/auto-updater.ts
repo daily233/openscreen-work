@@ -16,9 +16,9 @@ export const updatePreferences: Preferences = { ...defaults };
 // projects, and the ~500 MB STT model — which is exactly what we want.
 
 import { spawnSync } from "node:child_process";
+import type { ProgressInfo } from "builder-util-runtime";
 import { app } from "electron";
-import type { InstallChannel } from "./install-channel";
-import { ownsItsUpdates } from "./install-channel";
+import { type InstallChannel, ownsItsUpdates } from "./install-channel";
 
 export type UpdateOutcome =
 	| { kind: "unsupported" }
@@ -118,9 +118,17 @@ async function downloadInstaller(autoUpdater: Awaited<ReturnType<typeof getUpdat
 }
 
 /** Download the pending update. Separate from the check so the user approves the transfer. */
-export async function downloadSelfUpdate(): Promise<UpdateOutcome> {
+export async function downloadSelfUpdate(
+	onProgress?: (progress: ProgressInfo) => void,
+): Promise<UpdateOutcome> {
 	try {
-		await downloadInstaller(await getUpdater());
+		const updater = await getUpdater();
+		if (onProgress) updater.on("download-progress", onProgress);
+		try {
+			await downloadInstaller(updater);
+		} finally {
+			if (onProgress) updater.removeListener("download-progress", onProgress);
+		}
 		return { kind: "downloaded", version: app.getVersion() };
 	} catch (error) {
 		return { kind: "failed", error: error instanceof Error ? error : new Error(String(error)) };

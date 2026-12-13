@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
+import type { HudUpdateStatus } from "../../../electron/background-update";
 import { WEBCAM_QUALITY_IDS } from "../../hooks/webcamCaptureTarget";
 import { TooltipProvider } from "../ui/tooltip";
 import { HudDeviceSettings, type HudDeviceSettingsLabels } from "./HudDeviceSettings";
@@ -108,4 +109,58 @@ describe("HudDeviceSettings camera quality", () => {
 
 		expect(screen.queryByTestId("camera-quality-2160p")).toBeNull();
 	});
+});
+
+it("keeps the update flow inline and displays progress from the updater", () => {
+	let receive: ((status: HudUpdateStatus) => void) | undefined;
+	const checkForHudUpdate = vi.fn(async () => undefined);
+	vi.stubGlobal("electronAPI", {
+		checkForHudUpdate,
+		onHudUpdateStatus: (callback: typeof receive) => {
+			receive = callback;
+		},
+	});
+	try {
+		const onClose = vi.fn();
+		renderPanel({
+			onClose,
+			labels: {
+				...labels,
+				update: "Check for Updates",
+				updateStatus: {
+					checking: "Checking…",
+					downloading: "Downloading",
+					current: "Up to date",
+					ready: "Ready to install",
+					checkError: "Could not check",
+					downloadError: "Could not download",
+					retry: "Check for Updates",
+				},
+			},
+		});
+		fireEvent.click(screen.getByRole("button", { name: "Check for Updates" }));
+		expect(checkForHudUpdate).toHaveBeenCalledOnce();
+		expect(onClose).not.toHaveBeenCalled();
+		act(() => receive?.({ phase: "checking" }));
+		expect(screen.getByRole("progressbar", { name: "Checking…" }).getAttribute("value")).toBeNull();
+		act(() =>
+			receive?.({
+				phase: "downloading",
+				progress: { percent: 45.4, transferred: 450, total: 1000 },
+			}),
+		);
+		expect(screen.getByRole("progressbar", { name: "Downloading" }).getAttribute("value")).toBe(
+			"45.4",
+		);
+		expect(screen.getByText("45%")).toBeTruthy();
+		act(() => receive?.({ phase: "ready", version: "2.3.4" }));
+		expect(
+			screen.getByRole("progressbar", { name: "Ready to install" }).getAttribute("value"),
+		).toBe("100");
+		act(() => receive?.({ phase: "current" }));
+		expect(screen.queryByRole("progressbar")).toBeNull();
+		expect(screen.getByText("Up to date")).toBeTruthy();
+	} finally {
+		vi.unstubAllGlobals();
+	}
 });

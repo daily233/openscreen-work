@@ -474,6 +474,11 @@ interface Window {
 		getPlatform: () => string;
 		getSystemVersion: () => string;
 		getAppInfo: () => Promise<{ version: string; canCheckForUpdates: boolean }>;
+		checkForHudUpdate: () => Promise<void>;
+		getHudUpdateStatus: () => Promise<import("./background-update").HudUpdateStatus | null>;
+		onHudUpdateStatus: (
+			callback: (status: import("./background-update").HudUpdateStatus) => void,
+		) => () => void;
 		checkForUpdates: () => Promise<void>;
 		showAbout: () => Promise<void>;
 		canCheckForUpdatesNow: () => Promise<boolean>;
@@ -507,6 +512,9 @@ interface Window {
 			callback: (state: import("./snipCore").PinToolbarState) => void,
 		) => () => void;
 		onPinControl: (callback: (control: import("./snipCore").PinControl) => void) => () => void;
+		onSnipOverlay: (
+			callback: (message: import("./snipCore").SnipOverlayEvent) => void,
+		) => () => void;
 		snip: import("./snipCore").SnipApi;
 		/** Called by the picker window itself when the user confirms a rectangle. */
 		regionPickerConfirm: (rect: {
