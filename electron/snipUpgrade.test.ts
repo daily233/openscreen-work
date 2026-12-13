@@ -1,0 +1,46 @@
+import { expect, it, vi } from "vitest";
+import { captureFrames, decodeFrames } from "./gdi";
+import { defaults } from "./snipCore";
+import { engineFor, translateBatch } from "./snipTranslation";
+import { cleanLines } from "./winOcr";
+
+it("matches exact monitor sizes, preserves channels and falls back without a helper", async () => {
+	const rects = [{ x: -1, y: 0, width: 1, height: 1 }];
+	const frame = Buffer.from([1, 0, 0, 0, 1, 0, 0, 0, 255, 0, 0, 255, 0, 0, 255, 255]);
+	expect([...decodeFrames(frame, rects)[0].rgba]).toEqual([255, 0, 0, 255]);
+	expect(() => decodeFrames(frame.subarray(0, -1), rects)).toThrow();
+	expect(await captureFrames(undefined, rects)).toBeUndefined();
+});
+it("keeps normalized boxes and code spaces", () => {
+	const box = { x: 0.1, y: 0.2, width: 0.4, height: 0.1 };
+	expect(cleanLines([{ text: "中 文 字 const x", box }])).toEqual([
+		{ text: "中文字 const x", box },
+	]);
+	expect(() => cleanLines(null)).toThrow();
+});
+it("streams split SSE lines in a single numbered batch", async () => {
+	const config = { ...defaults, base: "https://example.org", model: "test" };
+	expect(engineFor(defaults)).toBe("fast");
+	expect(engineFor(config)).toBe("ai");
+	expect(engineFor({ ...config, engine: "fast" })).toBe("fast");
+	const stream = new ReadableStream({
+		start(controller) {
+			for (const content of ["[1] 你", "好\n[2] 世界"]) {
+				const bytes = new TextEncoder().encode(
+					"data: " + JSON.stringify({ choices: [{ delta: { content } }] }) + "\r\n\r\n",
+				);
+				controller.enqueue(bytes.slice(0, 12));
+				controller.enqueue(bytes.slice(12));
+			}
+			controller.close();
+		},
+	});
+	const request = vi.fn<typeof fetch>().mockResolvedValue(new Response(stream));
+	const update = vi.fn();
+	expect(await translateBatch(["hello", "world"], config, update, request)).toEqual([
+		"你好",
+		"世界",
+	]);
+	expect(update).toHaveBeenCalledWith(["你", ""]);
+	expect(request).toHaveBeenCalledTimes(1);
+});

@@ -415,6 +415,8 @@
     "icon": "icons/icons/win/icon.ico",
     "artifactName": "${productName}.Setup.${version}-${arch}.${ext}",
     "extraResources": [
+      "snip-gdi.exe",
+      { "from": "snip-ocr", "to": "snip-ocr" },
       {
         "from": "electron/native/bin",
         "to": "electron/native/bin",

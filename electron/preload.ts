@@ -580,6 +580,11 @@ contextBridge.exposeInMainWorld("electronAPI", {
 		ipcRenderer.on("pin-control", handler);
 		return () => ipcRenderer.removeListener("pin-control", handler);
 	},
+	onSnipProgress: (callback: (event: import("./snipCore").Progress) => void) => {
+		const listener = (_: unknown, event: import("./snipCore").Progress) => callback(event);
+		ipcRenderer.on("snip-progress", listener);
+		return () => ipcRenderer.removeListener("snip-progress", listener);
+	},
 	onSnipOverlay: (callback: (message: import("./snipCore").SnipOverlayEvent) => void) => {
 		const listener = (_event: unknown, message: import("./snipCore").SnipOverlayEvent) =>
 			callback(message);

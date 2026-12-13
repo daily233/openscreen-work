@@ -94,6 +94,11 @@ jobs:
       # from there and links the import libs.
       - name: Vendor the pinned ffmpeg
         run: npm run fetch:ffmpeg
+      - name: Compile and verify GDI capture
+        shell: pwsh
+        run: |
+          rustc --edition=2021 -O crates/snip-gdi.rs -o snip-gdi.exe
+          if (!(Test-Path snip-gdi.exe -PathType Leaf)) { throw "Missing GDI capture" }
       - name: cargo check (compositor + napi addon)
         shell: bash
         run: |

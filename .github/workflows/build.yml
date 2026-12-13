@@ -33,6 +33,26 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: bash scripts/stage-whisper-stt.sh win32-x64
 
+      - name: Compile and verify GDI capture
+        shell: pwsh
+        run: |
+          rustc --edition=2021 -O crates/snip-gdi.rs -o snip-gdi.exe
+          if (!(Test-Path snip-gdi.exe -PathType Leaf)) { throw "Missing GDI capture" }
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Stage isolated offline RapidOCR runtime and PP-OCRv4 models
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Invoke-WebRequest https://www.python.org/ftp/python/3.11.9/python-3.11.9-embed-amd64.zip -OutFile runtime.zip
+          Expand-Archive runtime.zip snip-ocr
+          Add-Content snip-ocr/python311._pth "`npackages"
+          python -m pip install --only-binary=:all: --target snip-ocr/packages rapidocr-onnxruntime==1.4.4 onnxruntime==1.20.1 numpy==1.26.4 opencv-python==4.11.0.86
+          Copy-Item scripts/snip-worker.py snip-ocr/
+          ./snip-ocr/python.exe snip-ocr/snip-worker.py --check
+          if ($LASTEXITCODE) { throw "Offline OCR smoke test failed" }
+
       - name: Build Windows app (x64)
         run: npm run build:win -- --x64 --publish never
 
@@ -40,6 +60,9 @@ jobs:
         shell: pwsh
         run: |
           $version = (Get-Content -Raw package.json | ConvertFrom-Json).version
+          foreach ($file in "snip-gdi.exe","snip-ocr/python.exe","snip-ocr/snip-worker.py") {
+            if (!(Test-Path "release/$version/win-unpacked/resources/$file")) { throw "Missing $file" }
+          }
           $helper = "release/$version/win-unpacked/resources/electron/native/bin/win32-x64/whisper-stt-server.exe"
           if (!(Test-Path -LiteralPath $helper -PathType Leaf)) {
             throw "Missing packaged STT helper: $helper"

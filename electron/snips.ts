@@ -19,6 +19,7 @@ import {
 	safeStorage,
 	screen,
 } from "electron";
+import { captureFrames } from "./gdi";
 import { intersectRegion } from "./regionIntersection";
 import { getRegionPickerBounds } from "./regionPicker";
 import { probeWindowAt, setWindowProbeOverlay } from "./regionWindowProbe";
@@ -32,9 +33,9 @@ import {
 	type SnipCommand,
 	type SnipMode,
 	type SnipOverlayEvent,
-	translate,
 } from "./snipCore";
 import { adjust, desktopBounds, rectFrom, toolbarDisplay } from "./snipGeometry";
+import { engineFor, translateBatch } from "./snipTranslation";
 import { recognize } from "./winOcr";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -56,6 +57,7 @@ export function registerSnips(config: Preferences, main: () => BrowserWindow | n
 				shortcut: stored.shortcut ?? config.shortcut,
 				pinShortcut: stored.pinShortcut ?? config.pinShortcut,
 				base: stored.base ?? config.base,
+				engine: stored.engine,
 				model: stored.model ?? config.model,
 				key: reveal(stored.key),
 				token: reveal(stored.token),
@@ -70,7 +72,7 @@ export function registerSnips(config: Preferences, main: () => BrowserWindow | n
 		scale: number;
 		online: boolean;
 	};
-	type ScreenShot = Shot & { overlay: Overlay; sent: boolean; painted: boolean };
+	type ScreenShot = Shot & { rgba?: Buffer; overlay: Overlay; sent: boolean; painted: boolean };
 	type Session = {
 		generation: number;
 		autoPin: boolean;
@@ -82,6 +84,7 @@ export function registerSnips(config: Preferences, main: () => BrowserWindow | n
 		scale: number;
 		hoverProbe?: Promise<Rectangle | null>;
 		composite?: { rect: Rectangle; image: NativeImage };
+		hud?: BrowserWindow;
 		visible: boolean;
 		timer: ReturnType<typeof setTimeout>;
 	};
@@ -111,6 +114,7 @@ export function registerSnips(config: Preferences, main: () => BrowserWindow | n
 			overlay.win.hide();
 			sendOverlay(overlay, { type: "clear" });
 		}
+		if (ended.hud && !ended.hud.isDestroyed()) ended.hud.showInactive();
 		ended.shots.length = 0;
 		ended.composite = undefined;
 	}
@@ -129,7 +133,8 @@ export function registerSnips(config: Preferences, main: () => BrowserWindow | n
 			height: shot.rect.height,
 			pixelWidth: size.width,
 			pixelHeight: size.height,
-			bitmap: shot.image.toBitmap(),
+			rgba: !!shot.rgba,
+			bitmap: shot.rgba ?? shot.image.toBitmap(),
 		});
 	}
 
@@ -236,25 +241,50 @@ export function registerSnips(config: Preferences, main: () => BrowserWindow | n
 		};
 		session = current;
 		try {
-			const sources = await desktopCapturer.getSources({
-				types: ["screen"],
-				thumbnailSize: {
-					width: Math.max(
-						...targets.map(({ display }) => Math.round(display.bounds.width * display.scaleFactor)),
-					),
-					height: Math.max(
-						...targets.map(({ display }) =>
-							Math.round(display.bounds.height * display.scaleFactor),
-						),
-					),
-				},
-			});
+			const exe =
+				process.platform === "win32" && process.resourcesPath
+					? path.join(process.resourcesPath, "snip-gdi.exe")
+					: undefined;
+			const helper = exe && fs.existsSync(exe) ? exe : undefined;
+			const frames = await captureFrames(
+				helper,
+				helper ? targets.map(({ display }) => screen.dipToScreenRect(null, display.bounds)) : [],
+			);
+			const sources = frames
+				? []
+				: await desktopCapturer.getSources({
+						types: ["screen"],
+						thumbnailSize: {
+							width: Math.max(
+								...targets.map(({ display }) =>
+									Math.round(display.bounds.width * display.scaleFactor),
+								),
+							),
+							height: Math.max(
+								...targets.map(({ display }) =>
+									Math.round(display.bounds.height * display.scaleFactor),
+								),
+							),
+						},
+					});
 			if (session !== current) return;
 			if (getRegionPickerBounds()) {
 				finish();
 				return;
 			}
-			current.shots = targets.map(({ display, overlay }) => {
+			current.shots = targets.map(({ display, overlay }, index) => {
+				const frame = frames?.[index];
+				if (frame) {
+					const { width, height, bitmap, rgba } = frame;
+					return {
+						image: nativeImage.createFromBitmap(bitmap, { width, height }),
+						rgba,
+						rect: overlay.bounds,
+						overlay,
+						sent: false,
+						painted: false,
+					};
+				}
 				const source =
 					sources.find((item) => item.display_id === String(display.id)) ??
 					(targets.length === 1 && sources.length === 1 ? sources[0] : undefined);
@@ -326,6 +356,17 @@ export function registerSnips(config: Preferences, main: () => BrowserWindow | n
 		if (pinChanged && config.pinShortcut) globalShortcut.unregister(config.pinShortcut);
 		Object.assign(config, next);
 	}
+	async function submit(win: BrowserWindow, cmd: SnipCommand) {
+		if (cmd.engine === "ai" && (!config.base || !config.model))
+			throw Error("请先在截屏设置中配置 AI 接口和模型");
+		if (cmd.engine && cmd.engine !== config.engine) configure({ ...config, engine: cmd.engine });
+		const engine = engineFor(config);
+		const id = cmd.requestId;
+		const results = await translateBatch(cmd.batch ?? [cmd.text ?? ""], config, (results) => {
+			if (id && !win.isDestroyed()) win.webContents.send("snip-progress", { id, results, engine });
+		});
+		return { results, text: results.join("\n"), engine };
+	}
 	const pins = new Set<BrowserWindow>();
 	function decode(url: string) {
 		if (!url.startsWith("data:image/png;base64,")) throw Error("需要 PNG 图片");
@@ -334,7 +375,8 @@ export function registerSnips(config: Preferences, main: () => BrowserWindow | n
 		return image;
 	}
 	async function output(win: BrowserWindow, image: NativeImage, action: SnipCommand["action"]) {
-		if (action === "read") return recognize(image.toPNG());
+		if (action === "read")
+			return { ...(await recognize(image.toPNG())), engine: engineFor(config) };
 		if (action === "copy") clipboard.writeImage(image);
 		else if (action === "save") {
 			const { filePath } = await dialog.showSaveDialog(win, {
@@ -544,7 +586,7 @@ export function registerSnips(config: Preferences, main: () => BrowserWindow | n
 				return;
 			}
 			if (!shot) return;
-			if (action === "submit") return { text: await translate(cmd.text ?? "", config) };
+			if (action === "submit") return submit(win, cmd);
 			if (pin) {
 				switch (action) {
 					case "pin-menu":
@@ -646,6 +688,10 @@ export function registerSnips(config: Preferences, main: () => BrowserWindow | n
 				}
 				current.visible = true;
 				for (const item of current.shots) item.overlay.win.showInactive();
+				if (owner?.isVisible() && !owner.isMinimized()) {
+					current.hud = owner;
+					owner.hide();
+				}
 				focused.win.focus();
 			}
 			return {};
@@ -783,7 +829,7 @@ export function registerSnips(config: Preferences, main: () => BrowserWindow | n
 			return { frame: { ...image.getSize(), bitmap: image.toBitmap() } };
 		}
 		if (!current.selected) return {};
-		if (cmd.action === "submit") return { text: await translate(cmd.text ?? "", config) };
+		if (cmd.action === "submit") return submit(overlay.win, cmd);
 		if (
 			cmd.action !== "copy" &&
 			cmd.action !== "save" &&
