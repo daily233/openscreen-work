@@ -1,18 +1,10 @@
-import {
-	type CSSProperties,
-	useCallback,
-	useEffect,
-	useLayoutEffect,
-	useRef,
-	useState,
-} from "react";
+import { type CSSProperties, useCallback, useEffect, useRef, useState } from "react";
 import { intersectRegion } from "../../../electron/regionIntersection";
 import type { SnipCommand, SnipInkState, SnipOverlayEvent } from "../../../electron/snipCore";
 import { localRect } from "../../../electron/snipGeometry";
 import { type Rect, SnipSelection } from "./SnipSelection";
-import type { Mark } from "./snipDrawing";
 
-type Frame = Extract<SnipOverlayEvent, { type: "frame" }>;
+type Begin = Extract<SnipOverlayEvent, { type: "begin" }>;
 type Selection = Extract<SnipOverlayEvent, { type: "selection" }>;
 type GestureAction =
 	| "selection-start"
@@ -21,29 +13,11 @@ type GestureAction =
 	| "selection-end"
 	| "selection-release";
 
-function paintBitmap(
-	surface: HTMLCanvasElement,
-	width: number,
-	height: number,
-	bytes: Uint8Array,
-	rgba = false,
-) {
+function paintBitmap(surface: HTMLCanvasElement, width: number, height: number, bytes: Uint8Array) {
 	const context = surface.getContext("2d");
 	if (!context || bytes.byteLength !== width * height * 4) return false;
 	surface.width = width;
 	surface.height = height;
-	if (rgba) {
-		context.putImageData(
-			new ImageData(
-				new Uint8ClampedArray(bytes.buffer as ArrayBuffer, bytes.byteOffset, bytes.byteLength),
-				width,
-				height,
-			),
-			0,
-			0,
-		);
-		return true;
-	}
 	const pixels = context.createImageData(width, height);
 	for (let i = 0; i < bytes.length; i += 4) {
 		const alpha = bytes[i + 3];
@@ -58,16 +32,13 @@ function paintBitmap(
 }
 
 export function SnipOverlay() {
-	const background = useRef<HTMLCanvasElement>(null);
 	const generation = useRef<number | undefined>(undefined);
-	const [display, setDisplay] = useState<Omit<Frame, "bitmap"> | null>(null);
+	const [display, setDisplay] = useState<Begin | null>(null);
 	const [selection, setSelection] = useState<Selection | null>(null);
 	const [confirmed, setConfirmed] = useState(false);
 	const [locked, setLocked] = useState(false);
 	const [snap, setSnap] = useState<Rect | null>(null);
 	const [ink, setInk] = useState<SnipInkState>();
-	const needsSource = !!ink?.tool || (ink?.history.length ?? 0) > 1;
-	const [remote, setRemote] = useState<Mark | null>(null);
 	const [source, setSource] = useState<{ selection: Selection; canvas: HTMLCanvasElement }>();
 	const [sourceError, setSourceError] = useState("");
 	const creating = useRef<number | null>(null);
@@ -109,18 +80,12 @@ export function SnipOverlay() {
 			hover.current = { pending: false, time: -Infinity, revision: 0 };
 			cancelAnimationFrame(moveFrame.current);
 			moveFrame.current = 0;
-			const surface = background.current;
-			if (surface) {
-				surface.width = 1;
-				surface.height = 1;
-			}
 			setDisplay(null);
 			setSelection(null);
 			setConfirmed(false);
 			setLocked(false);
 			setSnap(null);
 			setInk(undefined);
-			setRemote(null);
 			setSource(undefined);
 			setSourceError("");
 		}
@@ -129,30 +94,10 @@ export function SnipOverlay() {
 				case "clear":
 					clear();
 					break;
-				case "frame": {
+				case "begin":
 					clear();
-					const { bitmap, ...info } = message;
 					generation.current = message.generation;
-					const surface = background.current;
-					if (
-						!surface ||
-						!paintBitmap(surface, info.pixelWidth, info.pixelHeight, bitmap, info.rgba)
-					) {
-						cancel();
-						break;
-					}
-					// Preserve one CSS device pixel per GDI pixel at fractional DPI.
-					if (info.rgba) {
-						surface.style.width = info.pixelWidth / window.devicePixelRatio + "px";
-						surface.style.height = info.pixelHeight / window.devicePixelRatio + "px";
-					}
-					setDisplay(info);
-					break;
-				}
-				case "lock":
-					hover.current.revision++;
-					setSnap(null);
-					setLocked(message.locked);
+					setDisplay(message);
 					break;
 				case "selection":
 					hover.current.revision++;
@@ -161,13 +106,6 @@ export function SnipOverlay() {
 					setLocked(!message.settled);
 					if (message.settled) setConfirmed(!!message.rect);
 					break;
-				case "ink":
-					setInk(message.ink);
-					setRemote(null);
-					break;
-				case "ink-preview":
-					setRemote(message.mark);
-					break;
 			}
 		});
 		void api.snip({ action: "overlay-online" });
@@ -175,11 +113,7 @@ export function SnipOverlay() {
 			cancelAnimationFrame(moveFrame.current);
 			unsubscribe?.();
 		};
-	}, [cancel]);
-
-	useLayoutEffect(() => {
-		if (display && generation.current === display.generation) void send({ action: "frame-ready" });
-	}, [display, send]);
+	}, []);
 
 	useEffect(() => {
 		function handleEscape(event: KeyboardEvent) {
@@ -193,13 +127,7 @@ export function SnipOverlay() {
 	}, [cancel]);
 
 	useEffect(() => {
-		if (!selection?.settled) return;
-		if (
-			!needsSource ||
-			!selection.rect ||
-			!display ||
-			!intersectRegion(selection.rect, display.bounds)
-		) {
+		if (!confirmed || !selection?.rect) {
 			setSource(undefined);
 			return;
 		}
@@ -219,7 +147,7 @@ export function SnipOverlay() {
 		return () => {
 			stale = true;
 		};
-	}, [display, needsSource, selection, send]);
+	}, [confirmed, selection, send]);
 
 	useEffect(() => {
 		const canvas = source?.canvas;
@@ -236,7 +164,7 @@ export function SnipOverlay() {
 	const cutout = visible && display ? localRect(visible, display.bounds) : null;
 	const local = globalRect && display ? localRect(globalRect, display.bounds) : null;
 	const dim = (style: CSSProperties) => (
-		<div className="pointer-events-none absolute bg-black/35" style={style} />
+		<div className="pointer-events-none absolute bg-black/20" style={style} />
 	);
 
 	return (
@@ -308,7 +236,19 @@ export function SnipOverlay() {
 				gesture("selection-release");
 			}}
 		>
-			<canvas ref={background} className="pointer-events-none absolute inset-0 h-full w-full" />
+			{source && confirmed && local && (
+				<div
+					className="absolute pointer-events-none overflow-hidden"
+					style={{ left: local.x, top: local.y, width: local.width, height: local.height }}
+					ref={(node) => {
+						if (node) {
+							source.canvas.style.width = "100%";
+							source.canvas.style.height = "100%";
+							node.replaceChildren(source.canvas);
+						}
+					}}
+				/>
+			)}
 			{display &&
 				(cutout ? (
 					<>
@@ -323,7 +263,7 @@ export function SnipOverlay() {
 			{display && local && confirmed ? (
 				<SnipSelection
 					rect={local}
-					bounds={{ x: 0, y: 0, width: display.width, height: display.height }}
+					bounds={{ ...display.bounds, x: 0, y: 0 }}
 					cancel={cancel}
 					autoPin={display.autoPin}
 					shared={{
@@ -333,12 +273,9 @@ export function SnipOverlay() {
 						gesture,
 						ink: {
 							state: ink,
-							update: (state) => {
-								setInk(state);
-								void send({ action: "ink", ink: state });
-							},
-							preview: (mark) => void send({ action: "ink-preview", mark }),
-							remote,
+							update: setInk,
+							preview: () => {},
+							remote: null,
 							source: source?.canvas ?? null,
 							ready: !!source && source.selection === selection,
 							origin: display.bounds,
@@ -350,12 +287,6 @@ export function SnipOverlay() {
 					className={`pointer-events-none absolute border-2 ${selection?.rect ? "border-emerald-400" : "border-dashed border-sky-400"}`}
 					style={{ left: local.x, top: local.y, width: local.width, height: local.height }}
 				/>
-			) : display && !locked && !confirmed ? (
-				<div className="pointer-events-none absolute inset-0 grid place-items-center">
-					<div className="rounded-lg bg-black/70 px-4 py-2 text-sm text-white">
-						拖动框选截屏区域 · 单击选择窗口 · Esc 取消
-					</div>
-				</div>
 			) : null}
 			{sourceError && selection?.toolbar && (
 				<p role="status" className="absolute bottom-2 left-2 rounded bg-black/70 p-2 text-white">

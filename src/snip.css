@@ -12,6 +12,7 @@
 }
 
 .snip header,
+.snip-field,
 .snip label {
 	display: flex;
 	justify-content: space-between;
@@ -318,4 +319,23 @@
 
 .snip-actions button {
 	flex: none;
+}
+
+.snip-value {
+	position: relative;
+	width: 68%;
+}
+
+.snip-value input {
+	width: 100%;
+	padding-right: 40px;
+}
+
+.snip-value button {
+	position: absolute;
+	right: 4px;
+	top: 50%;
+	transform: translateY(-50%);
+	display: flex;
+	background: transparent;
 }

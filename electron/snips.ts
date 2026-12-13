@@ -5,7 +5,6 @@ import {
 	app,
 	BrowserWindow,
 	clipboard,
-	type Display,
 	desktopCapturer,
 	dialog,
 	globalShortcut,
@@ -19,9 +18,9 @@ import {
 	safeStorage,
 	screen,
 } from "electron";
-import { captureFrames, configureOverlay, windowCommand, windowHandle } from "./gdi";
+import { captureFrames, windowCommand, windowHandle } from "./gdi";
 import { intersectRegion } from "./regionIntersection";
-import { getRegionPickerBounds } from "./regionPicker";
+import { getRegionPickerBounds, virtualDesktopBounds } from "./regionPicker";
 import { probeWindowAt, setWindowProbeOverlay } from "./regionWindowProbe";
 import { composeSnip, type Shot } from "./snipComposite";
 import {
@@ -34,7 +33,7 @@ import {
 	type SnipMode,
 	type SnipOverlayEvent,
 } from "./snipCore";
-import { adjust, desktopBounds, rectFrom, toolbarDisplay } from "./snipGeometry";
+import { adjust, rectFrom, toolbarDisplay } from "./snipGeometry";
 import { engineFor, translateBatch } from "./snipTranslation";
 import { recognize } from "./winOcr";
 
@@ -72,39 +71,24 @@ export function registerSnips(config: Preferences, main: () => BrowserWindow | n
 			: undefined;
 	const helper = exe && fs.existsSync(exe) ? exe : undefined;
 	let finishing = false;
-	type Overlay = {
-		physical?: Promise<Rectangle | undefined>;
-		win: BrowserWindow;
-		bounds: Rectangle;
-		scale: number;
-		online: boolean;
-	};
-	type ScreenShot = {
-		rect: Rectangle;
-		size: { width: number; height: number };
-		image: NativeImage | (() => Promise<NativeImage>);
-		rgba?: Buffer;
-		overlay: Overlay;
-		sent: boolean;
-		painted: boolean;
-	};
+	type Overlay = { win: BrowserWindow; online: boolean };
 	type Session = {
 		generation: number;
 		autoPin: boolean;
-		shots: ScreenShot[];
-		selected?: Overlay;
+		overlay: Overlay;
+		displays: Rectangle[];
+		shots: Promise<Shot[]>;
 		rect?: Rectangle;
-		gesture?: { overlay: Overlay; origin: Point; start?: Rectangle; edge?: string };
+		gesture?: { origin: Point; start?: Rectangle; edge?: string };
 		desktop: Rectangle;
 		scale: number;
 		hoverProbe?: Promise<Rectangle | null>;
 		composite?: { rect: Rectangle; image: NativeImage };
-		prevHwnd?: string;
+		prevHwnd?: Promise<string>;
 		hud?: BrowserWindow;
-		visible: boolean;
 		timer: ReturnType<typeof setTimeout>;
 	};
-	const overlays = new Map<number, Overlay>();
+	let warmed: Overlay | undefined;
 	let session: Session | undefined;
 	let generation = 0;
 	let owner: BrowserWindow | null = null;
@@ -118,54 +102,34 @@ export function registerSnips(config: Preferences, main: () => BrowserWindow | n
 		const ended = session;
 		session = undefined;
 		clearTimeout(ended.timer);
-		if (ended.visible) setWindowProbeOverlay(null);
+		setWindowProbeOverlay(null);
 		// Launch from the foreground process while the overlay still owns activation.
 		finishing = true;
-		if (helper && ended.prevHwnd) await windowCommand(helper, "restore", ended.prevHwnd);
-		const windows = ended.shots.map(({ overlay }) => overlay);
-		const focused = windows.find(({ win }) => !win.isDestroyed() && win.isFocused());
-		for (const overlay of [
-			...windows.filter((item) => item !== focused),
-			...(focused ? [focused] : []),
-		]) {
-			if (overlay.win.isDestroyed()) continue;
-			overlay.win.setOpacity(0);
-			overlay.win.hide();
-			sendOverlay(overlay, { type: "clear" });
+		const { win } = ended.overlay;
+		const previous = await ended.prevHwnd;
+		if (helper && previous) await windowCommand(helper, "restore", previous);
+		if (!win.isDestroyed()) {
+			win.hide();
+			sendOverlay(ended.overlay, { type: "clear" });
 		}
-		if (helper && ended.prevHwnd) await windowCommand(helper, "redraw", ended.prevHwnd);
+		if (helper && previous) await windowCommand(helper, "redraw", previous);
 		finishing = false;
 		if (ended.hud && !ended.hud.isDestroyed()) ended.hud.showInactive();
-		ended.shots.length = 0;
 		ended.composite = undefined;
 	}
 
-	function sendFrame(shot: ScreenShot, current: Session) {
-		if (!shot.overlay.online || shot.sent) return;
-		const bitmap =
-			shot.rgba ?? (typeof shot.image === "function" ? undefined : shot.image.toBitmap());
-		if (!bitmap) throw Error("Missing frame");
-		shot.sent = true;
-		const size = shot.size;
-		sendOverlay(shot.overlay, {
-			type: "frame",
+	function begin(current: Session) {
+		sendOverlay(current.overlay, {
+			type: "begin",
 			generation: current.generation,
 			autoPin: current.autoPin,
-			bounds: shot.rect,
-			desktop: current.desktop,
-			width: shot.rect.width,
-			height: shot.rect.height,
-			pixelWidth: size.width,
-			pixelHeight: size.height,
-			rgba: !!shot.rgba,
-			bitmap,
+			bounds: current.desktop,
 		});
-		shot.rgba = undefined;
 	}
 
-	function makeOverlay(display: Display) {
+	function makeOverlay(desktop: Rectangle) {
 		const win = new BrowserWindow({
-			...display.bounds,
+			...desktop,
 			frame: false,
 			show: false,
 			transparent: true,
@@ -174,7 +138,6 @@ export function registerSnips(config: Preferences, main: () => BrowserWindow | n
 			movable: false,
 			skipTaskbar: true,
 			enableLargerThanScreen: true,
-			fullscreenable: false,
 			alwaysOnTop: true,
 			roundedCorners: false,
 			backgroundColor: "#00000000",
@@ -186,20 +149,20 @@ export function registerSnips(config: Preferences, main: () => BrowserWindow | n
 			},
 		});
 		// Keep this alpha window in DWM composition over hardware video.
-		win.setAlwaysOnTop(true, "pop-up-menu");
+		win.setBounds(desktop, false);
+		win.setAlwaysOnTop(true, "screen-saver");
+		// Keep the live veil and handles out of both Windows capture paths.
+		if (process.platform === "win32") win.setContentProtection(true);
 		win.setMenuBarVisibility(false);
 		const id = win.webContents.id;
 		const overlay = {
-			physical: helper ? configureOverlay(helper, win) : undefined,
 			win,
-			bounds: { ...display.bounds },
-			scale: display.scaleFactor,
 			online: false,
 		};
 		win.on("closed", () => {
 			handlers.delete(id);
-			if (overlays.get(display.id) === overlay) overlays.delete(display.id);
-			if (session?.shots.some((shot) => shot.overlay === overlay)) finish();
+			if (warmed === overlay) warmed = undefined;
+			if (session?.overlay === overlay) void finish();
 		});
 		win.webContents.on("render-process-gone", () => win.destroy());
 		handlers.set(id, (cmd) => handleOverlay(overlay, cmd));
@@ -207,38 +170,12 @@ export function registerSnips(config: Preferences, main: () => BrowserWindow | n
 		return overlay;
 	}
 
-	function syncOverlays() {
-		const displays = screen.getAllDisplays();
-		for (const [id, overlay] of overlays) {
-			const display = displays.find((item) => item.id === id);
-			const bounds = display?.bounds;
-			const old = overlay.bounds;
-			if (
-				!display ||
-				!bounds ||
-				display.scaleFactor !== overlay.scale ||
-				bounds.x !== old.x ||
-				bounds.y !== old.y ||
-				bounds.width !== old.width ||
-				bounds.height !== old.height
-			) {
-				overlay.win.destroy();
-			}
-		}
-		return displays.map((display) => {
-			const overlay = overlays.get(display.id) ?? makeOverlay(display);
-			overlays.set(display.id, overlay);
-			return { display, overlay };
-		});
-	}
-
 	function pinShortcut() {
-		const active = session?.selected;
-		if (active && session?.visible) active.win.webContents.send("pin-selection");
+		if (session?.rect && !session.gesture) session.overlay.win.webContents.send("pin-selection");
 		else start(true);
 	}
 
-	function prepareOverlays() {
+	function prepareOverlay(desktop: Rectangle) {
 		const mainWindow = main();
 		if (mainWindow && mainWindow !== owner) {
 			owner = mainWindow;
@@ -246,97 +183,112 @@ export function registerSnips(config: Preferences, main: () => BrowserWindow | n
 				if (owner !== mainWindow) return;
 				owner = null;
 				finish();
-				for (const { win } of overlays.values()) win.destroy();
+				warmed?.win.destroy();
 			});
 		}
-		return syncOverlays();
+		return (warmed ??= makeOverlay(desktop));
 	}
-	async function capture(pinImmediately: boolean) {
+
+	async function freeze(targets: Electron.Display[]): Promise<Shot[]> {
+		if (helper) {
+			try {
+				const frames = await captureFrames(
+					helper,
+					targets.map((display) => screen.dipToScreenRect(null, display.bounds)),
+				);
+				if (frames && (await frames[0]?.complete)) {
+					return frames.map(({ bitmap, width, height }, index) => ({
+						image: nativeImage.createFromBitmap(bitmap, { width, height }),
+						rect: targets[index].bounds,
+					}));
+				}
+			} catch (error) {
+				console.warn("GDI capture failed", error);
+			}
+		}
+		const sources = await desktopCapturer.getSources({
+			types: ["screen"],
+			thumbnailSize: {
+				width: Math.max(
+					...targets.map((display) => Math.round(display.bounds.width * display.scaleFactor)),
+				),
+				height: Math.max(
+					...targets.map((display) => Math.round(display.bounds.height * display.scaleFactor)),
+				),
+			},
+		});
+		return targets.map((display) => {
+			const source =
+				sources.find((item) => item.display_id === String(display.id)) ??
+				(targets.length === 1 && sources.length === 1 ? sources[0] : undefined);
+			if (!source || source.thumbnail.isEmpty()) throw Error("无法获取屏幕，请检查录屏权限");
+			return {
+				image: source.thumbnail,
+				rect: display.bounds,
+			};
+		});
+	}
+
+	function start(pinImmediately = false) {
 		if (session || finishing || getRegionPickerBounds()) return;
-		const targets = prepareOverlays();
+		const targets = screen.getAllDisplays();
 		if (!targets.length) return;
+		const desktop = virtualDesktopBounds();
+		const overlay = prepareOverlay(desktop);
+		const { win } = overlay;
+		const own = helper ? [windowHandle(win)] : [];
+		if (helper && owner && !owner.isDestroyed()) own.push(windowHandle(owner));
+		const prevHwnd = helper
+			? windowCommand(helper, "foreground").then((prev) =>
+					prev !== "0" && !own.includes(prev) ? prev : "",
+				)
+			: undefined;
+		let hud: BrowserWindow | undefined;
+		if (
+			owner?.webContents.getURL().includes("windowType=hud-overlay") &&
+			owner.isVisible() &&
+			!owner.isMinimized()
+		) {
+			hud = owner;
+			owner.hide();
+		}
 		const current: Session = {
 			generation: ++generation,
 			autoPin: pinImmediately,
-			shots: [],
-			desktop: desktopBounds(targets.map(({ overlay }) => overlay.bounds)),
+			desktop,
+			overlay,
+			displays: targets.map((display) => display.bounds),
+			prevHwnd,
+			hud,
+			shots: freeze(targets),
 			scale: 1,
-			visible: false,
 			timer: setTimeout(() => {
-				finish();
+				void finish();
 				dialog.showErrorBox("截屏失败", "截屏预览加载超时");
 			}, 10000),
 		};
 		session = current;
-		try {
-			const rects = helper
-				? await Promise.all(
-						targets.map(async ({ display, overlay }) => {
-							return (await overlay.physical) ?? screen.dipToScreenRect(null, display.bounds);
-						}),
-					)
-				: [];
-			const frames = await captureFrames(helper, rects);
-			const sources = frames
-				? []
-				: await desktopCapturer.getSources({
-						types: ["screen"],
-						thumbnailSize: {
-							width: Math.max(
-								...targets.map(({ display }) =>
-									Math.round(display.bounds.width * display.scaleFactor),
-								),
-							),
-							height: Math.max(
-								...targets.map(({ display }) =>
-									Math.round(display.bounds.height * display.scaleFactor),
-								),
-							),
-						},
-					});
-			if (session !== current) return;
-			if (getRegionPickerBounds()) {
-				finish();
-				return;
-			}
-			current.shots = targets.map(({ display, overlay }, index) => {
-				const frame = frames?.[index];
-				if (frame) {
-					const { width, height, bitmap, rgba, complete } = frame;
-					const size = { width, height };
-					async function image() {
-						if (!(await complete)) throw Error("GDI editing frame incomplete");
-						return nativeImage.createFromBitmap(bitmap, size);
-					}
-					return { image, size, rgba, rect: overlay.bounds, overlay, sent: false, painted: false };
-				}
-				const source =
-					sources.find((item) => item.display_id === String(display.id)) ??
-					(targets.length === 1 && sources.length === 1 ? sources[0] : undefined);
-				if (!source || source.thumbnail.isEmpty()) throw Error("无法获取屏幕，请检查录屏权限");
-				return {
-					image: source.thumbnail,
-					size: source.thumbnail.getSize(),
-					rect: overlay.bounds,
-					overlay,
-					sent: false,
-					painted: false,
-				};
+		if (process.platform === "win32") setWindowProbeOverlay(Number(windowHandle(win)));
+		win.setBounds(desktop, false);
+		if (overlay.online) begin(current);
+		win.show();
+		win.focus();
+		void current.shots
+			.then((shots) => {
+				if (session !== current) return;
+				clearTimeout(current.timer);
+				current.scale = Math.max(
+					...shots.flatMap(({ image, rect }) => {
+						const size = image.getSize();
+						return [size.width / rect.width, size.height / rect.height];
+					}),
+				);
+			})
+			.catch((error) => {
+				if (session !== current) return;
+				void finish();
+				dialog.showErrorBox("截屏失败", String(error));
 			});
-			current.scale = Math.max(
-				...current.shots.flatMap(({ size, rect }) => {
-					return [size.width / rect.width, size.height / rect.height];
-				}),
-			);
-			for (const shot of current.shots) sendFrame(shot, current);
-		} catch (error) {
-			if (session !== current) return;
-			finish();
-			throw error;
-		}
-	}
-	function start(pinImmediately = false) {
-		void capture(pinImmediately).catch((error) => dialog.showErrorBox("截屏失败", String(error)));
 	}
 	function bind(shortcut: string, callback: () => void = start) {
 		try {
@@ -705,65 +657,19 @@ export function registerSnips(config: Preferences, main: () => BrowserWindow | n
 
 	async function handleOverlay(overlay: Overlay, cmd: SnipCommand) {
 		const current = session;
-		const shot = current?.shots.find((item) => item.overlay === overlay);
 		if (cmd.action === "overlay-online") {
 			overlay.online = true;
-			if (shot && current && !current.visible) sendFrame(shot, current);
+			if (current?.overlay === overlay) begin(current);
 			return {};
 		}
-		if (!shot || !current) return {};
-		if (cmd.action === "frame-ready") {
-			if (cmd.generation !== current.generation || current.visible || shot.painted || !shot.sent)
-				return {};
-			shot.painted = true;
-			if (current.shots.every((item) => item.painted)) {
-				if (getRegionPickerBounds()) {
-					finish();
-					return {};
-				}
-				clearTimeout(current.timer);
-				if (helper) {
-					const prev = await windowCommand(helper, "foreground");
-					if (current !== session) return {};
-					const own = current.shots.map((item) => windowHandle(item.overlay.win));
-					if (owner && !owner.isDestroyed()) own.push(windowHandle(owner));
-					if (prev && prev !== "0" && !own.includes(prev)) current.prevHwnd = prev;
-				}
-				const cursor = screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
-				const focused = overlays.get(cursor.id) ?? overlay;
-				if (process.platform === "win32") {
-					const hwnd = focused.win.getNativeWindowHandle();
-					setWindowProbeOverlay(
-						hwnd.length >= 8 ? Number(hwnd.readBigUInt64LE()) : hwnd.readUInt32LE(),
-					);
-				}
-				current.visible = true;
-				for (const {
-					overlay: { win },
-				} of current.shots) {
-					win.setOpacity(0);
-					win.showInactive();
-					win.setOpacity(1);
-				}
-				if (
-					owner?.webContents.getURL().includes("windowType=hud-overlay") &&
-					owner.isVisible() &&
-					!owner.isMinimized()
-				) {
-					current.hud = owner;
-					owner.hide();
-				}
-				focused.win.focus();
-			}
-			return {};
-		}
+		if (!current || current.overlay !== overlay) return {};
 		if (cmd.action === "close") {
 			if (cmd.generation === current.generation) await finish();
 			return {};
 		}
-		if (!current.visible || cmd.generation !== current.generation) return {};
+		if (cmd.generation !== current.generation) return {};
 		if (cmd.action === "text-menu" && cmd.reader) return popupTextMenu(overlay.win, cmd.reader);
-		const { rect } = shot;
+		const rect = current.desktop;
 		async function windowAt(x: number, y: number) {
 			if (process.platform !== "win32") return null;
 			const point = screen.dipToScreenPoint({ x, y });
@@ -781,23 +687,15 @@ export function registerSnips(config: Preferences, main: () => BrowserWindow | n
 		}
 
 		function publish(active: Session, candidate: Rectangle | null, settled: boolean) {
-			const index = candidate
-				? toolbarDisplay(
-						candidate,
-						active.shots.map((item) => item.rect),
-					)
-				: -1;
-			active.rect = settled && index < 0 ? undefined : (candidate ?? undefined);
-			active.selected = settled ? active.shots[index]?.overlay : undefined;
-			if (active.composite?.rect !== active.rect) active.composite = undefined;
-			for (const item of active.shots) {
-				sendOverlay(item.overlay, {
-					type: "selection",
-					rect: active.rect ?? null,
-					settled,
-					toolbar: active.selected === item.overlay,
-				});
-			}
+			const valid = !!candidate && toolbarDisplay(candidate, active.displays) >= 0;
+			active.rect = settled && !valid ? undefined : (candidate ?? undefined);
+			active.composite = undefined;
+			sendOverlay(active.overlay, {
+				type: "selection",
+				rect: active.rect ?? null,
+				settled,
+				toolbar: settled && valid,
+			});
 		}
 
 		if (cmd.action === "selection-start" || cmd.action === "selection-gesture") {
@@ -806,7 +704,6 @@ export function registerSnips(config: Preferences, main: () => BrowserWindow | n
 			if (creating === !!current.rect) return {};
 			if (!creating && !/^(move|n|ne|e|se|s|sw|w|nw)$/.test(cmd.edge ?? "")) return {};
 			current.gesture = {
-				overlay,
 				origin:
 					cmd.x === undefined || cmd.y === undefined
 						? screen.getCursorScreenPoint()
@@ -814,11 +711,6 @@ export function registerSnips(config: Preferences, main: () => BrowserWindow | n
 				start: current.rect,
 				edge: cmd.edge,
 			};
-			if (creating) {
-				for (const item of current.shots) {
-					if (item.overlay !== overlay) sendOverlay(item.overlay, { type: "lock", locked: true });
-				}
-			}
 			return {};
 		}
 
@@ -828,7 +720,7 @@ export function registerSnips(config: Preferences, main: () => BrowserWindow | n
 			cmd.action === "selection-release"
 		) {
 			const gesture = current.gesture;
-			if (gesture?.overlay !== overlay) return {};
+			if (!gesture) return {};
 			const point = screen.getCursorScreenPoint();
 			const { origin, start, edge } = gesture;
 			const candidate =
@@ -853,42 +745,16 @@ export function registerSnips(config: Preferences, main: () => BrowserWindow | n
 				result = hit ? intersectRegion(hit, current.desktop) : null;
 			}
 			current.gesture = undefined;
-			if (
-				start &&
-				(!result ||
-					toolbarDisplay(
-						result,
-						current.shots.map((item) => item.rect),
-					) < 0)
-			)
-				result = start;
+			if (start && (!result || toolbarDisplay(result, current.displays) < 0)) result = start;
 			publish(current, result, true);
 			return {};
 		}
 		const r = current.rect;
-		if (!r || current.gesture) return {};
-		if (cmd.action === "ink" && cmd.ink) {
-			for (const item of current.shots) {
-				if (item.overlay !== overlay) sendOverlay(item.overlay, { type: "ink", ink: cmd.ink });
-			}
-			return {};
-		}
-		if (cmd.action === "ink-preview") {
-			for (const item of current.shots) {
-				if (item.overlay !== overlay)
-					sendOverlay(item.overlay, { type: "ink-preview", mark: cmd.mark ?? null });
-			}
-			return {};
-		}
+		if (!r || (current.gesture && cmd.action !== "selection-source")) return {};
 		async function composite(active: Session, region: Rectangle) {
 			if (active.composite?.rect !== region) {
-				const shots: Shot[] = [];
-				for (const item of active.shots) {
-					if (!intersectRegion(item.rect, region)) continue;
-					if (typeof item.image === "function") item.image = await item.image();
-					shots.push({ rect: item.rect, image: item.image });
-				}
-				if (session !== active) throw Error("截屏已结束");
+				const shots = await active.shots;
+				if (session !== active || active.rect !== region) throw Error("截屏区域已更改");
 				active.composite = { rect: region, image: composeSnip(region, shots, active.scale) };
 			}
 			return active.composite.image;
@@ -897,7 +763,6 @@ export function registerSnips(config: Preferences, main: () => BrowserWindow | n
 			const image = await composite(current, r);
 			return { frame: { ...image.getSize(), bitmap: image.toBitmap() } };
 		}
-		if (!current.selected) return {};
 		if (cmd.action === "submit") return submit(overlay.win, cmd);
 		if (
 			cmd.action !== "copy" &&
@@ -916,11 +781,9 @@ export function registerSnips(config: Preferences, main: () => BrowserWindow | n
 		if (current === session && "done" in result && result.done) await finish();
 		return result;
 	}
-
-	// Register IPC before loading the hidden renderers so their online handshake is safe.
-	if (process.platform === "win32" && main())
+	if (main())
 		queueMicrotask(() => {
-			if (main() && !session) prepareOverlays();
+			if (main() && !session) prepareOverlay(virtualDesktopBounds());
 		});
 	ipcMain.handle("snip", async (event, cmd: SnipCommand) => {
 		if (event.sender === main()?.webContents) {

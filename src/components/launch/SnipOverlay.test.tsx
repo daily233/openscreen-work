@@ -16,6 +16,8 @@ function capture(selected = false) {
 		putImageData: vi.fn(),
 	} as unknown as CanvasRenderingContext2D);
 	const snip = vi.fn(async ({ action }: SnipCommand) => {
+		if (action === "selection-source")
+			return { frame: { width: 1, height: 1, bitmap: new Uint8Array(4) } };
 		if (action === "read") return { text: "source" };
 		if (action === "submit") return { text: "translated" };
 		return {};
@@ -32,21 +34,15 @@ function capture(selected = false) {
 	const bounds = { x: 0, y: 0, width: 1200, height: 800 };
 	act(() => {
 		publish({
-			type: "frame",
+			type: "begin",
 			generation: 7,
 			autoPin: false,
 			bounds,
-			desktop: bounds,
-			width: 1200,
-			height: 800,
-			pixelWidth: 1,
-			pixelHeight: 1,
-			bitmap: new Uint8Array(4),
 		});
 		if (selected) publish({ type: "selection", settled: true, toolbar: true, rect: bounds });
 	});
 	const surface = container.querySelector(".snip-surface") as HTMLElement;
-	return { surface, snip };
+	return { surface, snip, publish };
 }
 
 const close = { action: "close", generation: 7 };
@@ -89,4 +85,22 @@ it.each(["提取文字", "翻译"])("prioritizes the %s reader menu over cancell
 	expect(snip).not.toHaveBeenCalledWith(close);
 	fireEvent.contextMenu(surface);
 	expect(snip).toHaveBeenCalledWith(close);
+});
+
+it("keeps the initial drag live and updates the frozen crop during resize", async () => {
+	const { surface, snip, publish } = capture();
+	const rect = { x: 30, y: 40, width: 100, height: 80 };
+	const select = (settled: boolean, width: number) =>
+		publish({ type: "selection", settled, toolbar: settled, rect: { ...rect, width } });
+	act(() => select(false, 100));
+	expect(snip).not.toHaveBeenCalledWith({ action: "selection-source", generation: 7 });
+	await act(async () => select(true, 100));
+	const canvas = surface.querySelector("canvas");
+	expect(canvas?.parentElement?.style.width).toBe("100px");
+	await act(async () => select(false, 160));
+	expect(surface.querySelector("canvas")).not.toBe(canvas);
+	expect(surface.querySelector("canvas")?.parentElement?.style.width).toBe("160px");
+	await act(async () => select(true, 160));
+	fireEvent.doubleClick(surface.querySelector(".outline-emerald-400") as HTMLElement);
+	expect(snip).toHaveBeenCalledWith(expect.objectContaining({ action: "copy", generation: 7 }));
 });

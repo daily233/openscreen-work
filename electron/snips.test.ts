@@ -32,7 +32,8 @@ class TestWindow {
 	setMenuBarVisibility = vi.fn();
 	isDestroyed = () => false;
 	setOpacity = vi.fn();
-	showInactive = vi.fn();
+	show = vi.fn();
+	setContentProtection = vi.fn();
 	focus = vi.fn();
 	isFocused = () => this.focus.mock.calls.length > 0;
 	hide = vi.fn();
@@ -63,6 +64,7 @@ vi.mock("electron", () => ({
 	Menu: { buildFromTemplate: mocks.buildMenu },
 	nativeImage: { createFromDataURL: () => mocks.decoded },
 	screen: {
+		dipToScreenRect: (_: null, rect: unknown) => rect,
 		getCursorScreenPoint: () => mocks.cursor,
 		getDisplayNearestPoint: (point: { x: number }) => (point.x < 0 ? secondary : primary),
 		getAllDisplays: () => [secondary, primary],
@@ -78,7 +80,10 @@ vi.mock("electron", () => ({
 	},
 	ipcMain: { handle: mocks.handle },
 }));
-vi.mock("./regionPicker", () => ({ getRegionPickerBounds: () => null }));
+vi.mock("./regionPicker", () => ({
+	getRegionPickerBounds: () => null,
+	virtualDesktopBounds: () => ({ x: -800, y: 0, width: 2720, height: 1080 }),
+}));
 vi.mock("./regionWindowProbe", () => ({
 	probeWindowAt: vi.fn(),
 	setWindowProbeOverlay: vi.fn(),
@@ -103,88 +108,80 @@ async function capture() {
 	]);
 	registerSnips({ ...defaults }, () => null);
 	mocks.shortcuts.get("F1")?.();
-	const [second, first] = TestWindow.instances;
-	await invoke(second.webContents, { action: "overlay-online" });
+	const [first] = TestWindow.instances;
 	await invoke(first.webContents, { action: "overlay-online" });
-	return { second, first, toPNG };
+	return { first, toPNG };
 }
 
-it("paints both displays before showing either and crops the secondary at its own scale", async () => {
-	const { second, first, toPNG } = await capture();
-	expect(second.options).toMatchObject({
-		...secondary.bounds,
+it("shows one transparent desktop and crops the secondary at its own scale", async () => {
+	const { first, toPNG } = await capture();
+	expect(first.options).toMatchObject({
+		x: -800,
+		y: 0,
+		width: 2720,
+		height: 1080,
+		frame: false,
+		movable: false,
+		resizable: false,
+		skipTaskbar: true,
+		enableLargerThanScreen: true,
+		roundedCorners: false,
+		alwaysOnTop: true,
+		webPreferences: { backgroundThrottling: false },
 		show: false,
 		transparent: true,
 		backgroundColor: "#00000000",
 		hasShadow: false,
-		fullscreenable: false,
 	});
-	expect(first.options).toMatchObject(primary.bounds);
-	expect(first.setAlwaysOnTop).toHaveBeenCalledWith(true, "pop-up-menu");
-	expect(second.setAlwaysOnTop).toHaveBeenCalledWith(true, "pop-up-menu");
+	expect(first.setAlwaysOnTop).toHaveBeenCalledWith(true, "screen-saver");
+	expect(first.setContentProtection).toHaveBeenCalledWith(true);
 	expect(mocks.capture).toHaveBeenCalledWith({
 		types: ["screen"],
 		thumbnailSize: { width: 1920, height: 1080 },
 	});
-	expect(second.webContents.send).toHaveBeenCalledWith(
+	expect(first.webContents.send).toHaveBeenCalledWith(
 		"snip-overlay",
-		expect.objectContaining({
-			type: "frame",
-			pixelWidth: 1200,
-			bitmap: Buffer.from([1, 2, 3, 255]),
-		}),
+		expect.objectContaining({ type: "begin", generation: 1 }),
 	);
 	expect(toPNG).not.toHaveBeenCalled();
-	await invoke(second.webContents, { action: "frame-ready", generation: 1 });
-	await invoke(first.webContents, { action: "frame-ready", generation: 0 });
-	expect(second.showInactive).not.toHaveBeenCalled();
-	expect(first.showInactive).not.toHaveBeenCalled();
-	await invoke(first.webContents, { action: "frame-ready", generation: 1 });
-	expect(second.showInactive).toHaveBeenCalledOnce();
-	expect(first.showInactive).toHaveBeenCalledOnce();
+	expect(first.show).toHaveBeenCalledOnce();
 	expect(first.focus).toHaveBeenCalledOnce();
 	mocks.cursor = { x: -780, y: 10 };
-	await invoke(second.webContents, { action: "selection-start", generation: 1 });
+	await invoke(first.webContents, { action: "selection-start", generation: 1 });
 	mocks.cursor = { x: -580, y: 110 };
-	await invoke(second.webContents, { action: "selection-end", generation: 1 });
-	expect(first.webContents.send).toHaveBeenCalledWith("snip-overlay", {
-		type: "lock",
-		locked: true,
-	});
+	await invoke(first.webContents, { action: "selection-end", generation: 1 });
 	mocks.shortcuts.get("F3")?.();
-	expect(second.webContents.send).toHaveBeenCalledWith("pin-selection");
+	expect(first.webContents.send).toHaveBeenCalledWith("pin-selection");
 	await invoke(first.webContents, { action: "copy", generation: 0 });
 	expect(mocks.copy).not.toHaveBeenCalled();
-	await invoke(second.webContents, { action: "copy", generation: 1 });
+	await invoke(first.webContents, { action: "copy", generation: 1 });
 	expect(mocks.crop).toHaveBeenCalledWith({ x: 30, y: 15, width: 300, height: 150 });
 	expect(mocks.copy).toHaveBeenCalledWith("frozen crop");
-	expect(second.hide).toHaveBeenCalledOnce();
 	expect(first.hide).toHaveBeenCalledOnce();
 
 	mocks.shortcuts.get("F1")?.();
 	await vi.waitFor(() =>
-		expect(second.webContents.send).toHaveBeenCalledWith(
+		expect(first.webContents.send).toHaveBeenCalledWith(
 			"snip-overlay",
-			expect.objectContaining({ type: "frame", generation: 2 }),
+			expect.objectContaining({ type: "begin", generation: 2 }),
 		),
 	);
-	expect(TestWindow.instances).toHaveLength(2);
+	expect(TestWindow.instances).toHaveLength(1);
+	expect(first.show).toHaveBeenCalledTimes(2);
 	await invoke(first.webContents, { action: "close", generation: 2 });
 	expect(first.hide).toHaveBeenCalledTimes(2);
 });
 
 it("locks pin size during repeated moves and resets to the source at 150% scale", async () => {
-	const { second, first } = await capture();
-	await invoke(second.webContents, { action: "frame-ready", generation: 1 });
-	await invoke(first.webContents, { action: "frame-ready", generation: 1 });
+	const { first } = await capture();
 	mocks.cursor = { x: -780, y: 20 };
-	await invoke(second.webContents, { action: "selection-start", generation: 1 });
+	await invoke(first.webContents, { action: "selection-start", generation: 1 });
 	mocks.cursor = { x: -230, y: 264 };
-	await invoke(second.webContents, { action: "selection-end", generation: 1 });
+	await invoke(first.webContents, { action: "selection-end", generation: 1 });
 	const image = "data:image/png;base64,fixture";
 	const rect = { x: 20, y: 20, width: 550, height: 244 };
-	await invoke(second.webContents, { action: "pin", image, generation: 1 });
-	const send = (cmd: SnipCommand) => invoke(TestWindow.instances[2].webContents, cmd);
+	await invoke(first.webContents, { action: "pin", image, generation: 1 });
+	const send = (cmd: SnipCommand) => invoke(TestWindow.instances[1].webContents, cmd);
 	await send({ action: "resize", rect: { ...rect, width: 551, height: 245 } });
 	for (let x = 0; x < 30; x++) {
 		await send({ action: "move", x, y: 100 });
@@ -208,53 +205,33 @@ it("locks pin size during repeated moves and resets to the source at 150% scale"
 	);
 });
 
-it("broadcasts a global rectangle while dragging and moves the toolbar across displays", async () => {
-	const { second, first } = await capture();
+it("drags and moves a global selection across displays", async () => {
+	const { first } = await capture();
 	async function command(window: TestWindow, action: SnipCommand["action"], edge?: string) {
 		await invoke(window.webContents, { action, generation: 1, edge });
 	}
-	await command(second, "frame-ready");
-	await command(first, "frame-ready");
 	mocks.cursor = { x: -100, y: 50 };
-	await command(second, "selection-start");
+	await command(first, "selection-start");
 	mocks.cursor = { x: 200, y: 250 };
-	await command(second, "selection-move");
+	await command(first, "selection-move");
 	const rect = { x: -100, y: 50, width: 300, height: 200 };
-	for (const window of [first, second]) {
-		expect(window.webContents.send).toHaveBeenLastCalledWith("snip-overlay", {
-			type: "selection",
-			rect,
-			settled: false,
-			toolbar: false,
-		});
-	}
-	await command(second, "selection-end");
+	expect(first.webContents.send).toHaveBeenLastCalledWith("snip-overlay", {
+		type: "selection",
+		rect,
+		settled: false,
+		toolbar: false,
+	});
+	await command(first, "selection-end");
 	expect(first.webContents.send).toHaveBeenLastCalledWith("snip-overlay", {
 		type: "selection",
 		rect,
 		settled: true,
 		toolbar: true,
 	});
-	const ink = {
-		history: [[]],
-		index: 0,
-		tool: "brush",
-		color: "#ff4949",
-		width: 4,
-		fontSize: 20,
-		font: "system",
-		bold: false,
-	} as const;
-	const shared = { ...ink, history: [[]] };
-	await invoke(first.webContents, { action: "ink", generation: 1, ink: shared });
-	expect(second.webContents.send).toHaveBeenLastCalledWith("snip-overlay", {
-		type: "ink",
-		ink: shared,
-	});
 	await command(first, "selection-gesture", "move");
 	mocks.cursor = { x: -100, y: 250 };
 	await command(first, "selection-end");
-	expect(second.webContents.send).toHaveBeenLastCalledWith("snip-overlay", {
+	expect(first.webContents.send).toHaveBeenLastCalledWith("snip-overlay", {
 		type: "selection",
 		rect: { ...rect, x: -400 },
 		settled: true,
@@ -263,20 +240,21 @@ it("broadcasts a global rectangle while dragging and moves the toolbar across di
 	await command(first, "close");
 });
 
-it("restores foreground before hiding both overlays and redraws afterwards", async () => {
+it("shows before GDI resolves and restores foreground around hide", async () => {
 	vi.stubGlobal("process", Object.create(process, { resourcesPath: { value: "/resources" } }));
 	const exists = vi.spyOn(fs, "existsSync").mockImplementation((file) => {
 		return String(file).endsWith("snip-gdi.exe");
 	});
 	const configure = vi.spyOn(gdi, "configureOverlay").mockResolvedValue(primary.bounds);
-	const frames = vi.spyOn(gdi, "captureFrames").mockResolvedValue(undefined);
+	const frames = vi.spyOn(gdi, "captureFrames").mockReturnValue(new Promise(() => {}));
 	const command = vi.spyOn(gdi, "windowCommand").mockResolvedValue("123");
 	try {
-		const { first, second } = await capture();
-		await vi.waitFor(() => expect(first.webContents.send).toHaveBeenCalled());
-		expect(configure).toHaveBeenCalledTimes(2);
-		await invoke(first.webContents, { action: "frame-ready", generation: 1 });
-		await invoke(second.webContents, { action: "frame-ready", generation: 1 });
+		const { first } = await capture();
+		expect(configure).not.toHaveBeenCalled();
+		expect(frames).toHaveBeenCalledOnce();
+		expect(first.show).toHaveBeenCalledOnce();
+		expect(frames.mock.invocationCallOrder[0]).toBeLessThan(first.show.mock.invocationCallOrder[0]);
+		expect(first.setOpacity).not.toHaveBeenCalled();
 		await invoke(first.webContents, { action: "close", generation: 1 });
 		expect(command.mock.calls.map((args) => args.slice(1))).toEqual([
 			["foreground"],
@@ -284,18 +262,9 @@ it("restores foreground before hiding both overlays and redraws afterwards", asy
 			["redraw", "123"],
 		]);
 		const [before, restore, redraw] = command.mock.invocationCallOrder;
-		for (const win of [first, second]) {
-			expect(win.setOpacity.mock.calls).toEqual([[0], [1], [0]]);
-			const [invisible, reveal, conceal] = win.setOpacity.mock.invocationCallOrder;
-			const [show] = win.showInactive.mock.invocationCallOrder;
-			expect(invisible).toBeLessThan(show);
-			expect(show).toBeLessThan(reveal);
-			expect(reveal).toBeLessThan(conceal);
-			expect(conceal).toBeLessThan(win.hide.mock.invocationCallOrder[0]);
-			expect(before).toBeLessThan(win.showInactive.mock.invocationCallOrder[0]);
-			expect(restore).toBeLessThan(win.hide.mock.invocationCallOrder[0]);
-			expect(redraw).toBeGreaterThan(win.hide.mock.invocationCallOrder[0]);
-		}
+		expect(before).toBeLessThan(first.show.mock.invocationCallOrder[0]);
+		expect(restore).toBeLessThan(first.hide.mock.invocationCallOrder[0]);
+		expect(redraw).toBeGreaterThan(first.hide.mock.invocationCallOrder[0]);
 	} finally {
 		command.mockRestore();
 		frames.mockRestore();
@@ -308,10 +277,7 @@ it.each([
 	"",
 	"译文",
 ])("copies reader text without ending capture (translation: %s)", async (translated) => {
-	const { first, second } = await capture();
-	await vi.waitFor(() => expect(first.webContents.send).toHaveBeenCalled());
-	for (const win of [first, second])
-		await invoke(win.webContents, { action: "frame-ready", generation: 1 });
+	const { first } = await capture();
 	mocks.buildMenu.mockReturnValue({ popup: mocks.popup });
 	const reply = invoke(first.webContents, {
 		action: "text-menu",

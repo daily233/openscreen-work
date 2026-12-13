@@ -1,3 +1,4 @@
+import { Eye, EyeOff } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import type { Preferences, SnipCommand, SnipState } from "../electron/snipCore";
 import "./snip.css";
@@ -17,6 +18,7 @@ export function SnipWindow() {
 	const [state, setState] = useState<SnipState>();
 	const [config, setConfig] = useState<Preferences>();
 	const [status, setStatus] = useState("");
+	const [visible, setVisible] = useState({ key: false, token: false });
 	const fail = useCallback((error: unknown) => setStatus(String(error)), []);
 	useEffect(() => {
 		void send({ action: "init" })
@@ -53,20 +55,32 @@ export function SnipWindow() {
 						change={(model) => setConfig({ ...config, model })}
 					/>
 				) : (
-					<label key={key}>
-						{label}
-						<input
-							type={key === "key" || key === "token" ? "password" : "text"}
-							value={config[key]}
-							placeholder={placeholder}
-							onChange={(e) =>
-								setConfig({
-									...config,
-									[key]: key === "key" ? e.target.value : e.target.value.trim(),
-								})
-							}
-						/>
-					</label>
+					<div key={key} className="snip-field">
+						<label htmlFor={key}>{label}</label>
+						<div className="snip-value">
+							<input
+								id={key}
+								type={(key === "key" || key === "token") && !visible[key] ? "password" : "text"}
+								value={config[key]}
+								placeholder={placeholder}
+								onChange={(e) =>
+									setConfig({
+										...config,
+										[key]: key === "key" ? e.target.value : e.target.value.trim(),
+									})
+								}
+							/>
+							{(key === "key" || key === "token") && (
+								<button
+									type="button"
+									aria-label={`${visible[key] ? "隐藏" : "显示"} ${label}`}
+									onClick={() => setVisible((old) => ({ ...old, [key]: !old[key] }))}
+								>
+									{visible[key] ? <EyeOff size={16} /> : <Eye size={16} />}
+								</button>
+							)}
+						</div>
+					</div>
 				),
 			)}
 			<p>
