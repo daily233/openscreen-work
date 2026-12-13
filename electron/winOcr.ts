@@ -109,7 +109,8 @@ export function worker(command: () => string[]) {
 	}
 	return (file: string) => {
 		const result = queue.then(async () => {
-			const proc = (child ??= start());
+			child ??= start();
+			const proc = child;
 			const reply = await new Promise<string>((resolve) => {
 				const timer = setTimeout(() => {
 					child = undefined;

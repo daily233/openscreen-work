@@ -213,8 +213,7 @@ export function registerSnips(config: Preferences, main: () => BrowserWindow | n
 		else start(true);
 	}
 
-	async function capture(pinImmediately: boolean) {
-		if (session || getRegionPickerBounds()) return;
+	function prepareOverlays() {
 		const mainWindow = main();
 		if (mainWindow && mainWindow !== owner) {
 			owner = mainWindow;
@@ -225,7 +224,11 @@ export function registerSnips(config: Preferences, main: () => BrowserWindow | n
 				for (const { win } of overlays.values()) win.destroy();
 			});
 		}
-		const targets = syncOverlays();
+		return syncOverlays();
+	}
+	async function capture(pinImmediately: boolean) {
+		if (session || getRegionPickerBounds()) return;
+		const targets = prepareOverlays();
 		if (!targets.length) return;
 		const current: Session = {
 			generation: ++generation,
@@ -688,7 +691,11 @@ export function registerSnips(config: Preferences, main: () => BrowserWindow | n
 				}
 				current.visible = true;
 				for (const item of current.shots) item.overlay.win.showInactive();
-				if (owner?.isVisible() && !owner.isMinimized()) {
+				if (
+					owner?.webContents.getURL().includes("windowType=hud-overlay") &&
+					owner.isVisible() &&
+					!owner.isMinimized()
+				) {
 					current.hud = owner;
 					owner.hide();
 				}
@@ -848,6 +855,11 @@ export function registerSnips(config: Preferences, main: () => BrowserWindow | n
 		return result;
 	}
 
+	// Register IPC before loading the hidden renderers so their online handshake is safe.
+	if (process.platform === "win32" && main())
+		queueMicrotask(() => {
+			if (main() && !session) prepareOverlays();
+		});
 	ipcMain.handle("snip", async (event, cmd: SnipCommand) => {
 		if (event.sender === main()?.webContents) {
 			if (cmd.action === "start") start();

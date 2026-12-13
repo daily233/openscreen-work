@@ -6,7 +6,7 @@ export function engineFor(config: Preferences) {
 
 export function numbered(text: string, count: number) {
 	const results = Array<string>(count).fill("");
-	const markers = [...text.matchAll(/[\[【［]\s*(\d+)\s*[\]】］]/g)];
+	const markers = [...text.matchAll(/[[【［]\s*(\d+)\s*[\]】］]/g)];
 	if (!markers.length && count === 1) return [text.trim()];
 	markers.forEach((marker, i) => {
 		const index = Number(marker[1]) - 1;

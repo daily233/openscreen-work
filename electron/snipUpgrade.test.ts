@@ -44,3 +44,23 @@ it("streams split SSE lines in a single numbered batch", async () => {
 	expect(update).toHaveBeenCalledWith(["你", ""]);
 	expect(request).toHaveBeenCalledTimes(1);
 });
+it("maps a reordered fast response without sending model credentials", async () => {
+	const request = vi.fn<typeof fetch>().mockResolvedValue(
+		Response.json([
+			[
+				["【2】世界", null],
+				["[1]你好", null],
+			],
+		]),
+	);
+	expect(
+		await translateBatch(
+			["hello", "world"],
+			{ ...defaults, base: "https://example.org", model: "test", key: "secret", engine: "fast" },
+			vi.fn(),
+			request,
+		),
+	).toEqual(["你好", "世界"]);
+	expect(request).toHaveBeenCalledTimes(1);
+	expect(request.mock.calls[0][1]?.headers).toBeUndefined();
+});
