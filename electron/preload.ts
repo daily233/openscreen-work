@@ -125,6 +125,14 @@ contextBridge.exposeInMainWorld("electronAPI", {
 	setHudOverlayIgnoreMouseEvents: (ignore: boolean) => {
 		ipcRenderer.send("hud-overlay-ignore-mouse-events", ignore);
 	},
+	onHudOverlayDock: (callback: (edge: import("./hudWindowBounds").HudEdge | null) => void) => {
+		const listener = (
+			_event: Electron.IpcRendererEvent,
+			edge: import("./hudWindowBounds").HudEdge | null,
+		) => callback(edge);
+		ipcRenderer.on("hud-overlay-dock", listener);
+		return () => ipcRenderer.removeListener("hud-overlay-dock", listener);
+	},
 	onHudOverlayCursor: (callback: (x: number, y: number) => void) => {
 		const listener = (_e: Electron.IpcRendererEvent, x: number, y: number) => callback(x, y);
 		ipcRenderer.on("hud-overlay-cursor", listener);

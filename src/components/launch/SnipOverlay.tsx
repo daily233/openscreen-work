@@ -242,6 +242,30 @@ export function SnipOverlay() {
 	return (
 		<div
 			className="snip-surface fixed inset-0 cursor-crosshair touch-none select-none overflow-hidden"
+			onMouseDownCapture={(event) => {
+				// Keep the editor focused until contextmenu can commit it on an outside click.
+				if (
+					event.button === 2 &&
+					document.activeElement instanceof HTMLInputElement &&
+					document.activeElement.type === "text" &&
+					event.target !== document.activeElement
+				)
+					event.preventDefault();
+			}}
+			onContextMenu={(event) => {
+				if (event.target instanceof HTMLInputElement && event.target.type === "text") return;
+				event.preventDefault();
+				const editor = document.activeElement;
+				if (
+					editor instanceof HTMLInputElement &&
+					editor.type === "text" &&
+					event.currentTarget.contains(editor)
+				) {
+					editor.blur();
+					return;
+				}
+				if (display) cancel();
+			}}
 			onPointerDown={(event) => {
 				if (!display || locked || confirmed || creating.current !== null || event.button !== 0)
 					return;

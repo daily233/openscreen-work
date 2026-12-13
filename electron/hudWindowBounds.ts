@@ -23,7 +23,7 @@ import {
 	type DisplayWorkArea,
 	type EditorWindowRect,
 } from "./editorWindowState";
-import { snapBarToEdges } from "./hudWindowPlacement";
+import { HUD_SNAP_THRESHOLD, snapBarToEdges } from "./hudWindowPlacement";
 
 /** The HUD's own floor, matching `minWidth`/`minHeight` at construction. */
 export const HUD_WINDOW_MIN = { width: 120, height: 80 };
@@ -228,4 +228,43 @@ export function hudDragDestination(input: {
 	const y = Math.round(input.origin.y + input.deltaY) | 0;
 
 	return { ...input.bounds, x, y };
+}
+
+export type HudEdge = "left" | "right" | "top" | "bottom";
+
+// Resolve the nearest edge before rounding the native position, including at corners.
+export function hudDockEdge(bar: EditorWindowRect, area: DisplayWorkArea): HudEdge | null {
+	const gaps = {
+		left: Math.abs(bar.x - area.x),
+		right: Math.abs(bar.x + bar.width - area.x - area.width),
+		top: Math.abs(bar.y - area.y),
+		bottom: Math.abs(bar.y + bar.height - area.y - area.height),
+	};
+	let nearest: HudEdge | null = null;
+	for (const edge of Object.keys(gaps) as HudEdge[]) {
+		if (gaps[edge] <= HUD_SNAP_THRESHOLD && (!nearest || gaps[edge] < gaps[nearest]))
+			nearest = edge;
+	}
+	return nearest;
+}
+
+// Preserve the dock across layout changes without moving the perpendicular axis.
+export function dockHudBounds(
+	bounds: EditorWindowRect,
+	content: HudContentRect | null,
+	area: DisplayWorkArea,
+	edge: HudEdge | null,
+) {
+	if (!edge || !content) return bounds;
+	const { x, y, width, height } = content;
+	switch (edge) {
+		case "left":
+			return { ...bounds, x: Math.round(area.x - x) };
+		case "right":
+			return { ...bounds, x: Math.round(area.x + Math.max(0, area.width - width) - x) };
+		case "top":
+			return { ...bounds, y: Math.round(area.y - y) };
+		case "bottom":
+			return { ...bounds, y: Math.round(area.y + Math.max(0, area.height - height) - y) };
+	}
 }

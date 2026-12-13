@@ -496,6 +496,7 @@ export function SnipSelection({
 				}}
 				data-move-pin={pin && !tool && !crop && !reading ? "true" : undefined}
 				onContextMenu={async (e) => {
+					if (!reading && !pin) return;
 					e.preventDefault();
 					e.stopPropagation();
 					if (reading) {
