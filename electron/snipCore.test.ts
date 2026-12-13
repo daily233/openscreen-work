@@ -139,7 +139,7 @@ it("reports provider rejection details", async () => {
 		.fn<typeof fetch>()
 		.mockResolvedValue(Response.json({ error: { message: "invalid key" } }, { status: 401 }));
 	await expect(discoverModels(custom.base, custom.key, request)).rejects.toThrow(
-		"HTTP 401 · invalid key",
+		"HTTP 401 invalid key",
 	);
 });
 

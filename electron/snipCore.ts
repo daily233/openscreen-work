@@ -311,11 +311,15 @@ export async function providerRequest(
 }
 
 export async function providerError(response: Response) {
-	const body = await response.json().catch(() => null);
-	const message = body?.error?.message;
-	return Error(
-		"HTTP " + response.status + (typeof message === "string" ? " · " + message.slice(0, 500) : ""),
-	);
+	const text = (await response.text()).trim();
+	let message = text;
+	try {
+		const detail = JSON.parse(text)?.error?.message;
+		if (typeof detail === "string") message = detail;
+	} catch {
+		// Relays also return plain-text errors such as "503 busy".
+	}
+	return Error("HTTP " + response.status + (message ? " " + message.slice(0, 500) : ""));
 }
 
 export async function discoverModels(
