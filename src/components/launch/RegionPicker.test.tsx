@@ -56,12 +56,27 @@ it("switches hints when the same picker is reused for a screenshot and a recordi
 });
 
 it("keeps a frozen selection through translation, comparison and pinning", async () => {
-	let reset: ((mode: "snip") => void) | undefined;
+	let reset: ((mode: "snip" | "record") => void) | undefined;
 	const copyToClipboard = vi.fn(async () => undefined);
+	const revokeObjectURL = vi.fn();
+	class TestURL extends URL {
+		static createObjectURL = () => "blob:frozen";
+		static revokeObjectURL = revokeObjectURL;
+	}
+	vi.stubGlobal("URL", TestURL);
+	const decode = vi.fn(async () => undefined);
+	const originalDecode = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, "decode");
+	Object.defineProperty(HTMLImageElement.prototype, "decode", {
+		configurable: true,
+		value: decode,
+	});
 	const regionPickerCancel = vi.fn();
 	const snip = vi.fn(async ({ action }: { action: string }) => {
 		if (action === "init")
-			return { frames: [{ x: 0, y: 0, width: 800, height: 600, url: "frozen.png" }] };
+			return {
+				generation: 5,
+				frames: [{ x: 0, y: 0, width: 800, height: 600, png: new Uint8Array([1]) }],
+			};
 		if (action === "read") return { text: "hello" };
 		if (action === "submit") return { text: "你好" };
 		return { done: true };
@@ -77,8 +92,9 @@ it("keeps a frozen selection through translation, comparison and pinning", async
 	const view = render(<RegionPicker />);
 	act(() => reset?.("snip"));
 	await waitFor(() =>
-		expect(view.container.querySelector("img")).toHaveAttribute("src", "frozen.png"),
+		expect(view.container.querySelector("img")).toHaveAttribute("src", "blob:frozen"),
 	);
+	await waitFor(() => expect(snip).toHaveBeenCalledWith({ action: "frame-ready", generation: 5 }));
 	const picker = view.container.firstElementChild as HTMLElement;
 	fireEvent.mouseDown(picker, { clientX: 20, clientY: 50 });
 	fireEvent.mouseUp(picker, { clientX: 400, clientY: 300 });
@@ -108,4 +124,9 @@ it("keeps a frozen selection through translation, comparison and pinning", async
 		action: "pin",
 		rect: { x: 20, y: 50, width: 380, height: 250 },
 	});
+	act(() => reset?.("record"));
+	expect(view.container.querySelector("img")).toBeNull();
+	expect(revokeObjectURL).toHaveBeenCalledWith("blob:frozen");
+	if (originalDecode) Object.defineProperty(HTMLImageElement.prototype, "decode", originalDecode);
+	else Reflect.deleteProperty(HTMLImageElement.prototype, "decode");
 });

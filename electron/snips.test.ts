@@ -50,6 +50,8 @@ vi.mock("./regionPicker", () => ({
 	getRegionPickerBounds: () =>
 		mocks.open.mock.calls.length ? { x: -800, y: 0, width: 800, height: 600 } : null,
 	openRegionPicker: mocks.open,
+	getRegionPickerGeneration: () => 1,
+	showSnipPicker: (generation: number) => generation === 1,
 }));
 it("freezes before opening the picker and copies the original pixels at display scale", async () => {
 	let finish: () => void = () => undefined;
@@ -64,7 +66,7 @@ it("freezes before opening the picker and copies the original pixels at display 
 				isEmpty: () => false,
 				getSize: () => ({ width: 1200, height: 900 }),
 				crop: mocks.crop,
-				toDataURL: () => "still",
+				toPNG: () => Buffer.from("still"),
 			},
 		},
 	]);
@@ -75,8 +77,13 @@ it("freezes before opening the picker and copies the original pixels at display 
 	expect(mocks.capture).toHaveBeenCalledBefore(mocks.open);
 	expect(await invoke({ action: "init" })).toMatchObject({
 		autoPin: false,
-		frames: [{ x: 0, url: "still" }],
+		generation: 1,
+		frames: [{ x: 0, png: Buffer.from("still") }],
 	});
+	await invoke({ action: "frame-ready", generation: 0 });
+	mocks.shortcuts.get("F3")?.();
+	expect(mocks.sender.send).not.toHaveBeenCalled();
+	await invoke({ action: "frame-ready", generation: 1 });
 	mocks.shortcuts.get("F3")?.();
 	expect(mocks.sender.send).toHaveBeenCalledWith("pin-selection");
 	await invoke({ action: "copy", rect: { x: 20, y: 10, width: 200, height: 100 } });
@@ -84,6 +91,7 @@ it("freezes before opening the picker and copies the original pixels at display 
 	expect(mocks.crop).toHaveBeenCalledWith({ x: 30, y: 15, width: 300, height: 150 });
 	expect(mocks.copy).toHaveBeenCalledWith("frozen crop");
 	finish();
+	await vi.waitFor(async () => expect(await invoke({ action: "init" })).toEqual({}));
 });
 
 it("locks pin size during repeated moves and resets to the source at 150% scale", async () => {
@@ -103,6 +111,7 @@ it("locks pin size during repeated moves and resets to the source at 150% scale"
 	const invoke = mocks.handle.mock.calls[0][1];
 	const image = "data:image/png;base64,fixture";
 	const rect = { x: 20, y: 20, width: 550, height: 244 };
+	await invoke({ sender: mocks.sender }, { action: "frame-ready", generation: 1 });
 	await invoke({ sender: mocks.sender }, { action: "pin", image, rect });
 	const send = (cmd: SnipCommand) => invoke({ sender: { id: 11 } }, cmd);
 	await send({ action: "resize", rect: { ...rect, width: 551, height: 245 } });

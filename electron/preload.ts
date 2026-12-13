@@ -558,6 +558,20 @@ contextBridge.exposeInMainWorld("electronAPI", {
 		ipcRenderer.on("pin-selection", handler);
 		return () => ipcRenderer.removeListener("pin-selection", handler);
 	},
+	onPinToolbarState: (callback: (state: import("./snipCore").PinToolbarState) => void) => {
+		const handler = (
+			_event: Electron.IpcRendererEvent,
+			state: import("./snipCore").PinToolbarState,
+		) => callback(state);
+		ipcRenderer.on("pin-toolbar-state", handler);
+		return () => ipcRenderer.removeListener("pin-toolbar-state", handler);
+	},
+	onPinControl: (callback: (control: import("./snipCore").PinControl) => void) => {
+		const handler = (_event: Electron.IpcRendererEvent, control: import("./snipCore").PinControl) =>
+			callback(control);
+		ipcRenderer.on("pin-control", handler);
+		return () => ipcRenderer.removeListener("pin-control", handler);
+	},
 	snip: (cmd: import("./snipCore").SnipCommand) => ipcRenderer.invoke("snip", cmd),
 	/** The picker's two answers, called from its own window. */
 	regionPickerConfirm: (rect: { x: number; y: number; width: number; height: number }) =>

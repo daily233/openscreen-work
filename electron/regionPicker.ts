@@ -44,6 +44,20 @@ export function activePicker() {
 	return settlePick ? pickerWindow : null;
 }
 let pickerGeneration = 0;
+let awaitingFrame = false;
+let frameTimeout: ReturnType<typeof setTimeout> | undefined;
+
+export function showSnipPicker(generation: number): boolean {
+	const win = activePicker();
+	if (!awaitingFrame || generation !== pickerGeneration || !win || win.isDestroyed()) {
+		return false;
+	}
+	awaitingFrame = false;
+	clearTimeout(frameTimeout);
+	win.show();
+	win.focus();
+	return true;
+}
 
 export function getRegionPickerGeneration(): number {
 	return pickerGeneration;
@@ -75,12 +89,15 @@ function finish(rect: RegionRect | null) {
 	settlePick = null;
 	const win = pickerWindow;
 	pickerBounds = null;
+	awaitingFrame = false;
+	clearTimeout(frameTimeout);
 	setWindowProbeOverlay(null);
 	if (win && !win.isDestroyed()) {
 		// Hide, never destroy: a full-desktop transparent window being created and torn down is a
 		// DWM repaint of every monitor (visible as a flicker), and creating it again costs the
 		// renderer load all over. Hidden, it takes no clicks and draws nothing.
 		win.hide();
+		win.webContents.send("region-picker-reset", "record");
 	}
 	resolve?.(rect);
 }
@@ -113,13 +130,17 @@ export function openRegionPicker(mode: "record" | "snip" = "record"): Promise<Re
 	return new Promise((resolve) => {
 		settlePick = resolve;
 		pickerBounds = desktop;
+		awaitingFrame = mode === "snip";
+		if (awaitingFrame) frameTimeout = setTimeout(() => finish(null), 10000);
 		if (pickerWindow && !pickerWindow.isDestroyed()) {
 			// Warm reuse: same window, new bounds, no window construction and no DWM repaint.
 			pickerWindow.setBounds(desktop, false);
 			setWindowProbeOverlay(getRegionPickerHandle());
 			pickerWindow.webContents.send("region-picker-reset", mode);
-			pickerWindow.show();
-			pickerWindow.focus();
+			if (!awaitingFrame) {
+				pickerWindow.show();
+				pickerWindow.focus();
+			}
 			return;
 		}
 		const win = new BrowserWindow({
@@ -143,6 +164,7 @@ export function openRegionPicker(mode: "record" | "snip" = "record"): Promise<Re
 				preload: path.join(__dirname, "preload.mjs"),
 				nodeIntegration: false,
 				contextIsolation: true,
+				backgroundThrottling: false,
 			},
 		});
 		win.setBounds(desktop, false);
@@ -164,7 +186,7 @@ export function openRegionPicker(mode: "record" | "snip" = "record"): Promise<Re
 			});
 		}
 		win.once("ready-to-show", () => {
-			if (pickerWindow !== win || !settlePick) return;
+			if (pickerWindow !== win || !settlePick || mode === "snip") return;
 			win.show();
 			win.focus();
 		});
@@ -231,7 +253,8 @@ export function registerRegionPickerIpc(): void {
 			process.platform === "win32" ? screen.dipToScreenRect(null, visualDip) : visualDip;
 		finish({ ...physical, displayId: display.id, visual });
 	});
-	ipcMain.handle("region-picker-cancel", () => {
+	ipcMain.handle("region-picker-cancel", (event) => {
+		if (event.sender !== activePicker()?.webContents) return;
 		logRegion("cancel");
 		finish(null);
 	});

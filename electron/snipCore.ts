@@ -1,16 +1,17 @@
 export const releaseRepo = "daily233/openscreen-work";
-export const rollingRelease = "https://github.com/" + releaseRepo + "/releases/tag/win-x64-latest";
+export const rollingRelease = "https://github.com/" + releaseRepo + "/releases/latest";
 export const defaults = {
 	shortcut: "F1",
 	pinShortcut: "F3",
 	base: "",
 	key: "",
 	model: "",
-	mirror: "https://ghfast.top/",
 	token: "",
 };
 export type Preferences = typeof defaults;
 export const pinScale = (value: number) => Math.min(4, Math.max(0.25, value));
+export const releaseMirrors = ["https://ghfast.top/", "https://gh-proxy.com/", ""];
+
 export function mirrored(prefix: string, url: string) {
 	return prefix ? prefix.replace(/\/+$/, "") + "/" + url : url;
 }
@@ -32,7 +33,7 @@ export async function translate(source: string, config: Preferences, request = f
 	const providers = [];
 	if (config.base && config.model)
 		providers.push(async () => {
-			const data = await json(config.base.replace(/\/+$/, "") + "/chat/completions", {
+			const data = await json(providerEndpoint(config.base, "/chat/completions").href, {
 				method: "POST",
 				headers: {
 					"Content-Type": "application/json",
@@ -77,7 +78,55 @@ export async function translate(source: string, config: Preferences, request = f
 	}
 	throw Error("翻译失败，请检查网络或 API 设置");
 }
-export type SnipMode = "pin" | "settings";
+export const annotationFonts = {
+	system: 'system-ui, "Microsoft YaHei", sans-serif',
+	yahei: '"Microsoft YaHei", sans-serif',
+	simhei: "SimHei, sans-serif",
+	simsun: "SimSun, serif",
+	mono: "monospace",
+};
+
+export type AnnotationFont = keyof typeof annotationFonts;
+export type SnipTool = import("../src/components/launch/snipDrawing").Tool;
+export type PinAction =
+	| "copy"
+	| "save"
+	| "pin"
+	| "translate"
+	| "ocr"
+	| "done"
+	| "close"
+	| "crop"
+	| "flipX"
+	| "flipY"
+	| "rotate"
+	| "toolbar";
+
+export interface PinToolbarState {
+	visible: boolean;
+	tool: SnipTool | null;
+	color: string;
+	width: number;
+	fontSize: number;
+	font: AnnotationFont;
+	bold: boolean;
+	canUndo: boolean;
+	canRedo: boolean;
+	crop: boolean;
+	translation: boolean;
+	comparison: boolean;
+}
+
+export type PinControl =
+	| { action: "run"; value: PinAction }
+	| { action: "select"; value: SnipTool | null }
+	| { action: "color"; value: string }
+	| { action: "width" | "fontSize"; value: number }
+	| { action: "font"; value: AnnotationFont }
+	| { action: "bold"; value: boolean }
+	| { action: "copyText" | "back" | "toggle" | "undo" | "redo" };
+
+export type SnipMode = "pin" | "settings" | "pin-toolbar";
 export interface SnipState {
 	mode: SnipMode;
 	image?: string;
@@ -85,12 +134,19 @@ export interface SnipState {
 }
 export interface SnipCommand {
 	image?: string;
+	generation?: number;
 	zoom?: number;
 	enabled?: boolean;
+	toolbarState?: PinToolbarState;
+	control?: PinControl;
 	provider?: { base: string; key: string };
 	rect?: import("electron").Rectangle;
 	action:
 		| "start"
+		| "frame-ready"
+		| "pin-menu"
+		| "pin-toolbar-state"
+		| "pin-control"
 		| "models"
 		| "shadow"
 		| "replace"
@@ -117,32 +173,45 @@ export interface SnipCommand {
 export type SnipApi = (command: SnipCommand) => Promise<{
 	autoPin?: boolean;
 	models?: string[];
-	frames?: Array<import("electron").Rectangle & { url: string }>;
+	frames?: Array<import("electron").Rectangle & { png: Uint8Array }>;
+	generation?: number;
 	done?: boolean;
 	state?: SnipState;
+	toolbarState?: PinToolbarState;
 	text?: string;
 }>;
+
+function providerEndpoint(base: string, endpoint: string) {
+	const url = new URL(base.trim());
+	if (url.protocol !== "https:" || url.username || url.password || url.search || url.hash) {
+		throw Error("请填写 HTTPS 地址");
+	}
+	const path = url.pathname.replace(/\/+$/, "").replace(/\/chat\/completions$/, "");
+	url.pathname = (path || "/v1") + endpoint;
+	return url;
+}
 
 export async function discoverModels(
 	base: string,
 	key: string,
 	request = fetch,
 ): Promise<string[]> {
-	const url = new URL(base);
-	if (url.protocol !== "https:" || url.username || url.password || url.search || url.hash || !key)
-		throw Error("请填写 HTTPS 地址和 API Key");
-	url.pathname = url.pathname.replace(/\/+$/, "") + "/models";
+	if (!key.trim()) throw Error("请输入 API Key");
+	const url = providerEndpoint(base, "/models");
 	const response = await request(url.href, {
 		method: "GET",
 		headers: { Authorization: "Bearer " + key },
 		redirect: "error",
 		signal: AbortSignal.timeout(10000),
 	});
-	if (!response.ok) throw Error(String(response.status));
+	if (!response.ok) throw Error("HTTP " + response.status);
 	const body = await response.json();
-	if (!Array.isArray(body?.data)) return [];
+	const entries = Array.isArray(body?.data) ? body.data : body?.models;
+	if (!Array.isArray(entries)) throw Error("API 未返回有效的模型列表");
 	const models = new Set<string>();
-	for (const item of body.data)
-		if (typeof item?.id === "string" && item.id.trim()) models.add(item.id.trim());
+	for (const item of entries) {
+		const id = typeof item === "string" ? item : (item?.id ?? item?.name);
+		if (typeof id === "string" && id.trim()) models.add(id.trim());
+	}
 	return [...models].sort();
 }

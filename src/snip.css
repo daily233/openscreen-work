@@ -98,3 +98,56 @@
 .snip-icon:disabled {
 	opacity: 0.36;
 }
+
+.snip-tool-options {
+	position: absolute;
+	z-index: 30;
+	top: calc(100% + 4px);
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 5px;
+	width: max-content;
+	max-width: min(100%, 290px);
+	padding: 6px;
+	color: white;
+	font-size: 12px;
+}
+
+.snip-tool-options input[type="range"] {
+	appearance: none;
+	width: 48px;
+	height: 22px;
+	background: transparent;
+	cursor: ew-resize;
+}
+
+.snip-tool-options input[type="range"]::-webkit-slider-runnable-track {
+	height: 2px;
+	background: #64748b;
+}
+
+.snip-tool-options input[type="range"]::-webkit-slider-thumb {
+	appearance: none;
+	width: var(--dot-size);
+	height: var(--dot-size);
+	margin-top: calc((2px - var(--dot-size)) / 2);
+	border-radius: 50%;
+	background: #6ee7b7;
+}
+
+.snip-tool-options select {
+	background: #17202d;
+}
+
+.snip-tool-options [aria-pressed="true"] {
+	outline: 2px solid #6ee7b7;
+	outline-offset: 1px;
+}
+
+.snip-swatch {
+	width: 13px;
+	height: 13px;
+	border: 1px solid #94a3b8;
+	border-radius: 50%;
+}

@@ -1,9 +1,9 @@
 import { Copy, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import type { PinAction } from "../../../electron/snipCore";
 import styles from "./LaunchWindow.module.css";
-import { type PinAction, PinMenu } from "./PinMenu";
-import { IconButton, SnipToolbar } from "./SnipToolbar";
-import type { Point, Transform } from "./snipDrawing";
+import { IconButton, SnipToolbar, sizeShortcut } from "./SnipToolbar";
+import type { Transform } from "./snipDrawing";
 import { useSnipInk } from "./useSnipInk";
 export type Rect = { x: number; y: number; width: number; height: number };
 const edges = ["nw", "n", "ne", "e", "se", "s", "sw", "w"];
@@ -69,10 +69,8 @@ export function SnipSelection({
 	pin?: { replace: (image: string) => void };
 }) {
 	const ink = useSnipInk(r, b, !!pin);
-	const { tool, select } = ink.controls;
+	const { tool, select, color, width, fontSize, font, bold, canUndo, canRedo } = ink.controls;
 	const [toolbar, setToolbar] = useState(!pin);
-	const [menu, setMenu] = useState<Point | null>(null);
-	const [shadow, setShadow] = useState(true);
 	const [crop, setCrop] = useState<Rect | null>(null);
 	const [ocr, setOcr] = useState<string | null>(null);
 	const [comparison, setComparison] = useState(true);
@@ -90,8 +88,7 @@ export function SnipSelection({
 		setCrop(null);
 	}
 	function close() {
-		if (menu) setMenu(null);
-		else if (translation || crop || ocr !== null) back();
+		if (translation || crop || ocr !== null) back();
 		else if (pin && toolbar) {
 			select(null);
 			setToolbar(false);
@@ -117,7 +114,8 @@ export function SnipSelection({
 		}
 		if (action === "toolbar") {
 			select(null);
-			setToolbar(!toolbar);
+			if (showTools) back();
+			setToolbar(!showTools);
 			return;
 		}
 		if (action === "crop") {
@@ -184,6 +182,88 @@ export function SnipSelection({
 			if (request.current === id) busy.current = false;
 		}
 	}
+	const translating = !!translation;
+	const cropping = !!crop;
+	const showTools = toolbar || translating || cropping;
+	useEffect(() => {
+		if (!pin) return;
+		void window.electronAPI.snip({
+			action: "pin-toolbar-state",
+			toolbarState: {
+				visible: showTools,
+				tool,
+				color,
+				width,
+				fontSize,
+				font,
+				bold,
+				canUndo,
+				canRedo,
+				crop: cropping,
+				translation: translating,
+				comparison,
+			},
+		});
+	}, [
+		pin,
+		showTools,
+		tool,
+		color,
+		width,
+		fontSize,
+		font,
+		bold,
+		canUndo,
+		canRedo,
+		cropping,
+		translating,
+		comparison,
+	]);
+
+	useEffect(() => {
+		if (!pin) return;
+		return window.electronAPI.onPinControl?.((control) => {
+			switch (control.action) {
+				case "run":
+					void run(control.value);
+					break;
+				case "select":
+					select(control.value);
+					break;
+				case "width":
+					ink.controls.setWidth(control.value);
+					break;
+				case "fontSize":
+					ink.controls.setFontSize(control.value);
+					break;
+				case "color":
+					ink.controls.setColor(control.value);
+					break;
+				case "font":
+					ink.controls.setFont(control.value);
+					break;
+				case "bold":
+					ink.controls.setBold(control.value);
+					break;
+				case "undo":
+					ink.controls.undo();
+					break;
+				case "redo":
+					ink.controls.redo();
+					break;
+				case "back":
+					back();
+					break;
+				case "toggle":
+					setComparison((current) => !current);
+					break;
+				case "copyText":
+					copyText(translation?.result ?? "");
+					break;
+			}
+		});
+	});
+
 	const started = useRef(false);
 	const latest = useRef(run);
 	latest.current = run;
@@ -197,6 +277,12 @@ export function SnipSelection({
 	}, [autoPin, pin]);
 	useEffect(() => {
 		function key(e: KeyboardEvent) {
+			const size = sizeShortcut(e, tool, width, fontSize);
+			if (size !== undefined) {
+				if (tool === "text") ink.controls.setFontSize(size);
+				else ink.controls.setWidth(size);
+				return;
+			}
 			if (
 				e.target instanceof HTMLTextAreaElement ||
 				(e.target instanceof HTMLInputElement && e.target.type === "text")
@@ -237,10 +323,10 @@ export function SnipSelection({
 		y = Math.min(r.y, b.y + b.height - view.height);
 	const below = y + view.height + 10;
 	const top =
-		below + 64 <= b.y + b.height
+		below + (tool ? 98 : 64) <= b.y + b.height
 			? below
-			: y >= b.y + 74
-				? y - 74
+			: y >= b.y + (tool ? 108 : 74)
+				? y - (tool ? 108 : 74)
 				: Math.max(b.y, b.y + b.height - 64);
 	const panelWidth = Math.min(280, b.width);
 	const panelLeft =
@@ -249,8 +335,7 @@ export function SnipSelection({
 			: r.x - b.x >= panelWidth + 12
 				? r.x - panelWidth - 12
 				: b.x + b.width - panelWidth;
-	const showTools = toolbar || translation || crop;
-	const toolbarWidth = Math.min(b.width, translation ? 142 : crop ? 102 : tool ? 900 : 790);
+	const toolbarWidth = Math.min(b.width, translation ? 142 : crop ? 102 : 790);
 	const toolbarLeft = clamp(left + view.width - toolbarWidth, b.x, b.x + b.width - toolbarWidth);
 	return (
 		<>
@@ -266,7 +351,7 @@ export function SnipSelection({
 				data-move-pin={pin && !tool && !crop && !translation ? "true" : undefined}
 				onContextMenu={(e) => {
 					e.preventDefault();
-					if (pin) setMenu({ x: e.clientX, y: e.clientY });
+					if (pin) void window.electronAPI.snip({ action: "pin-menu" });
 				}}
 				onWheel={(e) => {
 					if (pin && !crop && !translation)
@@ -355,7 +440,7 @@ export function SnipSelection({
 						left: panelLeft,
 						top: clamp(r.y, b.y, b.y + b.height - 256),
 						width: panelWidth,
-						height: Math.min(190, b.height - (showTools ? 66 : 0)),
+						height: Math.min(190, Math.max(32, b.height - (!pin && showTools ? 66 : 0))),
 					}}
 				>
 					<div className="flex items-center text-xs">
@@ -375,7 +460,7 @@ export function SnipSelection({
 				className="absolute left-0 top-0 flex cursor-default justify-end"
 				style={{
 					width: toolbarWidth,
-					transform: `translate3d(${toolbarLeft}px,${top}px,0)`,
+					transform: pin ? undefined : `translate3d(${toolbarLeft}px,${top}px,0)`,
 					pointerEvents: "none",
 				}}
 			>
@@ -383,12 +468,12 @@ export function SnipSelection({
 					<div
 						role="status"
 						className="absolute max-w-full rounded-lg bg-slate-900 p-2 text-xs text-white"
-						style={top > b.y + 60 ? { bottom: "110%" } : { top: "110%" }}
+						style={!pin && top > b.y + 60 ? { bottom: "110%" } : { top: "110%" }}
 					>
 						{status}
 					</div>
 				)}
-				{showTools && (
+				{!pin && showTools && (
 					<SnipToolbar
 						{...ink.controls}
 						pin={!!pin}
@@ -402,16 +487,6 @@ export function SnipSelection({
 					/>
 				)}
 			</div>
-			{menu && (
-				<PinMenu
-					at={menu}
-					shadow={shadow}
-					setShadow={setShadow}
-					toolbar={toolbar}
-					choose={run}
-					close={() => setMenu(null)}
-				/>
-			)}
 		</>
 	);
 }

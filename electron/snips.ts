@@ -9,15 +9,25 @@ import {
 	dialog,
 	globalShortcut,
 	ipcMain,
+	Menu,
+	type MenuItemConstructorOptions,
 	type NativeImage,
 	nativeImage,
 	type Rectangle,
 	safeStorage,
 	screen,
 } from "electron";
-import { activePicker, getRegionPickerBounds, openRegionPicker } from "./regionPicker";
+import {
+	activePicker,
+	getRegionPickerBounds,
+	getRegionPickerGeneration,
+	openRegionPicker,
+	showSnipPicker,
+} from "./regionPicker";
 import {
 	discoverModels,
+	type PinAction,
+	type PinToolbarState,
 	type Preferences,
 	pinScale,
 	type SnipCommand,
@@ -42,17 +52,25 @@ export function registerSnips(config: Preferences, main: () => BrowserWindow | n
 	if (fs.existsSync(file)) {
 		try {
 			const stored = JSON.parse(fs.readFileSync(file, "utf8"));
-			Object.assign(config, stored, { key: reveal(stored.key), token: reveal(stored.token) });
+			Object.assign(config, {
+				shortcut: stored.shortcut ?? config.shortcut,
+				pinShortcut: stored.pinShortcut ?? config.pinShortcut,
+				base: stored.base ?? config.base,
+				model: stored.model ?? config.model,
+				key: reveal(stored.key),
+				token: reveal(stored.token),
+			});
 		} catch {
 			dialog.showErrorBox("截屏设置", "无法读取设置，已使用默认值");
 		}
 	}
 	let picking = false;
 	let autoPin = false;
+	let frameReady = false;
 	let frozen: Shot[] = [];
 	function pinShortcut() {
 		const picker = activePicker();
-		if (picker && frozen.length) picker.webContents.send("pin-selection");
+		if (picker && frameReady) picker.webContents.send("pin-selection");
 		else start(true);
 	}
 	async function capture(pinImmediately: boolean) {
@@ -83,6 +101,8 @@ export function registerSnips(config: Preferences, main: () => BrowserWindow | n
 		} finally {
 			picking = false;
 			frozen = [];
+			frameReady = false;
+			autoPin = false;
 			if (hide && hud && !hud.isDestroyed()) hud.showInactive();
 		}
 	}
@@ -109,9 +129,8 @@ export function registerSnips(config: Preferences, main: () => BrowserWindow | n
 		dialog.showErrorBox("贴图快捷键", "快捷键被占用或无效，请在截屏设置中确认");
 	}
 	function configure(next: Preferences) {
-		for (const value of [next.base, next.mirror]) {
-			if (!value) continue;
-			const url = new URL(value);
+		if (next.base) {
+			const url = new URL(next.base);
 			if (url.protocol !== "https:" || url.username || url.password || url.search || url.hash)
 				throw Error("请填写 HTTPS 地址");
 		}
@@ -153,6 +172,11 @@ export function registerSnips(config: Preferences, main: () => BrowserWindow | n
 		} else return {};
 		return { done: true };
 	}
+	function loadSnipWindow(win: BrowserWindow, type: "snip" | "pin-toolbar") {
+		if (process.env.VITE_DEV_SERVER_URL)
+			void win.loadURL(process.env.VITE_DEV_SERVER_URL + "?windowType=" + type);
+		else void win.loadFile(path.join(here, "../dist/index.html"), { query: { windowType: type } });
+	}
 	function open(mode: SnipMode, shot?: Shot) {
 		const pin = mode === "pin";
 		const rect = shot?.rect;
@@ -179,6 +203,128 @@ export function registerSnips(config: Preferences, main: () => BrowserWindow | n
 		});
 		win.setAlwaysOnTop(true, "screen-saver");
 		let opacity = 1;
+		let shadow = true;
+		let toolbar: BrowserWindow | undefined;
+		let toolbarState: PinToolbarState | undefined;
+		let toolbarLoaded = false;
+
+		function positionToolbar() {
+			if (!toolbar || toolbar.isDestroyed() || !toolbarLoaded || !toolbarState?.visible) return;
+			if (win.isDestroyed() || !win.isVisible() || win.isMinimized()) {
+				toolbar.hide();
+				return;
+			}
+			const pinBounds = win.getBounds();
+			const work = screen.getDisplayMatching(pinBounds).workArea;
+			const width = Math.min(740, work.width);
+			const height = 94;
+			const bottom = pinBounds.y + pinBounds.height + 4;
+			const top = pinBounds.y - height - 4;
+			const y = bottom + height <= work.y + work.height ? bottom : top;
+			toolbar.setBounds({
+				x: Math.max(work.x, Math.min(pinBounds.x, work.x + work.width - width)),
+				y: Math.max(work.y, Math.min(y, work.y + work.height - height)),
+				width,
+				height,
+			});
+			if (!toolbar.isVisible()) toolbar.showInactive();
+		}
+
+		function updateToolbar(state: PinToolbarState) {
+			toolbarState = state;
+			if (!state.visible) {
+				toolbar?.hide();
+				return;
+			}
+			if (toolbar && !toolbar.isDestroyed()) {
+				if (toolbarLoaded) toolbar.webContents.send("pin-toolbar-state", state);
+				positionToolbar();
+				return;
+			}
+			const child = new BrowserWindow({
+				parent: win,
+				frame: false,
+				show: false,
+				transparent: true,
+				resizable: false,
+				movable: false,
+				hasShadow: false,
+				skipTaskbar: true,
+				webPreferences: {
+					preload: path.join(here, "preload.mjs"),
+					contextIsolation: true,
+					nodeIntegration: false,
+				},
+			});
+			toolbar = child;
+			const id = child.webContents.id;
+			handlers.set(id, async (cmd) => {
+				if (cmd.action === "init") return { toolbarState };
+				if (cmd.action === "pin-control" && cmd.control && !win.isDestroyed())
+					win.webContents.send("pin-control", cmd.control);
+			});
+			child.webContents.once("did-finish-load", () => {
+				toolbarLoaded = true;
+				child.webContents.send("pin-toolbar-state", toolbarState);
+				positionToolbar();
+			});
+			child.on("closed", () => {
+				handlers.delete(id);
+				toolbar = undefined;
+				toolbarLoaded = false;
+			});
+			loadSnipWindow(child, "pin-toolbar");
+		}
+
+		function popupPinMenu() {
+			const run = (value: PinAction) =>
+				win.webContents.send("pin-control", { action: "run", value });
+			const item = (label: string, action: PinAction): MenuItemConstructorOptions => ({
+				label,
+				click: () => run(action),
+			});
+			const zoom = (cmd: SnipCommand) => () => void handle(cmd);
+			const dimensions = shot?.image.getSize();
+			Menu.buildFromTemplate([
+				item("复制图片", "copy"),
+				item("图片另存为…", "save"),
+				{ type: "separator" },
+				item(toolbarState?.visible ? "隐藏工具栏" : "显示工具栏", "toolbar"),
+				{
+					label: "窗口阴影",
+					type: "checkbox",
+					checked: shadow,
+					click: ({ checked }) => void handle({ action: "shadow", enabled: checked }),
+				},
+				{
+					label: "缩放",
+					submenu: [
+						{ label: "重置大小 (100%)", click: zoom({ action: "reset" }) },
+						{ label: "放大", click: zoom({ action: "scale", y: 1 }) },
+						{ label: "缩小", click: zoom({ action: "scale", y: -1 }) },
+						...[0.25, 0.5, 0.75, 1.5, 2, 3, 4].map((factor) => ({
+							label: factor * 100 + "%",
+							click: zoom({ action: "scale", zoom: factor }),
+						})),
+					],
+				},
+				{
+					label: "图像处理",
+					submenu: [
+						item("裁剪", "crop"),
+						item("水平翻转", "flipX"),
+						item("垂直翻转", "flipY"),
+						item("顺时针旋转 90°", "rotate"),
+						item("提取文字", "ocr"),
+						item("翻译", "translate"),
+					],
+				},
+				{ type: "separator" },
+				{ label: "关闭", click: () => win.close() },
+				{ label: "关闭全部贴图", click: () => void handle({ action: "closeAll" }) },
+				{ label: `${dimensions?.width} × ${dimensions?.height} px`, enabled: false },
+			]).popup({ window: win });
+		}
 		// Never use a rounded native window measurement as the next requested size.
 		let size = { width, height };
 		if (pin) pins.add(win);
@@ -221,11 +367,18 @@ export function registerSnips(config: Preferences, main: () => BrowserWindow | n
 			if (action === "submit") return { text: await translate(cmd.text ?? "", config) };
 			if (pin) {
 				switch (action) {
+					case "pin-menu":
+						popupPinMenu();
+						return;
+					case "pin-toolbar-state":
+						if (cmd.toolbarState) updateToolbar(cmd.toolbarState);
+						return;
 					case "closeAll":
 						for (const item of pins) item.close();
 						return;
 					case "shadow":
-						win.setHasShadow(!!cmd.enabled);
+						shadow = !!cmd.enabled;
+						win.setHasShadow(shadow);
 						return;
 					case "move":
 						// Electron setPosition may round-trip the native bounds on Windows.
@@ -265,20 +418,34 @@ export function registerSnips(config: Preferences, main: () => BrowserWindow | n
 		}
 		const id = win.webContents.id;
 		handlers.set(id, handle);
+		if (pin) {
+			win.on("move", positionToolbar);
+			win.on("resize", positionToolbar);
+			win.on("show", positionToolbar);
+			win.on("restore", positionToolbar);
+			win.on("hide", positionToolbar);
+			win.on("minimize", positionToolbar);
+			win.on("focus", () => {
+				positionToolbar();
+				if (toolbar?.isVisible()) toolbar.moveTop();
+			});
+		}
 		win.on("closed", () => {
+			if (toolbar && !toolbar.isDestroyed()) toolbar.destroy();
 			pins.delete(win);
 			handlers.delete(id);
 		});
 		win.once("ready-to-show", () => win.show());
-		const query = { windowType: "snip" };
-		if (process.env.VITE_DEV_SERVER_URL)
-			void win.loadURL(process.env.VITE_DEV_SERVER_URL + "?windowType=snip");
-		else void win.loadFile(path.join(here, "../dist/index.html"), { query });
+		loadSnipWindow(win, "snip");
 	}
 	ipcMain.handle("snip", async (event, cmd: SnipCommand) => {
 		const picker = activePicker();
 		const desktop = getRegionPickerBounds();
 		if (picker && desktop && event.sender === picker.webContents && frozen.length) {
+			if (cmd.action === "frame-ready") {
+				frameReady = showSnipPicker(cmd.generation ?? -1) || frameReady;
+				return {};
+			}
 			const frames = frozen.map(({ rect, image }) => ({
 				...rect,
 				x: rect.x - desktop.x,
@@ -288,8 +455,10 @@ export function registerSnips(config: Preferences, main: () => BrowserWindow | n
 			if (cmd.action === "init")
 				return {
 					autoPin,
-					frames: frames.map(({ image, ...rect }) => ({ ...rect, url: image.toDataURL() })),
+					generation: getRegionPickerGeneration(),
+					frames: frames.map(({ image, ...rect }) => ({ ...rect, png: image.toPNG() })),
 				};
+			if (!frameReady) return {};
 			if (cmd.action === "submit") return { text: await translate(cmd.text ?? "", config) };
 			const r = cmd.rect;
 			if (!r) return {};

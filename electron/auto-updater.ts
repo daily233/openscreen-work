@@ -1,7 +1,7 @@
-import { defaults, type Preferences } from "./snipCore";
+import { defaults, type Preferences, releaseMirrors } from "./snipCore";
 import { compareVersions } from "./update-checker";
 
-let useDirectDownload = false;
+let installerSource: number | undefined;
 export const rollingWindows = process.platform === "win32" && process.arch === "x64";
 export const updatePreferences: Preferences = { ...defaults };
 
@@ -75,7 +75,7 @@ export async function checkForSelfUpdate(channel: InstallChannel): Promise<Updat
 			autoUpdater.disableDifferentialDownload = true;
 			autoUpdater.setFeedURL({
 				provider: "custom",
-				updateProvider: rollingFeed(updatePreferences, () => useDirectDownload),
+				updateProvider: rollingFeed(updatePreferences, () => installerSource),
 			});
 		}
 		const result = await autoUpdater.checkForUpdates();
@@ -102,13 +102,21 @@ export async function downloadSelfUpdate(): Promise<UpdateOutcome> {
 		try {
 			await autoUpdater.downloadUpdate();
 		} catch (error) {
-			if (!rollingWindows || updatePreferences.token || !updatePreferences.mirror) throw error;
-			// Resolve the same verified feed again with the origin installer URL.
-			useDirectDownload = true;
+			if (!rollingWindows || updatePreferences.token) throw error;
+			let lastError = error;
 			try {
-				await autoUpdater.downloadUpdate();
+				for (const index of releaseMirrors.keys()) {
+					installerSource = index;
+					try {
+						await autoUpdater.downloadUpdate();
+						return { kind: "downloaded", version: app.getVersion() };
+					} catch (retryError) {
+						lastError = retryError;
+					}
+				}
+				throw lastError;
 			} finally {
-				useDirectDownload = false;
+				installerSource = undefined;
 			}
 		}
 		return { kind: "downloaded", version: app.getVersion() };

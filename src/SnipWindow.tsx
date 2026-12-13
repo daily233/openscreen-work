@@ -11,7 +11,6 @@ const fields: [keyof Preferences, string, string][] = [
 	["base", "Base URL", "https://api.openai.com/v1"],
 	["key", "API Key", "可选"],
 	["model", "Model", "gpt-4o-mini"],
-	["mirror", "国内镜像前缀", "留空直连 GitHub"],
 	["token", "GitHub Token", "私有仓库只读 Token（直连）"],
 ];
 export function SnipWindow() {
@@ -66,8 +65,7 @@ export function SnipWindow() {
 				),
 			)}
 			<p>
-				OCR 在 Windows 本机运行。翻译会将文字依次发送给已配置的
-				API、Google、MyMemory，成功后停止。镜像留空即可直连。
+				OCR 在 Windows 本机运行。翻译会将文字依次发送给已配置的 API、Google、MyMemory，成功后停止。
 			</p>
 			<button type="button" onClick={() => void send({ action: "configure", config }).catch(fail)}>
 				保存设置

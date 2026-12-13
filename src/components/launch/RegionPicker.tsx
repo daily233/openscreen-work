@@ -52,6 +52,7 @@ export function RegionPicker() {
 		() => new URLSearchParams(window.location.search).get("mode") === "snip",
 	);
 	const [frames, setFrames] = useState<(Rect & { url: string })[]>([]);
+	const [generation, setGeneration] = useState<number>();
 	const [session, setSession] = useState(0);
 	const init = useRef<{ session: number; data: ReturnType<typeof window.electronAPI.snip> } | null>(
 		null,
@@ -91,6 +92,9 @@ export function RegionPicker() {
 				setSession((n) => n + 1);
 				setSelected(null);
 				setFrames([]);
+				setBounds(null);
+				setAutoPin(false);
+				setGeneration(undefined);
 				setSnipping(mode === "snip");
 				resetPick();
 			}),
@@ -101,6 +105,9 @@ export function RegionPicker() {
 		init.current = null;
 		setSelected(null);
 		setFrames([]);
+		setBounds(null);
+		setAutoPin(false);
+		setGeneration(undefined);
 		resetPick();
 		void window.electronAPI?.regionPickerCancel?.();
 	}, [resetPick]);
@@ -119,12 +126,26 @@ export function RegionPicker() {
 	useEffect(() => {
 		if (!snipping || !window.electronAPI?.snip) return;
 		let active = true;
+		const urls: string[] = [];
 		if (init.current?.session !== session)
 			init.current = { session, data: window.electronAPI.snip({ action: "init" }) };
 		void init.current.data
 			.then((data) => {
 				if (active && init.current?.session === session) {
-					setFrames(data.frames ?? []);
+					if (!data.frames?.length) {
+						cancel();
+						return;
+					}
+					setGeneration(data.generation);
+					setFrames(
+						data.frames.map(({ png, ...rect }) => {
+							const url = URL.createObjectURL(
+								new Blob([Uint8Array.from(png)], { type: "image/png" }),
+							);
+							urls.push(url);
+							return { ...rect, url };
+						}),
+					);
 					setAutoPin(!!data.autoPin);
 				}
 			})
@@ -133,8 +154,32 @@ export function RegionPicker() {
 			});
 		return () => {
 			active = false;
+			for (const url of urls) URL.revokeObjectURL(url);
 		};
 	}, [snipping, session, cancel]);
+
+	useEffect(() => {
+		if (!frames.length || generation === undefined) return;
+		let active = true;
+		let animation = 0;
+		const images = document.querySelectorAll<HTMLImageElement>("img[data-frozen]");
+		void Promise.all(Array.from(images, (image) => image.decode()))
+			.then(() => {
+				if (!active) return;
+				animation = requestAnimationFrame(() => {
+					animation = requestAnimationFrame(() => {
+						if (active) void window.electronAPI.snip({ action: "frame-ready", generation });
+					});
+				});
+			})
+			.catch(() => {
+				if (active) cancel();
+			});
+		return () => {
+			active = false;
+			cancelAnimationFrame(animation);
+		};
+	}, [frames, generation, cancel]);
 
 	useEffect(() => {
 		const onMouseUp = async (event: MouseEvent) => {
@@ -257,6 +302,7 @@ export function RegionPicker() {
 					})}
 					{selected && bounds ? (
 						<SnipSelection
+							key={session}
 							rect={selected}
 							bounds={bounds}
 							change={setSelected}

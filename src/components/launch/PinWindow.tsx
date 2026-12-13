@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { SnipCommand } from "../../../electron/snipCore";
 import { type Rect, SnipSelection } from "./SnipSelection";
 import type { Point } from "./snipDrawing";
@@ -8,6 +8,7 @@ const viewport = () => ({ x: 0, y: 0, width: innerWidth, height: innerHeight });
 export function PinWindow({ image }: { image: string }) {
 	const [src, setSrc] = useState(image);
 	const [rect, setRect] = useState(viewport);
+	const pin = useMemo(() => ({ replace: setSrc }), []);
 	const drag = useRef<{ start: Rect; edge: string; point: Point } | null>(null);
 	useEffect(() => {
 		const resize = () => setRect(viewport());
@@ -53,7 +54,7 @@ export function PinWindow({ image }: { image: string }) {
 				className="absolute inset-0 h-full w-full"
 			/>
 			<SnipSelection
-				pin={{ replace: setSrc }}
+				pin={pin}
 				rect={rect}
 				bounds={rect}
 				autoPin={false}

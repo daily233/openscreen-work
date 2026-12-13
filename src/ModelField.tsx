@@ -30,8 +30,12 @@ export function ModelField({
 					const list = response.models ?? [];
 					setModels(list);
 					setMessage(list.length ? "" : "未找到模型，可手动输入");
-				} catch {
-					if (active) setMessage("无法获取模型，可手动输入");
+				} catch (error) {
+					if (active) {
+						const reason = String(error);
+						const http = reason.match(/HTTP \d{3}/)?.[0];
+						setMessage(`无法获取模型（${http ?? "请检查 Base URL、API Key 和网络"}），可手动输入`);
+					}
 				}
 			},
 			refresh ? 450 : 650,

@@ -64,3 +64,16 @@ it("discovers unique model IDs without following authenticated redirects", async
 	await expect(discoverModels("http://example.com", custom.key, request)).rejects.toThrow();
 	expect(request).toHaveBeenCalledOnce();
 });
+
+it.each([
+	["https://example.com/", "https://example.com/v1/models"],
+	["https://example.com/chat/completions/", "https://example.com/v1/models"],
+	["https://example.com/v1/chat/completions///", "https://example.com/v1/models"],
+	["https://example.com/gateway/chat/completions", "https://example.com/gateway/models"],
+])("discovers alternate model lists from %s", async (base, expected) => {
+	const request = vi
+		.fn<typeof fetch>()
+		.mockResolvedValue(Response.json({ models: ["b", { name: " a " }, { id: "b" }] }));
+	expect(await discoverModels(base, "secret", request)).toEqual(["a", "b"]);
+	expect(request.mock.calls[0][0]).toBe(expected);
+});
