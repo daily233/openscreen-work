@@ -241,10 +241,17 @@ export function SnipOverlay() {
 					className="absolute pointer-events-none overflow-hidden"
 					style={{ left: local.x, top: local.y, width: local.width, height: local.height }}
 					ref={(node) => {
-						if (node) {
-							source.canvas.style.width = "100%";
-							source.canvas.style.height = "100%";
-							node.replaceChildren(source.canvas);
+						const previous = source.selection.rect;
+						if (node && previous && globalRect) {
+							// Clip the last crop in desktop coordinates until its replacement arrives.
+							Object.assign(source.canvas.style, {
+								position: "absolute",
+								left: previous.x - globalRect.x + "px",
+								top: previous.y - globalRect.y + "px",
+								width: previous.width + "px",
+								height: previous.height + "px",
+							});
+							if (node.firstChild !== source.canvas) node.replaceChildren(source.canvas);
 						}
 					}}
 				/>

@@ -144,11 +144,9 @@ it("selects OCR text in place and keeps its boxes when translating", async () =>
 
 it("reveals each credential independently and masks it again without changing it", async () => {
 	vi.stubGlobal("electronAPI", {
-		snip: vi
-			.fn()
-			.mockResolvedValue({
-				state: { mode: "settings", config: { ...defaults, key: "secret", token: "private" } },
-			}),
+		snip: vi.fn().mockResolvedValue({
+			state: { mode: "settings", config: { ...defaults, key: "secret", token: "private" } },
+		}),
 	});
 	render(<SnipWindow />);
 	const key = (await screen.findByLabelText("API Key")) as HTMLInputElement;

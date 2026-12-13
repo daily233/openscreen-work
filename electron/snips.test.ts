@@ -33,6 +33,7 @@ class TestWindow {
 	isDestroyed = () => false;
 	setOpacity = vi.fn();
 	show = vi.fn();
+	hookWindowMessage = vi.fn();
 	setContentProtection = vi.fn();
 	focus = vi.fn();
 	isFocused = () => this.focus.mock.calls.length > 0;
@@ -246,8 +247,8 @@ it("shows before GDI resolves and restores foreground around hide", async () => 
 		return String(file).endsWith("snip-gdi.exe");
 	});
 	const configure = vi.spyOn(gdi, "configureOverlay").mockResolvedValue(primary.bounds);
-	const frames = vi.spyOn(gdi, "captureFrames").mockReturnValue(new Promise(() => {}));
-	const command = vi.spyOn(gdi, "windowCommand").mockResolvedValue("123");
+	const frames = vi.spyOn(gdi, "captureFrames").mockReturnValue(new Promise(() => undefined));
+	const command = vi.spyOn(gdi, "windowCommand").mockResolvedValue("0");
 	try {
 		const { first } = await capture();
 		expect(configure).not.toHaveBeenCalled();
@@ -255,6 +256,9 @@ it("shows before GDI resolves and restores foreground around hide", async () => 
 		expect(first.show).toHaveBeenCalledOnce();
 		expect(frames.mock.invocationCallOrder[0]).toBeLessThan(first.show.mock.invocationCallOrder[0]);
 		expect(first.setOpacity).not.toHaveBeenCalled();
+		const [message, activate] = first.hookWindowMessage.mock.calls[0];
+		expect(message).toBe(6);
+		activate(Buffer.from([1, 0]), Buffer.from([123, 0, 0, 0]));
 		await invoke(first.webContents, { action: "close", generation: 1 });
 		expect(command.mock.calls.map((args) => args.slice(1))).toEqual([
 			["foreground"],
@@ -297,4 +301,27 @@ it.each([
 	await expect(reply).resolves.toEqual({ selectAll: true });
 	expect(first.hide).not.toHaveBeenCalled();
 	await invoke(first.webContents, { action: "close", generation: 1 });
+});
+
+it("prewarms a hidden window before F1 and reuses the ready renderer", async () => {
+	const owner = {
+		once: vi.fn(),
+		webContents: { getURL: () => "" },
+	} as unknown as Electron.BrowserWindow;
+	registerSnips({ ...defaults }, () => owner);
+	await Promise.resolve();
+	expect(TestWindow.instances).toHaveLength(1);
+	const [win] = TestWindow.instances;
+	await invoke(win.webContents, { action: "overlay-online" });
+	expect(win.show).not.toHaveBeenCalled();
+	mocks.capture.mockReturnValueOnce(new Promise(() => undefined));
+	mocks.shortcuts.get("F1")?.();
+	expect(TestWindow.instances).toHaveLength(1);
+	expect(win.show).toHaveBeenCalledOnce();
+	expect(win.webContents.send).toHaveBeenCalledWith(
+		"snip-overlay",
+		expect.objectContaining({ type: "begin" }),
+	);
+	await invoke(win.webContents, { action: "close", generation: 1 });
+	expect(win.webContents.send).toHaveBeenLastCalledWith("snip-overlay", { type: "clear" });
 });

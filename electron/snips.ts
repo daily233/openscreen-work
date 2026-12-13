@@ -85,6 +85,7 @@ export function registerSnips(config: Preferences, main: () => BrowserWindow | n
 		hoverProbe?: Promise<Rectangle | null>;
 		composite?: { rect: Rectangle; image: NativeImage };
 		prevHwnd?: Promise<string>;
+		activationHwnd?: string;
 		hud?: BrowserWindow;
 		timer: ReturnType<typeof setTimeout>;
 	};
@@ -106,7 +107,7 @@ export function registerSnips(config: Preferences, main: () => BrowserWindow | n
 		// Launch from the foreground process while the overlay still owns activation.
 		finishing = true;
 		const { win } = ended.overlay;
-		const previous = await ended.prevHwnd;
+		const previous = ended.activationHwnd || (await ended.prevHwnd);
 		if (helper && previous) await windowCommand(helper, "restore", previous);
 		if (!win.isDestroyed()) {
 			win.hide();
@@ -159,6 +160,23 @@ export function registerSnips(config: Preferences, main: () => BrowserWindow | n
 			win,
 			online: false,
 		};
+		if (helper) {
+			// WM_ACTIVATE supplies the deactivated HWND even if the asynchronous
+			// foreground query runs after show(). Ignore later focus changes.
+			win.hookWindowMessage(0x0006, (state, other) => {
+				if (
+					!session ||
+					session.overlay !== overlay ||
+					session.activationHwnd ||
+					!state.readUInt16LE()
+				)
+					return;
+				const hwnd = String(other.length >= 8 ? other.readBigUInt64LE() : other.readUInt32LE());
+				if (hwnd === "0" || hwnd === windowHandle(win)) return;
+				if (owner && !owner.isDestroyed() && hwnd === windowHandle(owner)) return;
+				session.activationHwnd = hwnd;
+			});
+		}
 		win.on("closed", () => {
 			handlers.delete(id);
 			if (warmed === overlay) warmed = undefined;
@@ -186,7 +204,8 @@ export function registerSnips(config: Preferences, main: () => BrowserWindow | n
 				warmed?.win.destroy();
 			});
 		}
-		return (warmed ??= makeOverlay(desktop));
+		warmed ??= makeOverlay(desktop);
+		return warmed;
 	}
 
 	async function freeze(targets: Electron.Display[]): Promise<Shot[]> {
