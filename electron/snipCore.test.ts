@@ -142,3 +142,15 @@ it("reports provider rejection details", async () => {
 		"HTTP 401 · invalid key",
 	);
 });
+
+it("retries Gemini discovery at the beta endpoint when v1 is unavailable", async () => {
+	const request = vi
+		.fn<typeof fetch>()
+		.mockResolvedValueOnce(new Response(null, { status: 404 }))
+		.mockResolvedValueOnce(new Response(null, { status: 401 }))
+		.mockResolvedValueOnce(Response.json({ models: [{ name: "models/gemini" }] }));
+	const base = "https://generativelanguage.googleapis.com";
+	await expect(discoverModels(base, "secret", request)).resolves.toEqual(["models/gemini"]);
+	expect(request.mock.calls[2][0]).toBe(base + "/v1beta/models");
+	expect(request.mock.calls[2][1]?.headers).toEqual({ "x-goog-api-key": "secret" });
+});

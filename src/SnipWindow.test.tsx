@@ -18,7 +18,9 @@ it("discovers models, refreshes, and keeps manual input after provider failure",
 		.mockRejectedValueOnce(Error("404"));
 	vi.stubGlobal("electronAPI", { snip });
 	render(<SnipWindow />);
-	fireEvent.change(await screen.findByLabelText("API Key"), { target: { value: "sample-key" } });
+	fireEvent.change(await screen.findByLabelText("API Key"), {
+		target: { value: "  Bearer sample-key  " },
+	});
 	await waitFor(() => expect(document.querySelector('option[value="sample-model"]')).toBeTruthy(), {
 		timeout: 3000,
 	});
@@ -79,6 +81,7 @@ it("selects OCR text in place and keeps its boxes when translating", async () =>
 	const lines = [{ text: "hello world", box: { x: 0.1, y: 0.2, width: 0.5, height: 0.1 } }];
 	const snip = vi.fn().mockImplementation(async ({ action }) => {
 		if (action === "init") return { state: { mode: "pin", image: "snip.png" } };
+		if (action === "text-menu") return { selectAll: true };
 		if (action === "read") return { text: "hello world", lines };
 		if (action === "submit") return { results: ["你好世界"] };
 		return {};
@@ -105,10 +108,27 @@ it("selects OCR text in place and keeps its boxes when translating", async () =>
 	window.getSelection()?.addRange(range);
 	fireEvent.keyDown(window, { key: "c", ctrlKey: true });
 	expect(copyToClipboard).toHaveBeenCalledWith("world");
+	expect(fireEvent.contextMenu(line)).toBe(false);
+	expect(snip).toHaveBeenCalledWith(
+		expect.objectContaining({
+			action: "text-menu",
+			reader: { selected: "world", source: "hello world", translated: "" },
+		}),
+	);
+	await waitFor(() => expect(window.getSelection()?.toString()).toBe("hello world"));
 	fireEvent.click(screen.getByText("复制全部"));
 	expect(copyToClipboard).toHaveBeenCalledWith("hello world");
 	fireEvent.click(screen.getByText("翻译"));
 	const output = await screen.findByText("你好世界");
+	window.getSelection()?.selectAllChildren(output);
+	expect(fireEvent.contextMenu(output)).toBe(false);
+	expect(snip).toHaveBeenCalledWith(
+		expect.objectContaining({
+			action: "text-menu",
+			reader: { selected: "你好世界", source: "hello world", translated: "你好世界" },
+		}),
+	);
+	expect(snip).not.toHaveBeenCalledWith(expect.objectContaining({ action: "close" }));
 	expect(output.parentElement?.style.top).toBe("20%");
 	expect(snip.mock.calls.filter(([cmd]) => cmd.action === "read")).toHaveLength(1);
 	fireEvent.click(screen.getByText("原文对比"));
