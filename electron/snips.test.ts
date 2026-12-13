@@ -136,7 +136,7 @@ it("locks pin size during repeated moves and resets to the source at 150% scale"
 		expect.arrayContaining([
 			expect.objectContaining({ label: "图像处理", submenu: expect.any(Array) }),
 			expect.objectContaining({ label: "缩放", submenu: expect.any(Array) }),
-			{ label: "550 × 244 px", enabled: false },
+			{ label: "550 × 244", enabled: false },
 		]),
 	);
 	finish();
