@@ -1,6 +1,7 @@
 import React from "react";
 import ReactDOM from "react-dom/client";
 import App from "./App.tsx";
+import { PinToolbarWindow } from "./components/launch/PinToolbarWindow";
 import { I18nProvider } from "./contexts/I18nContext";
 import { clearStaleSourceCache } from "./lib/exporter/localSourceFile";
 import { SnipWindow } from "./SnipWindow";
@@ -24,7 +25,8 @@ if (
 	windowType === "source-selector" ||
 	windowType === "countdown-overlay" ||
 	windowType === "window-highlight" ||
-	windowType === "region-picker"
+	windowType === "region-picker" ||
+	windowType === "pin-toolbar"
 ) {
 	document.body.style.background = "transparent";
 	document.documentElement.style.background = "transparent";
@@ -32,7 +34,9 @@ if (
 }
 
 ReactDOM.createRoot(document.getElementById("root")!).render(
-	windowType === "snip" ? (
+	windowType === "pin-toolbar" ? (
+		<PinToolbarWindow />
+	) : windowType === "snip" ? (
 		<SnipWindow />
 	) : (
 		<React.StrictMode>

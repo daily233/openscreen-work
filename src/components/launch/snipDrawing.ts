@@ -1,3 +1,4 @@
+import { type AnnotationFont, annotationFonts } from "../../../electron/snipCore";
 import type { Rect } from "./SnipSelection";
 export type Tool =
 	| "brush"
@@ -11,7 +12,16 @@ export type Tool =
 	| "text"
 	| "erase";
 export type Point = { x: number; y: number };
-export type Mark = { tool: Tool; points: Point[]; color: string; width: number; text?: string };
+export type Mark = {
+	tool: Tool;
+	points: Point[];
+	color: string;
+	width: number;
+	text?: string;
+	fontSize?: number;
+	font?: AnnotationFont;
+	bold?: boolean;
+};
 export type Transform = "flipX" | "flipY" | "rotate" | "crop";
 export function canvas(w: number, h: number) {
 	const el = document.createElement("canvas");
@@ -39,7 +49,7 @@ export function paint(ctx: CanvasRenderingContext2D, mark: Mark, base: HTMLCanva
 	ctx.beginPath();
 	switch (tool) {
 		case "text":
-			ctx.font = "600 " + Math.max(12, width * 5) + "px system-ui";
+			ctx.font = `${mark.bold ? 700 : 400} ${mark.fontSize ?? 20}px ${annotationFonts[mark.font ?? "system"]}`;
 			ctx.textBaseline = "top";
 			ctx.fillText(mark.text ?? "", a.x, a.y);
 			break;

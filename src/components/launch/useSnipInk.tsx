@@ -1,4 +1,5 @@
 import { type PointerEvent, useCallback, useLayoutEffect, useRef, useState } from "react";
+import { type AnnotationFont, annotationFonts } from "../../../electron/snipCore";
 import type { Rect } from "./SnipSelection";
 import {
 	canvas,
@@ -14,6 +15,9 @@ export function useSnipInk(r: Rect, b: Rect, pinned: boolean) {
 	const [tool, select] = useState<Tool | null>(null);
 	const [color, setColor] = useState("#ff4949");
 	const [width, setWidth] = useState(4);
+	const [fontSize, setFontSize] = useState(20);
+	const [font, setFont] = useState<AnnotationFont>("system");
+	const [bold, setBold] = useState(false);
 	const [marks, setMarks] = useState<Mark[]>([]);
 	const [index, setIndex] = useState(0);
 	const [text, setText] = useState<Mark | null>(null);
@@ -22,6 +26,19 @@ export function useSnipInk(r: Rect, b: Rect, pinned: boolean) {
 	const active = useRef<Mark | null>(null);
 	const committed = useRef<HTMLCanvasElement | null>(null);
 	const frame = useRef(0);
+
+	useLayoutEffect(() => {
+		const canvas = overlay.current;
+		return () => {
+			if (canvas) {
+				canvas.width = 1;
+				canvas.height = 1;
+			}
+			base.current = null;
+			committed.current = null;
+			active.current = null;
+		};
+	}, []);
 
 	// Work in source pixels, independent of the pin's current zoom and monitor DPI.
 	const source = useCallback(() => {
@@ -77,11 +94,12 @@ export function useSnipInk(r: Rect, b: Rect, pinned: boolean) {
 	}
 	function start(e: PointerEvent) {
 		if (!tool || e.button !== 0) return;
-		const mark = { points: [point(e)], tool, color, width: (width * source().width) / r.width };
+		const scale = source().width / r.width;
+		const mark = { points: [point(e)], tool, color, width: width * scale };
 		if (tool === "text") {
 			// Keep the pointer press from blurring the new input before typing starts.
 			e.preventDefault();
-			setText(mark);
+			setText({ ...mark, fontSize: fontSize * scale, font, bold });
 			return;
 		}
 		e.currentTarget.setPointerCapture(e.pointerId);
@@ -130,13 +148,15 @@ export function useSnipInk(r: Rect, b: Rect, pinned: boolean) {
 				<input
 					autoFocus
 					aria-label="标注文字"
-					className="absolute z-20 select-text rounded bg-black/50 px-1 outline outline-1 outline-white"
+					className="absolute z-20 select-text rounded bg-black/50 p-0 leading-none outline outline-1 outline-white"
 					style={{
-						left: Math.min(r.width - 80, (text.points[0].x / source().width) * r.width),
-						top: Math.min(r.height - 30, (text.points[0].y / source().height) * r.height),
+						left: (text.points[0].x / source().width) * r.width,
+						top: (text.points[0].y / source().height) * r.height,
 						maxWidth: "100%",
-						color,
-						fontSize: Math.max(12, width * 5),
+						color: text.color,
+						fontFamily: annotationFonts[text.font ?? "system"],
+						fontWeight: text.bold ? 700 : 400,
+						fontSize: ((text.fontSize ?? 20) / source().width) * r.width,
 					}}
 					onPointerDown={(e) => e.stopPropagation()}
 					onBlur={(e) => {
@@ -174,6 +194,12 @@ export function useSnipInk(r: Rect, b: Rect, pinned: boolean) {
 			setColor,
 			width,
 			setWidth,
+			fontSize,
+			setFontSize,
+			font,
+			setFont,
+			bold,
+			setBold,
 			undo: () => setIndex(Math.max(0, index - 1)),
 			redo: () => setIndex(Math.min(marks.length, index + 1)),
 			canUndo: index > 0,
