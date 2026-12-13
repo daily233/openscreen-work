@@ -25,6 +25,7 @@ it("streams split SSE lines in a single numbered batch", async () => {
 	expect(engineFor({ ...config, engine: "fast" })).toBe("fast");
 	const stream = new ReadableStream({
 		start(controller) {
+			controller.enqueue(new TextEncoder().encode(": ping\ndata: keepalive\n"));
 			for (const content of ["[1] 你", "好\n[2] 世界"]) {
 				const bytes = new TextEncoder().encode(
 					"data: " + JSON.stringify({ choices: [{ delta: { content } }] }) + "\r\n\r\n",
@@ -45,7 +46,8 @@ it("streams split SSE lines in a single numbered batch", async () => {
 	expect(request).toHaveBeenCalledTimes(1);
 });
 it("maps a reordered fast response without sending model credentials", async () => {
-	const request = vi.fn<typeof fetch>().mockResolvedValue(
+	const request = vi.fn<typeof fetch>().mockRejectedValueOnce(Error("offline"));
+	request.mockResolvedValue(
 		Response.json([
 			[
 				["【2】世界", null],
@@ -61,8 +63,8 @@ it("maps a reordered fast response without sending model credentials", async () 
 			request,
 		),
 	).toEqual(["你好", "世界"]);
-	expect(request).toHaveBeenCalledTimes(1);
-	expect(request.mock.calls[0][1]?.headers).toBeUndefined();
+	expect(request).toHaveBeenCalledTimes(2);
+	expect(request.mock.calls[1][1]?.headers).toBeUndefined();
 });
 it("queues OCR requests on one warm process", async () => {
 	const command = vi.fn(() => [
@@ -80,4 +82,42 @@ reader.on("line",line=>{
 	const run = worker(command);
 	expect(await Promise.all([run("a"), run("b")])).toEqual([[{ text: "a1" }], [{ text: "b2" }]]);
 	expect(command).toHaveBeenCalledOnce();
+});
+
+it("maps Edge arrays literally, caches tokens and refreshes on 401", async () => {
+	const result = () =>
+		Response.json([{ translations: [{ text: "[2]甲" }] }, { translations: [{ text: "乙" }] }]);
+	const request = vi
+		.fn<typeof fetch>()
+		.mockResolvedValueOnce(new Response("first"))
+		.mockResolvedValueOnce(result())
+		.mockResolvedValueOnce(new Response(null, { status: 401 }))
+		.mockResolvedValueOnce(new Response("second"))
+		.mockResolvedValueOnce(result());
+	for (let i = 0; i < 2; i++) {
+		expect(await translateBatch(["a", "b"], defaults, vi.fn(), request)).toEqual(["[2]甲", "乙"]);
+	}
+	expect(request.mock.calls[1][0]).toContain("to=zh-Hans");
+	expect(request.mock.calls[1][1]?.body).toBe(JSON.stringify([{ Text: "a" }, { Text: "b" }]));
+	expect(request.mock.calls[4][1]?.headers).toMatchObject({ Authorization: "Bearer second" });
+});
+
+it("falls back to MyMemory after incomplete Edge results and Google failure", async () => {
+	const request = vi
+		.fn<typeof fetch>()
+		.mockResolvedValueOnce(new Response("token"))
+		.mockResolvedValueOnce(Response.json([]))
+		.mockResolvedValueOnce(new Response(null, { status: 503 }))
+		.mockResolvedValueOnce(Response.json({ responseData: { translatedText: "hello" } }));
+	expect(await translateBatch(["你好"], defaults, vi.fn(), request)).toEqual(["hello"]);
+	expect(request.mock.calls[2][0]).toContain("googleapis.com");
+	expect(request.mock.calls[3][0]).toContain("mymemory.translated.net");
+});
+
+it("reads plain AI JSON and reports streaming and HTTP errors", async () => {
+	const config = { ...defaults, base: "https://example.org", model: "test" };
+	const run = (response: Response) => translateBatch(["hi"], config, vi.fn(), async () => response);
+	expect(await run(Response.json({ choices: [{ message: { content: "你好" } }] }))).toEqual(["你好"]);
+	await expect(run(new Response('data: {"error":{"message":"quota"}}'))).rejects.toThrow("quota");
+	await expect(run(new Response("busy", { status: 503 }))).rejects.toThrow("503 busy");
 });

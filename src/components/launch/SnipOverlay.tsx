@@ -141,6 +141,11 @@ export function SnipOverlay() {
 						cancel();
 						break;
 					}
+					// Preserve one CSS device pixel per GDI pixel at fractional DPI.
+					if (info.rgba) {
+						surface.style.width = info.pixelWidth / window.devicePixelRatio + "px";
+						surface.style.height = info.pixelHeight / window.devicePixelRatio + "px";
+					}
 					setDisplay(info);
 					break;
 				}
