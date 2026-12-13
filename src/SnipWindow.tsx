@@ -39,7 +39,7 @@ export function SnipWindow() {
 	return (
 		<main className="snip">
 			<header>
-				截屏与更新设置
+				截屏设置
 				<button type="button" onClick={() => void send({ action: "close" })}>
 					关闭
 				</button>

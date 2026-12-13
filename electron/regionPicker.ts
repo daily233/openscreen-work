@@ -44,22 +44,6 @@ export function activePicker() {
 	return settlePick ? pickerWindow : null;
 }
 let pickerGeneration = 0;
-let awaitingFrame = false;
-let frameTimeout: ReturnType<typeof setTimeout> | undefined;
-
-export function showSnipPicker(generation: number): boolean {
-	const win = activePicker();
-	if (!awaitingFrame || generation !== pickerGeneration || !win || win.isDestroyed()) {
-		return false;
-	}
-	awaitingFrame = false;
-	clearTimeout(frameTimeout);
-	win.show();
-	win.moveTop();
-	win.focus();
-	return true;
-}
-
 export function getRegionPickerGeneration(): number {
 	return pickerGeneration;
 }
@@ -90,8 +74,6 @@ function finish(rect: RegionRect | null) {
 	settlePick = null;
 	const win = pickerWindow;
 	pickerBounds = null;
-	awaitingFrame = false;
-	clearTimeout(frameTimeout);
 	setWindowProbeOverlay(null);
 	if (win && !win.isDestroyed()) {
 		// Hide, never destroy: a full-desktop transparent window being created and torn down is a
@@ -117,10 +99,7 @@ export function virtualDesktopBounds(): Rect {
  * Opens the picker across every display and resolves with the chosen rectangle in physical screen
  * pixels of the display it belongs to, or null when it was dismissed.
  */
-export function openRegionPicker(
-	mode: "record" | "snip" = "record",
-	displayBounds?: Rect,
-): Promise<RegionRect | null> {
+export function openRegionPicker(): Promise<RegionRect | null> {
 	// A second click on the button while a pick is in flight must not orphan the first promise.
 	logRegion("open: requested");
 	if (settlePick) {
@@ -129,22 +108,18 @@ export function openRegionPicker(
 	}
 
 	pickerGeneration++;
-	const desktop = displayBounds ?? virtualDesktopBounds();
+	const desktop = virtualDesktopBounds();
 
 	return new Promise((resolve) => {
 		settlePick = resolve;
 		pickerBounds = desktop;
-		awaitingFrame = mode === "snip";
-		if (awaitingFrame) frameTimeout = setTimeout(() => finish(null), 10000);
 		if (pickerWindow && !pickerWindow.isDestroyed()) {
 			// Warm reuse: same window, new bounds, no window construction and no DWM repaint.
 			pickerWindow.setBounds(desktop, false);
 			setWindowProbeOverlay(getRegionPickerHandle());
-			pickerWindow.webContents.send("region-picker-reset", mode);
-			if (!awaitingFrame) {
-				pickerWindow.show();
-				pickerWindow.focus();
-			}
+			pickerWindow.webContents.send("region-picker-reset", "record");
+			pickerWindow.show();
+			pickerWindow.focus();
 			return;
 		}
 		const win = new BrowserWindow({
@@ -181,16 +156,14 @@ export function openRegionPicker(
 			}
 		});
 		if (VITE_DEV_SERVER_URL) {
-			void win.loadURL(
-				`${VITE_DEV_SERVER_URL}?windowType=${REGION_PICKER_WINDOW_TYPE}&mode=${mode}`,
-			);
+			void win.loadURL(`${VITE_DEV_SERVER_URL}?windowType=${REGION_PICKER_WINDOW_TYPE}`);
 		} else {
 			void win.loadFile(path.join(RENDERER_DIST, "index.html"), {
-				query: { windowType: REGION_PICKER_WINDOW_TYPE, mode },
+				query: { windowType: REGION_PICKER_WINDOW_TYPE },
 			});
 		}
 		win.once("ready-to-show", () => {
-			if (pickerWindow !== win || !settlePick || mode === "snip") return;
+			if (pickerWindow !== win || !settlePick) return;
 			win.show();
 			win.focus();
 		});

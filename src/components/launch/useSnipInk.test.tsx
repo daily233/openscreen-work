@@ -29,16 +29,11 @@ it("commits on a canvas click and preserves text transforms through undo, redo a
 	const rect = { x: 0, y: 0, width: 200, height: 150 };
 	const view = render(
 		<>
-			<img data-frozen="0,0" alt="" />
+			<canvas data-frozen="0,0" width={rect.width} height={rect.height} />
 			<SnipSelection rect={rect} bounds={rect} autoPin={false} cancel={() => undefined} />
 		</>,
 	);
-	const image = view.container.querySelector("img");
-	Object.defineProperties(image, {
-		naturalWidth: { value: rect.width },
-		naturalHeight: { value: rect.height },
-	});
-	const canvas = view.container.querySelector("canvas")!;
+	const canvas = view.container.querySelector("canvas:not([data-frozen])")!;
 	const surface = canvas.parentElement!.parentElement!;
 	Object.defineProperty(surface, "setPointerCapture", { value: vi.fn() });
 	fireEvent.click(view.getByLabelText("文字"));

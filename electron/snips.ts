@@ -5,6 +5,7 @@ import {
 	app,
 	BrowserWindow,
 	clipboard,
+	type Display,
 	desktopCapturer,
 	dialog,
 	globalShortcut,
@@ -17,13 +18,8 @@ import {
 	safeStorage,
 	screen,
 } from "electron";
-import {
-	activePicker,
-	getRegionPickerBounds,
-	getRegionPickerGeneration,
-	openRegionPicker,
-	showSnipPicker,
-} from "./regionPicker";
+import { getRegionPickerBounds } from "./regionPicker";
+import { probeWindowAt, setWindowProbeOverlay } from "./regionWindowProbe";
 import {
 	discoverModels,
 	type PinAction,
@@ -32,6 +28,7 @@ import {
 	pinScale,
 	type SnipCommand,
 	type SnipMode,
+	type SnipOverlayEvent,
 	translate,
 } from "./snipCore";
 import { recognize } from "./winOcr";
@@ -64,53 +61,195 @@ export function registerSnips(config: Preferences, main: () => BrowserWindow | n
 			dialog.showErrorBox("截屏设置", "无法读取设置，已使用默认值");
 		}
 	}
-	let picking = false;
-	let autoPin = false;
-	let frameReady = false;
-	let frozen: Shot[] = [];
+	type Overlay = {
+		win: BrowserWindow;
+		bounds: Rectangle;
+		scale: number;
+		online: boolean;
+	};
+	type ScreenShot = Shot & { overlay: Overlay; sent: boolean; painted: boolean };
+	type Session = {
+		generation: number;
+		autoPin: boolean;
+		shots: ScreenShot[];
+		selected?: Overlay;
+		visible: boolean;
+		timer: ReturnType<typeof setTimeout>;
+	};
+	const overlays = new Map<number, Overlay>();
+	let session: Session | undefined;
+	let generation = 0;
+	let owner: BrowserWindow | null = null;
+
+	function sendOverlay(overlay: Overlay, message: SnipOverlayEvent) {
+		if (!overlay.win.isDestroyed()) overlay.win.webContents.send("snip-overlay", message);
+	}
+
+	function finish() {
+		if (!session) return;
+		const ended = session;
+		session = undefined;
+		clearTimeout(ended.timer);
+		if (ended.visible) setWindowProbeOverlay(null);
+		for (const { overlay } of ended.shots) {
+			if (overlay.win.isDestroyed()) continue;
+			overlay.win.hide();
+			sendOverlay(overlay, { type: "clear" });
+		}
+	}
+
+	function sendFrame(shot: ScreenShot, current: Session) {
+		if (!shot.overlay.online || shot.sent) return;
+		shot.sent = true;
+		const size = shot.image.getSize();
+		sendOverlay(shot.overlay, {
+			type: "frame",
+			generation: current.generation,
+			autoPin: current.autoPin,
+			width: shot.rect.width,
+			height: shot.rect.height,
+			pixelWidth: size.width,
+			pixelHeight: size.height,
+			bitmap: shot.image.toBitmap(),
+		});
+	}
+
+	function makeOverlay(display: Display) {
+		const win = new BrowserWindow({
+			...display.bounds,
+			frame: false,
+			show: false,
+			transparent: false,
+			hasShadow: false,
+			resizable: false,
+			movable: false,
+			skipTaskbar: true,
+			enableLargerThanScreen: true,
+			fullscreenable: false,
+			alwaysOnTop: true,
+			roundedCorners: false,
+			backgroundColor: "#111827",
+			webPreferences: {
+				preload: path.join(here, "preload.mjs"),
+				contextIsolation: true,
+				nodeIntegration: false,
+				backgroundThrottling: false,
+			},
+		});
+		win.setAlwaysOnTop(true, "screen-saver");
+		win.setMenuBarVisibility(false);
+		win.setBounds(display.bounds, false);
+		const id = win.webContents.id;
+		const overlay = {
+			win,
+			bounds: { ...display.bounds },
+			scale: display.scaleFactor,
+			online: false,
+		};
+		win.on("closed", () => {
+			handlers.delete(id);
+			if (overlays.get(display.id) === overlay) overlays.delete(display.id);
+			if (session?.shots.some((shot) => shot.overlay === overlay)) finish();
+		});
+		win.webContents.on("render-process-gone", () => win.destroy());
+		handlers.set(id, (cmd) => handleOverlay(overlay, cmd));
+		loadSnipWindow(win, "region-picker");
+		return overlay;
+	}
+
+	function syncOverlays() {
+		const displays = screen.getAllDisplays();
+		for (const [id, overlay] of overlays) {
+			const display = displays.find((item) => item.id === id);
+			const bounds = display?.bounds;
+			const old = overlay.bounds;
+			if (
+				!display ||
+				!bounds ||
+				display.scaleFactor !== overlay.scale ||
+				bounds.x !== old.x ||
+				bounds.y !== old.y ||
+				bounds.width !== old.width ||
+				bounds.height !== old.height
+			) {
+				overlay.win.destroy();
+			}
+		}
+		return displays.map((display) => {
+			const overlay = overlays.get(display.id) ?? makeOverlay(display);
+			overlays.set(display.id, overlay);
+			return { display, overlay };
+		});
+	}
+
 	function pinShortcut() {
-		const picker = activePicker();
-		if (picker && frameReady) picker.webContents.send("pin-selection");
+		const active = session?.selected;
+		if (active && session?.visible) active.win.webContents.send("pin-selection");
 		else start(true);
 	}
+
 	async function capture(pinImmediately: boolean) {
-		if (picking || getRegionPickerBounds()) return;
-		picking = true;
-		const hud = main();
-		const hide = hud?.isVisible() && hud.webContents.getURL().includes("windowType=hud-overlay");
+		if (session || getRegionPickerBounds()) return;
+		const mainWindow = main();
+		if (mainWindow && mainWindow !== owner) {
+			owner = mainWindow;
+			mainWindow.once("closed", () => {
+				if (owner !== mainWindow) return;
+				owner = null;
+				finish();
+				for (const { win } of overlays.values()) win.destroy();
+			});
+		}
+		const targets = syncOverlays();
+		if (!targets.length) return;
+		const current: Session = {
+			generation: ++generation,
+			autoPin: pinImmediately,
+			shots: [],
+			visible: false,
+			timer: setTimeout(() => {
+				finish();
+				dialog.showErrorBox("截屏失败", "截屏预览加载超时");
+			}, 10000),
+		};
+		session = current;
 		try {
-			if (hide) hud?.hide();
-			// A Windows HWND has one DPI. Use the display under the cursor so a
-			// mixed-DPI virtual desktop cannot stretch the frozen frame.
-			const target =
-				process.platform === "win32"
-					? screen.getDisplayNearestPoint(screen.getCursorScreenPoint())
-					: undefined;
-			const displays = target ? [target] : screen.getAllDisplays();
 			const sources = await desktopCapturer.getSources({
 				types: ["screen"],
 				thumbnailSize: {
-					width: Math.max(...displays.map((d) => Math.round(d.bounds.width * d.scaleFactor))),
-					height: Math.max(...displays.map((d) => Math.round(d.bounds.height * d.scaleFactor))),
+					width: Math.max(
+						...targets.map(({ display }) => Math.round(display.bounds.width * display.scaleFactor)),
+					),
+					height: Math.max(
+						...targets.map(({ display }) =>
+							Math.round(display.bounds.height * display.scaleFactor),
+						),
+					),
 				},
 			});
-			if (getRegionPickerBounds()) return;
-			frozen = displays.map((d) => {
+			if (session !== current) return;
+			if (getRegionPickerBounds()) {
+				finish();
+				return;
+			}
+			current.shots = targets.map(({ display, overlay }) => {
 				const source =
-					sources.find((s) => s.display_id === String(d.id)) ??
-					(sources.length === 1 ? sources[0] : undefined);
+					sources.find((item) => item.display_id === String(display.id)) ??
+					(targets.length === 1 && sources.length === 1 ? sources[0] : undefined);
 				if (!source || source.thumbnail.isEmpty()) throw Error("无法获取屏幕，请检查录屏权限");
-				return { image: source.thumbnail, rect: d.bounds };
+				return {
+					image: source.thumbnail,
+					rect: overlay.bounds,
+					overlay,
+					sent: false,
+					painted: false,
+				};
 			});
-			autoPin = pinImmediately;
-			if (target) await openRegionPicker("snip", target.bounds);
-			else await openRegionPicker("snip");
-		} finally {
-			picking = false;
-			frozen = [];
-			frameReady = false;
-			autoPin = false;
-			if (hide && hud && !hud.isDestroyed()) hud.showInactive();
+			for (const shot of current.shots) sendFrame(shot, current);
+		} catch (error) {
+			if (session !== current) return;
+			finish();
+			throw error;
 		}
 	}
 	function start(pinImmediately = false) {
@@ -179,10 +318,15 @@ export function registerSnips(config: Preferences, main: () => BrowserWindow | n
 		} else return {};
 		return { done: true };
 	}
-	function loadSnipWindow(win: BrowserWindow, type: "snip" | "pin-toolbar") {
-		if (process.env.VITE_DEV_SERVER_URL)
-			void win.loadURL(process.env.VITE_DEV_SERVER_URL + "?windowType=" + type);
-		else void win.loadFile(path.join(here, "../dist/index.html"), { query: { windowType: type } });
+	function loadSnipWindow(win: BrowserWindow, type: "snip" | "pin-toolbar" | "region-picker") {
+		const query: Record<string, string> = { windowType: type };
+		if (type === "region-picker") query.mode = "snip";
+		const loading = process.env.VITE_DEV_SERVER_URL
+			? win.loadURL(process.env.VITE_DEV_SERVER_URL + "?" + new URLSearchParams(query))
+			: win.loadFile(path.join(here, "../dist/index.html"), { query });
+		void loading.catch(() => {
+			if (!win.isDestroyed()) win.destroy();
+		});
 	}
 	function open(mode: SnipMode, shot?: Shot) {
 		const pin = mode === "pin";
@@ -446,58 +590,99 @@ export function registerSnips(config: Preferences, main: () => BrowserWindow | n
 		win.once("ready-to-show", () => win.show());
 		loadSnipWindow(win, "snip");
 	}
-	ipcMain.handle("snip", async (event, cmd: SnipCommand) => {
-		const picker = activePicker();
-		const desktop = getRegionPickerBounds();
-		if (picker && desktop && event.sender === picker.webContents && frozen.length) {
-			if (cmd.action === "frame-ready") {
-				frameReady = showSnipPicker(cmd.generation ?? -1) || frameReady;
-				return {};
-			}
-			const frames = frozen.map(({ rect, image }) => ({
-				...rect,
-				x: rect.x - desktop.x,
-				y: rect.y - desktop.y,
-				image,
-			}));
-			if (cmd.action === "init")
-				return {
-					autoPin,
-					generation: getRegionPickerGeneration(),
-					frames: frames.map(({ image, ...rect }) => ({ ...rect, png: image.toPNG() })),
-				};
-			if (!frameReady) return {};
-			if (cmd.action === "submit") return { text: await translate(cmd.text ?? "", config) };
-			const r = cmd.rect;
-			if (!r) return {};
-			const frame = frames.find(
-				(f) =>
-					r.x >= f.x &&
-					r.y >= f.y &&
-					r.x + r.width <= f.x + f.width &&
-					r.y + r.height <= f.y + f.height,
-			);
-			if (!frame || r.width < 1 || r.height < 1) throw Error("请选择单个显示器内的区域");
-			const size = frame.image.getSize();
-			const sx = size.width / frame.width,
-				sy = size.height / frame.height;
-			const x = Math.floor((r.x - frame.x) * sx),
-				y = Math.floor((r.y - frame.y) * sy);
-			const image = cmd.image
-				? decode(cmd.image)
-				: frame.image.crop({
-						x,
-						y,
-						width: Math.min(size.width - x, Math.max(1, Math.round(r.width * sx))),
-						height: Math.min(size.height - y, Math.max(1, Math.round(r.height * sy))),
-					});
-			const rect = { ...r, x: r.x + desktop.x, y: r.y + desktop.y };
-			if (cmd.action === "pin") {
-				open("pin", { image, rect });
-				return { done: true };
-			}
-			return output(picker, image, cmd.action);
+	async function handleOverlay(overlay: Overlay, cmd: SnipCommand) {
+		const current = session;
+		const shot = current?.shots.find((item) => item.overlay === overlay);
+		if (cmd.action === "overlay-online") {
+			overlay.online = true;
+			if (shot && current && !current.visible) sendFrame(shot, current);
+			return {};
 		}
+		if (!shot || !current) return {};
+		if (cmd.action === "frame-ready") {
+			if (cmd.generation !== current.generation || current.visible || !shot.sent) return {};
+			shot.painted = true;
+			if (current.shots.every((item) => item.painted)) {
+				if (getRegionPickerBounds()) {
+					finish();
+					return {};
+				}
+				clearTimeout(current.timer);
+				const cursor = screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
+				const focused = overlays.get(cursor.id) ?? overlay;
+				if (process.platform === "win32") {
+					const hwnd = focused.win.getNativeWindowHandle();
+					setWindowProbeOverlay(
+						hwnd.length >= 8 ? Number(hwnd.readBigUInt64LE()) : hwnd.readUInt32LE(),
+					);
+				}
+				current.visible = true;
+				for (const item of current.shots) item.overlay.win.showInactive();
+				focused.win.focus();
+			}
+			return {};
+		}
+		if (cmd.action === "close") {
+			if (cmd.generation === current.generation) finish();
+			return {};
+		}
+		if (!current.visible || (current.selected && current.selected !== overlay)) return {};
+		if (cmd.action === "selection-start" || cmd.action === "selection-release") {
+			const lock = cmd.action === "selection-start";
+			if (cmd.generation !== current.generation) return {};
+			current.selected = lock ? overlay : undefined;
+			for (const item of current.shots) {
+				if (item.overlay !== overlay) sendOverlay(item.overlay, { type: "lock", locked: lock });
+			}
+			return {};
+		}
+		const { rect, image: frozen } = shot;
+		if (cmd.action === "window-at") {
+			if (process.platform !== "win32") return {};
+			const point = screen.dipToScreenPoint({ x: rect.x + (cmd.x ?? 0), y: rect.y + (cmd.y ?? 0) });
+			const hit = await probeWindowAt(point.x, point.y);
+			if (!hit || current !== session) return {};
+			const { x, y, width, height } = screen.screenToDipRect(null, hit);
+			return { windowBounds: { x: x - rect.x, y: y - rect.y, width, height } };
+		}
+		if (current.selected !== overlay) return {};
+		if (cmd.action === "submit") return { text: await translate(cmd.text ?? "", config) };
+		const r = cmd.rect;
+		if (!r) return {};
+		if (
+			![r.x, r.y, r.width, r.height].every(Number.isFinite) ||
+			r.x < 0 ||
+			r.y < 0 ||
+			r.width < 1 ||
+			r.height < 1 ||
+			r.x + r.width > rect.width ||
+			r.y + r.height > rect.height
+		)
+			throw Error("请选择单个显示器内的区域");
+		const size = frozen.getSize();
+		const sx = size.width / rect.width;
+		const sy = size.height / rect.height;
+		const x = Math.floor(r.x * sx);
+		const y = Math.floor(r.y * sy);
+		const image = cmd.image
+			? decode(cmd.image)
+			: frozen.crop({
+					x,
+					y,
+					width: Math.min(size.width - x, Math.max(1, Math.round(r.width * sx))),
+					height: Math.min(size.height - y, Math.max(1, Math.round(r.height * sy))),
+				});
+		if (cmd.action === "pin") {
+			finish();
+			open("pin", { image, rect: { ...r, x: r.x + rect.x, y: r.y + rect.y } });
+			return { done: true };
+		}
+		const result = await output(overlay.win, image, cmd.action);
+		if (current === session && "done" in result && result.done) finish();
+		return result;
+	}
+
+	ipcMain.handle("snip", async (event, cmd: SnipCommand) => {
 		if (event.sender === main()?.webContents) {
 			if (cmd.action === "start") start();
 			if (cmd.action === "settings") open("settings");

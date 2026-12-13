@@ -1,5 +1,6 @@
 import { Check, FolderOpen, RefreshCw, Scissors, X } from "lucide-react";
 import { memo, useEffect, useRef, useState } from "react";
+import type { HudUpdateStatus } from "../../../electron/background-update";
 import { useAudioLevelMeter } from "../../hooks/useAudioLevelMeter";
 import type { CameraDevice } from "../../hooks/useCameraDevices";
 import { useCameraPreviewStream } from "../../hooks/useCameraPreviewStream";
@@ -7,6 +8,7 @@ import type { MicrophoneDevice } from "../../hooks/useMicrophoneDevices";
 import { WEBCAM_QUALITY_IDS, type WebcamQualityId } from "../../hooks/webcamCaptureTarget";
 import { RECORDING_AUDIO_FORMATS, type RecordingAudioFormat } from "../../lib/recordingAudioFormat";
 import { CAPTURE_FRAME_RATES, type CaptureFps } from "../../lib/recordingFps";
+import { formatBytes } from "../../utils/formatBytes";
 import { Tooltip } from "../ui/tooltip";
 import styles from "./LaunchWindow.module.css";
 
@@ -16,6 +18,16 @@ const LEVEL_SEGMENT_KEYS = Array.from({ length: LEVEL_SEGMENTS }, (_, i) => `seg
 export interface HudDeviceSettingsLabels {
 	title: string;
 	folder?: string;
+	screenshot?: string;
+	updateStatus?: {
+		checking: string;
+		downloading: string;
+		current: string;
+		ready: string;
+		checkError: string;
+		downloadError: string;
+		retry: string;
+	};
 	update?: string;
 	apply?: boolean;
 	close: string;
@@ -153,29 +165,81 @@ export const HudDeviceSettings = memo(function HudDeviceSettings({
 
 	const [folder, setFolder] = useState("");
 	const [error, setError] = useState("");
+	const [choosingFolder, setChoosingFolder] = useState(false);
 	const [pending, setPending] = useState(false);
+	const [update, setUpdate] = useState<HudUpdateStatus | null>(null);
+	useEffect(() => {
+		const api = window.electronAPI;
+		let pushed = false;
+		const unsubscribe = api?.onHudUpdateStatus?.((status) => {
+			pushed = true;
+			setUpdate(status);
+		});
+		void api
+			?.getHudUpdateStatus?.()
+			.then((status) => {
+				if (!pushed) setUpdate(status);
+			})
+			.catch(() => {
+				if (!pushed) setUpdate({ phase: "check-error" });
+			});
+		return () => {
+			pushed = true;
+			unsubscribe?.();
+		};
+	}, []);
 	useEffect(() => {
 		void window.electronAPI
 			?.getRecordingsDir?.()
 			.then((info) => setFolder(info.path))
 			.catch((e) => setError(String(e)));
 	}, []);
-	async function perform(action: "update" | "folder") {
-		setPending(true);
+	async function chooseFolder() {
+		setChoosingFolder(true);
 		setError("");
 		try {
-			if (action === "folder") {
-				const result = await window.electronAPI.chooseRecordingsDir();
-				if (result.success) setFolder(result.path);
-				else if (!result.canceled) setError(result.message ?? "无法更改录制目录");
-			} else {
-				onClose();
-				await (labels.apply
-					? window.electronAPI.applyUpdate()
-					: window.electronAPI.checkForUpdates());
-			}
+			const result = await window.electronAPI.chooseRecordingsDir();
+			if (result.success) setFolder(result.path);
+			else if (!result.canceled) setError(result.message ?? "无法更改录制目录");
 		} catch (e) {
 			setError(String(e));
+		} finally {
+			setChoosingFolder(false);
+		}
+	}
+
+	const phase = update?.phase;
+	const busy = phase === "checking" || phase === "downloading";
+	const retry = phase === "check-error" || phase === "download-error";
+	const progress = update?.phase === "downloading" ? update.progress : undefined;
+	const percent =
+		progress && Number.isFinite(progress.percent)
+			? Math.min(100, Math.max(0, progress.percent))
+			: undefined;
+	const showBar = busy || phase === "ready";
+	const status = labels.updateStatus;
+	const statusLabel =
+		phase === "checking"
+			? status?.checking
+			: phase === "downloading"
+				? status?.downloading
+				: phase === "ready"
+					? status?.ready
+					: phase === "current"
+						? status?.current
+						: phase === "check-error"
+							? status?.checkError
+							: phase === "download-error"
+								? status?.downloadError
+								: undefined;
+
+	async function updateAction() {
+		setPending(true);
+		try {
+			if (labels.apply && !retry) await window.electronAPI.applyUpdate();
+			else await window.electronAPI.checkForHudUpdate();
+		} catch {
+			setUpdate({ phase: "check-error" });
 		} finally {
 			setPending(false);
 		}
@@ -207,39 +271,61 @@ export const HudDeviceSettings = memo(function HudDeviceSettings({
 
 			<button
 				type="button"
-				className={styles.languageMenuItem}
+				className={`${styles.languageMenuItem} !justify-start gap-2`}
 				onClick={() => {
 					onClose();
 					void window.electronAPI.snip({ action: "settings" });
 				}}
 			>
-				截屏与贴图设置
-				<Scissors size={15} />
+				<Scissors size={14} />
+				{labels.screenshot ?? "Screenshot Settings"}
 			</button>
 			<button
 				type="button"
-				className={styles.languageMenuItem}
+				className={`${styles.languageMenuItem} !justify-start gap-2`}
 				title={folder}
-				disabled={pending}
-				onClick={() => void perform("folder")}
+				disabled={choosingFolder}
+				onClick={() => void chooseFolder()}
 			>
-				<span className="min-w-0 text-left">
-					{labels.folder}
-					<span className="block truncate text-xs text-white/55">{folder}</span>
-				</span>
-				<FolderOpen className="shrink-0" size={15} />
+				<FolderOpen className="shrink-0" size={14} />
+				{labels.folder}
 			</button>
 			{labels.update && (
-				<button
-					type="button"
-					data-testid="hud-check-for-updates"
-					disabled={pending}
-					className={styles.languageMenuItem}
-					onClick={() => void perform("update")}
-				>
-					{labels.update}
-					<RefreshCw size={15} />
-				</button>
+				<>
+					<button
+						type="button"
+						data-testid="hud-check-for-updates"
+						disabled={pending || busy}
+						className={`${styles.languageMenuItem} !justify-start gap-2`}
+						onClick={() => void updateAction()}
+					>
+						<RefreshCw size={14} className={busy ? "motion-safe:animate-spin" : undefined} />
+						{retry ? (status?.retry ?? labels.update) : labels.update}
+					</button>
+					{statusLabel && (
+						<div className="px-[10px] pb-1 text-xs text-white/65" role={retry ? "alert" : "status"}>
+							<div className="flex justify-between gap-2">
+								<span>{statusLabel}</span>
+								{percent !== undefined && (
+									<span className="tabular-nums">{Math.floor(percent)}%</span>
+								)}
+							</div>
+							{showBar && (
+								<progress
+									aria-label={statusLabel}
+									title={
+										progress
+											? formatBytes(progress.transferred) + " / " + formatBytes(progress.total)
+											: undefined
+									}
+									className={styles.hudUpdateProgress}
+									max={100}
+									value={phase === "ready" ? 100 : percent}
+								/>
+							)}
+						</div>
+					)}
+				</>
 			)}
 			{error && (
 				<div role="alert" className={styles.hudModalHint}>
@@ -380,9 +466,6 @@ export const HudDeviceSettings = memo(function HudDeviceSettings({
 				</>
 			) : null}
 
-			{/* The version stays: a bug report without one is a bug report about nothing.
-			    The update button is gone — this build never updates itself (see
-			    electron/updates-disabled.ts), so offering a check would only disappoint. */}
 			{versionLabel ? (
 				<>
 					<div className={styles.hudMenuSectionLabel}>{labels.about}</div>

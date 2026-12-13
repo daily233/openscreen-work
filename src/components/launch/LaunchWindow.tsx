@@ -1428,6 +1428,18 @@ export function LaunchWindow() {
 		() => ({
 			title: t("deviceSettings.title"),
 			folder: tEditor("rec.recordingsFolder"),
+			screenshot:
+				locale === "zh-CN" ? "截屏设置" : locale === "zh-TW" ? "截圖設定" : "Screenshot Settings",
+			updateStatus: {
+				checking: locale === "zh-CN" ? "正在检查…" : locale === "zh-TW" ? "正在檢查…" : "Checking…",
+				downloading: tCommon("actions.downloadUpdate"),
+				current: tCommon("updates.current", { currentVersion: appInfo?.version ?? "" }),
+				ready:
+					locale === "zh-CN" ? "可以安装" : locale === "zh-TW" ? "可以安裝" : "Ready to install",
+				checkError: tCommon("updates.failed"),
+				downloadError: tCommon("updates.downloadFailed"),
+				retry: tCommon("actions.checkForUpdates"),
+			},
 			update:
 				appInfo?.canCheckForUpdates && !recording && !saving
 					? updateBadge
@@ -1465,7 +1477,7 @@ export function LaunchWindow() {
 				"2160p": t("webcam.quality2160p"),
 			},
 		}),
-		[t, tCommon, tEditor, appInfo, recording, saving, updateBadge],
+		[t, tCommon, tEditor, appInfo, recording, saving, updateBadge, locale],
 	);
 
 	const versionLabel = appInfo ? t("deviceSettings.version", { version: appInfo.version }) : null;
