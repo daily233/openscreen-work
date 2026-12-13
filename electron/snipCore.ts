@@ -155,28 +155,18 @@ export type SnipInkState = {
 };
 export type SnipOverlayEvent =
 	| {
-			type: "frame";
+			type: "begin";
 			generation: number;
 			autoPin: boolean;
 			bounds: import("electron").Rectangle;
-			desktop: import("electron").Rectangle;
-			width: number;
-			height: number;
-			rgba?: boolean;
-			pixelWidth: number;
-			pixelHeight: number;
-			bitmap: Uint8Array;
 	  }
 	| { type: "clear" }
-	| { type: "lock"; locked: boolean }
 	| {
 			type: "selection";
 			rect: import("electron").Rectangle | null;
 			settled: boolean;
 			toolbar: boolean;
-	  }
-	| { type: "ink"; ink: SnipInkState }
-	| { type: "ink-preview"; mark: import("../src/components/launch/snipDrawing").Mark | null };
+	  };
 
 export interface SnipCommand {
 	engine?: Engine;
@@ -196,7 +186,6 @@ export interface SnipCommand {
 	rect?: import("electron").Rectangle;
 	action:
 		| "start"
-		| "frame-ready"
 		| "overlay-online"
 		| "selection-start"
 		| "selection-release"

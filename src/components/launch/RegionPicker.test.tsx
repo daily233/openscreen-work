@@ -53,6 +53,8 @@ it("keeps a frozen selection through translation, comparison and pinning", async
 		putImageData,
 	} as unknown as CanvasRenderingContext2D);
 	const snip = vi.fn(async ({ action }: { action: string }) => {
+		if (action === "selection-source")
+			return { frame: { width: 1, height: 1, bitmap: new Uint8Array([10, 20, 30, 255]) } };
 		if (action === "read")
 			return {
 				text: "hello",
@@ -71,24 +73,13 @@ it("keeps a frozen selection through translation, comparison and pinning", async
 	const view = render(<RegionPicker />);
 	act(() =>
 		receive?.({
-			type: "frame",
+			type: "begin",
 			generation: 5,
 			autoPin: false,
-			bounds: { x: 0, y: 0, width: 800, height: 600 },
-			desktop: { x: -800, y: 0, width: 1600, height: 600 },
-			width: 800,
-			height: 600,
-			pixelWidth: 1,
-			pixelHeight: 1,
-			bitmap: new Uint8Array([10, 20, 30, 255]),
+			bounds: { x: -800, y: 0, width: 1600, height: 600 },
 		}),
 	);
-	expect(putImageData).toHaveBeenCalledWith(
-		{ data: new Uint8ClampedArray([30, 20, 10, 255]) },
-		0,
-		0,
-	);
-	expect(snip).toHaveBeenCalledWith({ action: "frame-ready", generation: 5 });
+	expect(putImageData).not.toHaveBeenCalled();
 	act(() =>
 		receive?.({
 			type: "selection",
@@ -97,6 +88,19 @@ it("keeps a frozen selection through translation, comparison and pinning", async
 			toolbar: true,
 		}),
 	);
+	await waitFor(() =>
+		expect(putImageData).toHaveBeenCalledWith(
+			{ data: new Uint8ClampedArray([30, 20, 10, 255]) },
+			0,
+			0,
+		),
+	);
+	expect(view.container.querySelector("canvas")?.parentElement).toHaveStyle({
+		left: "650px",
+		top: "50px",
+		width: "550px",
+		height: "250px",
+	});
 	expect(view.container.querySelectorAll("[data-edge]")).toHaveLength(8);
 	expect(view.getByRole("toolbar").textContent).toBe("");
 	fireEvent.click(view.getByLabelText("提取文字"));
@@ -137,5 +141,5 @@ it("keeps a frozen selection through translation, comparison and pinning", async
 		generation: 5,
 	});
 	act(() => receive?.({ type: "clear" }));
-	expect(view.container.querySelector("canvas")?.width).toBe(1);
+	expect(view.container.querySelector("canvas")).toBeNull();
 });

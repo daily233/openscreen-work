@@ -141,3 +141,23 @@ it("selects OCR text in place and keeps its boxes when translating", async () =>
 	fireEvent.click(screen.getByText("关闭"));
 	expect(screen.queryByText("你好世界")).toBeNull();
 });
+
+it("reveals each credential independently and masks it again without changing it", async () => {
+	vi.stubGlobal("electronAPI", {
+		snip: vi.fn().mockResolvedValue({
+			state: { mode: "settings", config: { ...defaults, key: "secret", token: "private" } },
+		}),
+	});
+	render(<SnipWindow />);
+	const key = (await screen.findByLabelText("API Key")) as HTMLInputElement;
+	const token = screen.getByLabelText("GitHub Token") as HTMLInputElement;
+	expect([key.type, token.type]).toEqual(["password", "password"]);
+	fireEvent.click(screen.getByLabelText("显示 API Key"));
+	expect([key.type, token.type]).toEqual(["text", "password"]);
+	fireEvent.click(screen.getByLabelText("隐藏 API Key"));
+	fireEvent.click(screen.getByLabelText("显示 GitHub Token"));
+	expect([key.type, token.type]).toEqual(["password", "text"]);
+	fireEvent.click(screen.getByLabelText("隐藏 GitHub Token"));
+	expect(token.type).toBe("password");
+	expect([key.value, token.value]).toEqual(["secret", "private"]);
+});
