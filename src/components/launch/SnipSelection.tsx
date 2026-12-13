@@ -507,8 +507,14 @@ export function SnipSelection({
 						});
 				}}
 				onDoubleClick={(e) => {
-					if (!crop && !reading && ink.editText(e)) return;
-					if (pin && !toolbar && !crop && !reading) cancel();
+					if (crop || reading || ink.editingText || e.button !== 0) return;
+					if (ink.editText(e)) return;
+					if (pin) {
+						if (!toolbar) cancel();
+						return;
+					}
+					if (e.target instanceof Element && e.target.closest("[data-edge]")) return;
+					void run("copy");
 				}}
 				onPointerDown={(e) => {
 					if (reading || e.button !== 0 || busy.current || (shared && !shared.settled)) return;

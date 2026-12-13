@@ -101,6 +101,8 @@ it("keeps a frozen selection through translation, comparison and pinning", async
 	expect(view.getByRole("toolbar").textContent).toBe("");
 	fireEvent.click(view.getByLabelText("提取文字"));
 	const live = await view.findByText("hello");
+	fireEvent.doubleClick(live);
+	expect(snip).not.toHaveBeenCalledWith(expect.objectContaining({ action: "copy" }));
 	expect(live.parentElement).toHaveStyle({ left: "10%", top: "20%" });
 	fireEvent.click(view.getByText("编辑"));
 	const editor = await view.findByDisplayValue("hello");
@@ -111,7 +113,8 @@ it("keeps a frozen selection through translation, comparison and pinning", async
 	fireEvent.click(view.getByText("关闭"));
 	expect(snip).not.toHaveBeenCalledWith({ action: "close", generation: 5 });
 	fireEvent.click(view.getByLabelText("翻译"));
-	await view.findByText("你好");
+	fireEvent.doubleClick(await view.findByText("你好"));
+	expect(snip).not.toHaveBeenCalledWith(expect.objectContaining({ action: "copy" }));
 	fireEvent.click(view.getByText("原文对比"));
 	expect(view.getByText("hello")).toBeVisible();
 	fireEvent.click(view.getByText("仅译文"));
