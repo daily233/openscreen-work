@@ -274,7 +274,7 @@ export function SnipOverlay() {
 					});
 			}}
 			onPointerUp={(event) => {
-				if (creating.current !== event.pointerId) return;
+				if (event.button !== 0 || creating.current !== event.pointerId) return;
 				creating.current = null;
 				gesture("selection-end");
 			}}

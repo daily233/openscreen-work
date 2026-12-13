@@ -129,6 +129,7 @@ export function registerSnips(config: Preferences, main: () => BrowserWindow | n
 			...(focused ? [focused] : []),
 		]) {
 			if (overlay.win.isDestroyed()) continue;
+			overlay.win.setOpacity(0);
 			overlay.win.hide();
 			sendOverlay(overlay, { type: "clear" });
 		}
@@ -187,7 +188,6 @@ export function registerSnips(config: Preferences, main: () => BrowserWindow | n
 		// Keep this alpha window in DWM composition over hardware video.
 		win.setAlwaysOnTop(true, "pop-up-menu");
 		win.setMenuBarVisibility(false);
-		win.setBounds(display.bounds, false);
 		const id = win.webContents.id;
 		const overlay = {
 			physical: helper ? configureOverlay(helper, win) : undefined,
@@ -611,6 +611,7 @@ export function registerSnips(config: Preferences, main: () => BrowserWindow | n
 				return;
 			}
 			if (!shot) return;
+			if (action === "text-menu" && cmd.reader) return popupTextMenu(win, cmd.reader);
 			if (action === "submit") return submit(win, cmd);
 			if (pin) {
 				switch (action) {
@@ -685,6 +686,23 @@ export function registerSnips(config: Preferences, main: () => BrowserWindow | n
 		win.once("ready-to-show", () => win.show());
 		loadSnipWindow(win, "snip");
 	}
+	function popupTextMenu(win: BrowserWindow, reader: NonNullable<SnipCommand["reader"]>) {
+		return new Promise<{ selectAll: boolean }>((resolve) => {
+			const { selected, source, translated } = reader;
+			const items: MenuItemConstructorOptions[] = [
+				{ label: "复制", enabled: !!selected, click: () => clipboard.writeText(selected) },
+			];
+			if (source) items.push({ label: "复制全部原文", click: () => clipboard.writeText(source) });
+			if (translated)
+				items.push({ label: "复制全部译文", click: () => clipboard.writeText(translated) });
+			items.push({ label: "全选", click: () => resolve({ selectAll: true }) });
+			Menu.buildFromTemplate(items).popup({
+				window: win,
+				callback: () => resolve({ selectAll: false }),
+			});
+		});
+	}
+
 	async function handleOverlay(overlay: Overlay, cmd: SnipCommand) {
 		const current = session;
 		const shot = current?.shots.find((item) => item.overlay === overlay);
@@ -720,7 +738,13 @@ export function registerSnips(config: Preferences, main: () => BrowserWindow | n
 					);
 				}
 				current.visible = true;
-				for (const item of current.shots) item.overlay.win.showInactive();
+				for (const {
+					overlay: { win },
+				} of current.shots) {
+					win.setOpacity(0);
+					win.showInactive();
+					win.setOpacity(1);
+				}
 				if (
 					owner?.webContents.getURL().includes("windowType=hud-overlay") &&
 					owner.isVisible() &&
@@ -738,6 +762,7 @@ export function registerSnips(config: Preferences, main: () => BrowserWindow | n
 			return {};
 		}
 		if (!current.visible || cmd.generation !== current.generation) return {};
+		if (cmd.action === "text-menu" && cmd.reader) return popupTextMenu(overlay.win, cmd.reader);
 		const { rect } = shot;
 		async function windowAt(x: number, y: number) {
 			if (process.platform !== "win32") return null;

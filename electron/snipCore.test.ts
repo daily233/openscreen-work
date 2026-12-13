@@ -48,7 +48,7 @@ it("reports exhausted providers", async () => {
 		"翻译失败",
 	);
 });
-it("discovers unique model IDs without following authenticated redirects", async () => {
+it("discovers unique model IDs with manual redirect checks", async () => {
 	const request = vi
 		.fn<typeof fetch>()
 		.mockResolvedValue(Response.json({ data: [{ id: "b" }, { id: "a" }, { id: "b" }, {}] }));
@@ -57,7 +57,7 @@ it("discovers unique model IDs without following authenticated redirects", async
 		"https://example.com/v1/models",
 		expect.objectContaining({
 			method: "GET",
-			redirect: "error",
+			redirect: "manual",
 			headers: { Authorization: "Bearer secret" },
 		}),
 	);
@@ -100,4 +100,45 @@ it("uses the normalized chat endpoint for translation", async () => {
 		translate("hello", { ...custom, base: "https://example.com/v1/chat/completions/" }, request),
 	).resolves.toBe("你好");
 	expect(request.mock.calls[0][0]).toBe("https://example.com/v1/chat/completions");
+});
+
+it.each([
+	["generativelanguage.googleapis.com", "x-goog-api-key", 401],
+	["api.anthropic.com", "x-api-key", 403],
+	["demo.openai.azure.com", "api-key", 401],
+] as const)("retries %s with native authentication", async (host, header, status) => {
+	const request = vi
+		.fn<typeof fetch>()
+		.mockResolvedValueOnce(new Response(null, { status }))
+		.mockResolvedValueOnce(Response.json({ data: ["model"] }));
+	await expect(
+		discoverModels("https://" + host, " \nbEaReR   secret \n", request),
+	).resolves.toEqual(["model"]);
+	expect(request.mock.calls[0][1]?.headers).toEqual({ Authorization: "Bearer secret" });
+	expect(request.mock.calls[1][1]?.headers).toEqual({
+		[header]: "secret",
+		...(header === "x-api-key" ? { "anthropic-version": "2023-06-01" } : {}),
+	});
+});
+
+it("preserves auth on a trailing slash and blocks cross-origin redirects", async () => {
+	const request = vi
+		.fn<typeof fetch>()
+		.mockResolvedValueOnce(
+			new Response(null, { status: 301, headers: { location: "/v1/models/" } }),
+		)
+		.mockResolvedValueOnce(Response.redirect("https://elsewhere.example/"));
+	await expect(discoverModels(custom.base, custom.key, request)).rejects.toThrow("跨域");
+	expect(request).toHaveBeenCalledTimes(2);
+	expect(request.mock.calls[1][0]).toBe("https://example.com/v1/models/");
+	expect(request.mock.calls[1][1]?.headers).toEqual({ Authorization: "Bearer secret" });
+});
+
+it("reports provider rejection details", async () => {
+	const request = vi
+		.fn<typeof fetch>()
+		.mockResolvedValue(Response.json({ error: { message: "invalid key" } }, { status: 401 }));
+	await expect(discoverModels(custom.base, custom.key, request)).rejects.toThrow(
+		"HTTP 401 · invalid key",
+	);
 });

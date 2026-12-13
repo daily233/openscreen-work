@@ -29,11 +29,15 @@ export async function translate(source: string, config: Preferences, request = f
 			redirect: "error",
 			signal: AbortSignal.timeout(15000),
 		} satisfies RequestInit;
-		let response = await request(url, options);
+		const send = (target: string) =>
+			fallback
+				? providerRequest(request, new URL(target), config.key, options)
+				: request(target, options);
+		let response = await send(url);
 		if (response.status === 404 && fallback && fallback !== url) {
-			response = await request(fallback, options);
+			response = await send(fallback);
 		}
-		if (!response.ok) throw Error(String(response.status));
+		if (!response.ok) throw await providerError(response);
 		return response.json();
 	}
 	const providers = [];
@@ -44,10 +48,6 @@ export async function translate(source: string, config: Preferences, request = f
 				providerEndpoint(config.base, endpoint).href,
 				{
 					method: "POST",
-					headers: {
-						"Content-Type": "application/json",
-						...(config.key ? { Authorization: "Bearer " + config.key } : {}),
-					},
 					body: JSON.stringify({
 						model: config.model,
 						messages: [
@@ -191,6 +191,7 @@ export interface SnipCommand {
 	enabled?: boolean;
 	toolbarState?: PinToolbarState;
 	control?: PinControl;
+	reader?: { selected: string; source: string; translated: string };
 	provider?: { base: string; key: string };
 	rect?: import("electron").Rectangle;
 	action:
@@ -209,6 +210,7 @@ export interface SnipCommand {
 		| "pin-menu"
 		| "pin-toolbar-state"
 		| "pin-control"
+		| "text-menu"
 		| "models"
 		| "shadow"
 		| "replace"
@@ -241,6 +243,7 @@ export interface OcrLine {
 export type SnipApi = (command: SnipCommand) => Promise<{
 	results?: string[];
 	engine?: Engine;
+	selectAll?: boolean;
 	models?: string[];
 	frame?: { width: number; height: number; bitmap: Uint8Array };
 	windowBounds?: import("electron").Rectangle | null;
@@ -261,25 +264,81 @@ export function providerEndpoint(base: string, endpoint: string, defaultPath = "
 	return url;
 }
 
+export function cleanApiKey(key: string) {
+	return key
+		.trim()
+		.replace(/^Bearer\s+/i, "")
+		.trim();
+}
+
+const gemini = "generativelanguage.googleapis.com";
+
+function nativeAuth(host: string, key: string): Record<string, string> | undefined {
+	if (host === gemini) return { "x-goog-api-key": key };
+	if (host === "api.anthropic.com") return { "x-api-key": key, "anthropic-version": "2023-06-01" };
+	if (host.endsWith(".openai.azure.com")) return { "api-key": key };
+}
+
+export async function providerRequest(
+	request: typeof fetch,
+	url: URL,
+	key: string,
+	init: RequestInit,
+) {
+	const cleanKey = cleanApiKey(key);
+	const headers: Record<string, string> =
+		init.method === "POST" ? { "Content-Type": "application/json" } : {};
+	async function send(target: URL, auth: Record<string, string>) {
+		for (let count = 0; count <= 5; count++) {
+			const response = await request(target.href, {
+				...init,
+				headers: { ...headers, ...auth },
+				redirect: "manual",
+			});
+			const location = response.headers.get("location");
+			if (!location || ![301, 302, 303, 307, 308].includes(response.status)) return response;
+			const next = new URL(location, target);
+			if (next.origin !== url.origin || next.username || next.password)
+				throw Error("已阻止跨域重定向，请检查 Base URL");
+			target = next;
+		}
+		throw Error("重定向次数过多，请检查 Base URL");
+	}
+	const response = await send(url, cleanKey ? { Authorization: "Bearer " + cleanKey } : {});
+	const auth = nativeAuth(url.hostname, cleanKey);
+	if (cleanKey && auth && [401, 403].includes(response.status)) return send(url, auth);
+	return response;
+}
+
+export async function providerError(response: Response) {
+	const body = await response.json().catch(() => null);
+	const message = body?.error?.message;
+	return Error(
+		"HTTP " + response.status + (typeof message === "string" ? " · " + message.slice(0, 500) : ""),
+	);
+}
+
 export async function discoverModels(
 	base: string,
 	key: string,
 	request = fetch,
 ): Promise<string[]> {
-	if (!key.trim()) throw Error("请输入 API Key");
+	if (!cleanApiKey(key)) throw Error("请输入 API Key");
 	const url = providerEndpoint(base, "/models");
-	const options = {
-		method: "GET",
-		headers: { Authorization: "Bearer " + key },
-		redirect: "error",
-		signal: AbortSignal.timeout(10000),
-	} satisfies RequestInit;
-	let response = await request(url.href, options);
-	if (response.status === 404) {
+	const options = { method: "GET", signal: AbortSignal.timeout(10000) };
+	let response = await providerRequest(request, url, key, options);
+	if (
+		url.hostname === gemini &&
+		[401, 403, 404].includes(response.status) &&
+		url.pathname !== "/v1beta/models"
+	) {
+		response = await providerRequest(request, new URL("/v1beta/models", url), key, options);
+	} else if (response.status === 404) {
 		const unversioned = providerEndpoint(base, "/models", "");
-		if (unversioned.href !== url.href) response = await request(unversioned.href, options);
+		if (unversioned.href !== url.href)
+			response = await providerRequest(request, unversioned, key, options);
 	}
-	if (!response.ok) throw Error("HTTP " + response.status);
+	if (!response.ok) throw await providerError(response);
 	const body = await response.json();
 	const entries = Array.isArray(body?.data) ? body.data : body?.models;
 	if (!Array.isArray(entries)) throw Error("API 未返回有效的模型列表");
