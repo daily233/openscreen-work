@@ -3,9 +3,32 @@
 use std::io::{self, Write};
 type Handle = isize;
 
+#[link(name = "dwmapi")]
+extern "system" {
+    fn DwmSetWindowAttribute(hwnd: Handle, attr: u32, value: &u32, size: u32) -> i32;
+}
+
+#[repr(C)]
+struct MonitorInfo {
+    size: u32,
+    bounds: [i32; 4],
+    work: [i32; 4],
+    flags: u32,
+}
+
 #[link(name = "user32")]
 extern "system" {
     fn SetProcessDpiAwarenessContext(context: Handle) -> i32;
+    fn GetForegroundWindow() -> Handle;
+    fn IsWindow(hwnd: Handle) -> i32;
+    fn IsWindowVisible(hwnd: Handle) -> i32;
+    fn SetForegroundWindow(hwnd: Handle) -> i32;
+    fn RedrawWindow(hwnd: Handle, rect: Handle, region: Handle, flags: u32) -> i32;
+    fn GetWindowLongW(hwnd: Handle, index: i32) -> i32;
+    fn SetWindowLongW(hwnd: Handle, index: i32, value: i32) -> i32;
+    fn MonitorFromWindow(hwnd: Handle, flags: u32) -> Handle;
+    fn GetMonitorInfoW(monitor: Handle, info: &mut MonitorInfo) -> i32;
+    fn SetWindowPos(hwnd: Handle, after: Handle, x: i32, y: i32, w: i32, h: i32, flags: u32) -> i32;
     fn GetDC(hwnd: Handle) -> Handle;
     fn ReleaseDC(hwnd: Handle, dc: Handle) -> i32;
 }
@@ -22,11 +45,66 @@ extern "system" {
     fn DeleteDC(dc: Handle) -> i32;
 }
 
+unsafe fn window_command(command: &str, hwnd: Handle) -> io::Result<()> {
+    if command == "foreground" {
+        println!("{}", GetForegroundWindow());
+        return Ok(());
+    }
+    if hwnd == 0 || IsWindow(hwnd) == 0 {
+        return Err(io::Error::other("Invalid window"));
+    }
+    match command {
+        "overlay" => {
+            const DWMWA_TRANSITIONS_FORCEDISABLED: u32 = 3;
+            const GWL_EXSTYLE: i32 = -20;
+            const WS_EX_TOOLWINDOW: i32 = 0x80;
+            const WS_EX_APPWINDOW: i32 = 0x40000;
+            let hr = DwmSetWindowAttribute(hwnd, DWMWA_TRANSITIONS_FORCEDISABLED, &1, 4);
+            if hr < 0 {
+                eprintln!("DwmSetWindowAttribute failed: {hr:#x}");
+            }
+            let style = GetWindowLongW(hwnd, GWL_EXSTYLE);
+            let tool = (style | WS_EX_TOOLWINDOW) & !WS_EX_APPWINDOW;
+            SetWindowLongW(hwnd, GWL_EXSTYLE, tool);
+            // Avoid round-tripping fractional DPI bounds through integer DIPs.
+            let mut info: MonitorInfo = std::mem::zeroed();
+            info.size = std::mem::size_of::<MonitorInfo>() as u32;
+            if GetMonitorInfoW(MonitorFromWindow(hwnd, 2), &mut info) == 0 {
+                return Err(io::Error::last_os_error());
+            }
+            let [x, y, right, bottom] = info.bounds;
+            let (w, h) = (right - x, bottom - y);
+            // SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED
+            if SetWindowPos(hwnd, 0, x, y, w, h, 0x34) == 0 {
+                return Err(io::Error::last_os_error());
+            }
+            println!("[{x},{y},{w},{h}]");
+        }
+        "restore" if IsWindowVisible(hwnd) != 0 => {
+            if SetForegroundWindow(hwnd) == 0 {
+                return Err(io::Error::other("Foreground activation denied"));
+            }
+        }
+        "redraw" if IsWindowVisible(hwnd) != 0 => {
+            // RDW_INVALIDATE | RDW_ERASE | RDW_UPDATENOW | RDW_ALLCHILDREN
+            RedrawWindow(hwnd, 0, 0, 0x185);
+        }
+        _ => return Err(io::Error::other("Unknown command or hidden window")),
+    }
+    Ok(())
+}
+
 fn main() -> io::Result<()> {
+    unsafe { assert_ne!(SetProcessDpiAwarenessContext(-4), 0); }
+    if let Some(command) = std::env::args().nth(1) {
+        if command.starts_with(char::is_alphabetic) {
+            let hwnd = std::env::args().nth(2).and_then(|s| s.parse().ok()).unwrap_or(0);
+            return unsafe { window_command(&command, hwnd) };
+        }
+    }
     let args: Vec<i32> = std::env::args().skip(1).map(|s| s.parse().unwrap()).collect();
     let mut out = io::stdout().lock();
     unsafe {
-        assert_ne!(SetProcessDpiAwarenessContext(-4), 0);
         let screen = GetDC(0);
         let dc = CreateCompatibleDC(screen);
         assert!(screen != 0 && dc != 0);

@@ -141,6 +141,11 @@ export function SnipOverlay() {
 						cancel();
 						break;
 					}
+					// Preserve one CSS device pixel per GDI pixel at fractional DPI.
+					if (info.rgba) {
+						surface.style.width = info.pixelWidth / window.devicePixelRatio + "px";
+						surface.style.height = info.pixelHeight / window.devicePixelRatio + "px";
+					}
 					setDisplay(info);
 					break;
 				}
@@ -236,7 +241,7 @@ export function SnipOverlay() {
 
 	return (
 		<div
-			className="fixed inset-0 cursor-crosshair touch-none select-none overflow-hidden"
+			className="snip-surface fixed inset-0 cursor-crosshair touch-none select-none overflow-hidden"
 			onPointerDown={(event) => {
 				if (!display || locked || confirmed || creating.current !== null || event.button !== 0)
 					return;

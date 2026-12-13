@@ -1,5 +1,38 @@
-import { spawn } from "node:child_process";
-import type { Rectangle } from "electron";
+import { execFile, spawn } from "node:child_process";
+import { promisify } from "node:util";
+import type { BrowserWindow, Rectangle } from "electron";
+
+const run = promisify(execFile);
+
+export function windowHandle(win: BrowserWindow) {
+	const data = win.getNativeWindowHandle();
+	return String(data.length >= 8 ? data.readBigUInt64LE() : data.readUInt32LE());
+}
+
+// Style changes and activation can send synchronous messages back to Electron.
+// Keep its UI thread pumping messages until the helper returns.
+export async function windowCommand(
+	helper: string,
+	command: "overlay" | "foreground" | "restore" | "redraw",
+	hwnd?: string,
+) {
+	try {
+		const args = hwnd ? [command, hwnd] : [command];
+		const { stdout, stderr } = await run(helper, args, { windowsHide: true, timeout: 1500 });
+		if (stderr) console.warn(stderr);
+		return stdout.trim();
+	} catch (error) {
+		console.warn("Snip window command failed", command, error);
+		return "";
+	}
+}
+
+export async function configureOverlay(helper: string, win: BrowserWindow) {
+	const bounds = await windowCommand(helper, "overlay", windowHandle(win));
+	if (!bounds) return;
+	const [x, y, width, height] = JSON.parse(bounds);
+	return { x, y, width, height } satisfies Rectangle;
+}
 
 export function decodeFrames(data: Buffer, rects: Rectangle[]) {
 	let offset = 0;

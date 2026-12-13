@@ -381,6 +381,7 @@ export function useSnipInk(r: Rect, b: Rect, pinned: boolean, shared?: SharedInk
 		move,
 		finish,
 		exportImage,
+		editingText: !!text,
 		editText,
 		cancelDrag: () => {
 			textDrag.current = null;

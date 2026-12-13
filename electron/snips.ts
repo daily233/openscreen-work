@@ -19,7 +19,7 @@ import {
 	safeStorage,
 	screen,
 } from "electron";
-import { captureFrames } from "./gdi";
+import { captureFrames, configureOverlay, windowCommand, windowHandle } from "./gdi";
 import { intersectRegion } from "./regionIntersection";
 import { getRegionPickerBounds } from "./regionPicker";
 import { probeWindowAt, setWindowProbeOverlay } from "./regionWindowProbe";
@@ -66,7 +66,14 @@ export function registerSnips(config: Preferences, main: () => BrowserWindow | n
 			dialog.showErrorBox("截屏设置", "无法读取设置，已使用默认值");
 		}
 	}
+	const exe =
+		process.platform === "win32" && process.resourcesPath
+			? path.join(process.resourcesPath, "snip-gdi.exe")
+			: undefined;
+	const helper = exe && fs.existsSync(exe) ? exe : undefined;
+	let finishing = false;
 	type Overlay = {
+		physical?: Promise<Rectangle | undefined>;
 		win: BrowserWindow;
 		bounds: Rectangle;
 		scale: number;
@@ -92,6 +99,7 @@ export function registerSnips(config: Preferences, main: () => BrowserWindow | n
 		scale: number;
 		hoverProbe?: Promise<Rectangle | null>;
 		composite?: { rect: Rectangle; image: NativeImage };
+		prevHwnd?: string;
 		hud?: BrowserWindow;
 		visible: boolean;
 		timer: ReturnType<typeof setTimeout>;
@@ -105,13 +113,15 @@ export function registerSnips(config: Preferences, main: () => BrowserWindow | n
 		if (!overlay.win.isDestroyed()) overlay.win.webContents.send("snip-overlay", message);
 	}
 
-	function finish() {
+	async function finish() {
 		if (!session) return;
 		const ended = session;
 		session = undefined;
 		clearTimeout(ended.timer);
 		if (ended.visible) setWindowProbeOverlay(null);
-		// Hide the focused overlay last so Windows can return activation to the previous app.
+		// Launch from the foreground process while the overlay still owns activation.
+		finishing = true;
+		if (helper && ended.prevHwnd) await windowCommand(helper, "restore", ended.prevHwnd);
 		const windows = ended.shots.map(({ overlay }) => overlay);
 		const focused = windows.find(({ win }) => !win.isDestroyed() && win.isFocused());
 		for (const overlay of [
@@ -122,6 +132,8 @@ export function registerSnips(config: Preferences, main: () => BrowserWindow | n
 			overlay.win.hide();
 			sendOverlay(overlay, { type: "clear" });
 		}
+		if (helper && ended.prevHwnd) await windowCommand(helper, "redraw", ended.prevHwnd);
+		finishing = false;
 		if (ended.hud && !ended.hud.isDestroyed()) ended.hud.showInactive();
 		ended.shots.length = 0;
 		ended.composite = undefined;
@@ -178,6 +190,7 @@ export function registerSnips(config: Preferences, main: () => BrowserWindow | n
 		win.setBounds(display.bounds, false);
 		const id = win.webContents.id;
 		const overlay = {
+			physical: helper ? configureOverlay(helper, win) : undefined,
 			win,
 			bounds: { ...display.bounds },
 			scale: display.scaleFactor,
@@ -239,7 +252,7 @@ export function registerSnips(config: Preferences, main: () => BrowserWindow | n
 		return syncOverlays();
 	}
 	async function capture(pinImmediately: boolean) {
-		if (session || getRegionPickerBounds()) return;
+		if (session || finishing || getRegionPickerBounds()) return;
 		const targets = prepareOverlays();
 		if (!targets.length) return;
 		const current: Session = {
@@ -256,15 +269,14 @@ export function registerSnips(config: Preferences, main: () => BrowserWindow | n
 		};
 		session = current;
 		try {
-			const exe =
-				process.platform === "win32" && process.resourcesPath
-					? path.join(process.resourcesPath, "snip-gdi.exe")
-					: undefined;
-			const helper = exe && fs.existsSync(exe) ? exe : undefined;
-			const frames = await captureFrames(
-				helper,
-				helper ? targets.map(({ display }) => screen.dipToScreenRect(null, display.bounds)) : [],
-			);
+			const rects = helper
+				? await Promise.all(
+						targets.map(async ({ display, overlay }) => {
+							return (await overlay.physical) ?? screen.dipToScreenRect(null, display.bounds);
+						}),
+					)
+				: [];
+			const frames = await captureFrames(helper, rects);
 			const sources = frames
 				? []
 				: await desktopCapturer.getSources({
@@ -683,7 +695,8 @@ export function registerSnips(config: Preferences, main: () => BrowserWindow | n
 		}
 		if (!shot || !current) return {};
 		if (cmd.action === "frame-ready") {
-			if (cmd.generation !== current.generation || current.visible || !shot.sent) return {};
+			if (cmd.generation !== current.generation || current.visible || shot.painted || !shot.sent)
+				return {};
 			shot.painted = true;
 			if (current.shots.every((item) => item.painted)) {
 				if (getRegionPickerBounds()) {
@@ -691,6 +704,13 @@ export function registerSnips(config: Preferences, main: () => BrowserWindow | n
 					return {};
 				}
 				clearTimeout(current.timer);
+				if (helper) {
+					const prev = await windowCommand(helper, "foreground");
+					if (current !== session) return {};
+					const own = current.shots.map((item) => windowHandle(item.overlay.win));
+					if (owner && !owner.isDestroyed()) own.push(windowHandle(owner));
+					if (prev && prev !== "0" && !own.includes(prev)) current.prevHwnd = prev;
+				}
 				const cursor = screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
 				const focused = overlays.get(cursor.id) ?? overlay;
 				if (process.platform === "win32") {
@@ -714,7 +734,7 @@ export function registerSnips(config: Preferences, main: () => BrowserWindow | n
 			return {};
 		}
 		if (cmd.action === "close") {
-			if (cmd.generation === current.generation) finish();
+			if (cmd.generation === current.generation) await finish();
 			return {};
 		}
 		if (!current.visible || cmd.generation !== current.generation) return {};
@@ -863,12 +883,12 @@ export function registerSnips(config: Preferences, main: () => BrowserWindow | n
 			return {};
 		const image = cmd.image ? decode(cmd.image) : await composite(current, r);
 		if (cmd.action === "pin") {
-			finish();
+			await finish();
 			open("pin", { image, rect: r });
 			return { done: true };
 		}
 		const result = await output(overlay.win, image, cmd.action);
-		if (current === session && "done" in result && result.done) finish();
+		if (current === session && "done" in result && result.done) await finish();
 		return result;
 	}
 

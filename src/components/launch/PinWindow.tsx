@@ -17,7 +17,7 @@ export function PinWindow({ image }: { image: string }) {
 	}, []);
 	return (
 		<div
-			className="fixed inset-0 overflow-hidden"
+			className="snip-surface fixed inset-0 overflow-hidden"
 			onPointerDown={(e) => {
 				if (e.button !== 0) return;
 				const target = e.target as HTMLElement;

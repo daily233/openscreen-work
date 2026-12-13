@@ -1,4 +1,6 @@
+import fs from "node:fs";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import * as gdi from "./gdi";
 import { defaults, type SnipCommand } from "./snipCore";
 import { registerSnips } from "./snips";
 
@@ -258,4 +260,38 @@ it("broadcasts a global rectangle while dragging and moves the toolbar across di
 		toolbar: true,
 	});
 	await command(first, "close");
+});
+
+it("restores foreground before hiding both overlays and redraws afterwards", async () => {
+	vi.stubGlobal("process", Object.create(process, { resourcesPath: { value: "/resources" } }));
+	const exists = vi.spyOn(fs, "existsSync").mockImplementation((file) => {
+		return String(file).endsWith("snip-gdi.exe");
+	});
+	const configure = vi.spyOn(gdi, "configureOverlay").mockResolvedValue(primary.bounds);
+	const frames = vi.spyOn(gdi, "captureFrames").mockResolvedValue(undefined);
+	const command = vi.spyOn(gdi, "windowCommand").mockResolvedValue("123");
+	try {
+		const { first, second } = await capture();
+		await vi.waitFor(() => expect(first.webContents.send).toHaveBeenCalled());
+		expect(configure).toHaveBeenCalledTimes(2);
+		await invoke(first.webContents, { action: "frame-ready", generation: 1 });
+		await invoke(second.webContents, { action: "frame-ready", generation: 1 });
+		await invoke(first.webContents, { action: "close", generation: 1 });
+		expect(command.mock.calls.map((args) => args.slice(1))).toEqual([
+			["foreground"],
+			["restore", "123"],
+			["redraw", "123"],
+		]);
+		const [before, restore, redraw] = command.mock.invocationCallOrder;
+		for (const win of [first, second]) {
+			expect(before).toBeLessThan(win.showInactive.mock.invocationCallOrder[0]);
+			expect(restore).toBeLessThan(win.hide.mock.invocationCallOrder[0]);
+			expect(redraw).toBeGreaterThan(win.hide.mock.invocationCallOrder[0]);
+		}
+	} finally {
+		command.mockRestore();
+		frames.mockRestore();
+		configure.mockRestore();
+		exists.mockRestore();
+	}
 });
