@@ -65,7 +65,17 @@ export function SnipWindow() {
 				),
 			)}
 			<p>
-				OCR 在 Windows 本机运行。翻译会将文字依次发送给已配置的 API、Google、MyMemory，成功后停止。
+				OCR 在 Windows 本机运行。极速翻译将文字发送给 Google，AI 精翻使用自定义接口。
+				<select
+					aria-label="翻译引擎"
+					value={config.engine ?? (config.base && config.model ? "ai" : "fast")}
+					onChange={(e) =>
+						setConfig({ ...config, engine: e.target.value === "ai" ? "ai" : "fast" })
+					}
+				>
+					<option value="fast">极速翻译</option>
+					<option value="ai">AI 精翻</option>
+				</select>
 			</p>
 			<button type="button" onClick={() => void send({ action: "configure", config }).catch(fail)}>
 				保存设置

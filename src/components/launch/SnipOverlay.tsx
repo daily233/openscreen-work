@@ -21,11 +21,29 @@ type GestureAction =
 	| "selection-end"
 	| "selection-release";
 
-function paintBitmap(surface: HTMLCanvasElement, width: number, height: number, bytes: Uint8Array) {
+function paintBitmap(
+	surface: HTMLCanvasElement,
+	width: number,
+	height: number,
+	bytes: Uint8Array,
+	rgba = false,
+) {
 	const context = surface.getContext("2d");
 	if (!context || bytes.byteLength !== width * height * 4) return false;
 	surface.width = width;
 	surface.height = height;
+	if (rgba) {
+		context.putImageData(
+			new ImageData(
+				new Uint8ClampedArray(bytes.buffer as ArrayBuffer, bytes.byteOffset, bytes.byteLength),
+				width,
+				height,
+			),
+			0,
+			0,
+		);
+		return true;
+	}
 	const pixels = context.createImageData(width, height);
 	for (let i = 0; i < bytes.length; i += 4) {
 		const alpha = bytes[i + 3];
@@ -116,7 +134,10 @@ export function SnipOverlay() {
 					const { bitmap, ...info } = message;
 					generation.current = message.generation;
 					const surface = background.current;
-					if (!surface || !paintBitmap(surface, info.pixelWidth, info.pixelHeight, bitmap)) {
+					if (
+						!surface ||
+						!paintBitmap(surface, info.pixelWidth, info.pixelHeight, bitmap, info.rgba)
+					) {
 						cancel();
 						break;
 					}

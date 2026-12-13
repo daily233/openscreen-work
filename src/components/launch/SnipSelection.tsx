@@ -1,6 +1,6 @@
 import { Copy, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import type { OcrLine, PinAction } from "../../../electron/snipCore";
+import type { Engine, OcrLine, PinAction } from "../../../electron/snipCore";
 import { adjust } from "../../../electron/snipGeometry";
 import styles from "./LaunchWindow.module.css";
 import { IconButton, SnipToolbar, sizeShortcut } from "./SnipToolbar";
@@ -92,6 +92,43 @@ export function SnipSelection({
 	const request = useRef(0);
 	const busy = useRef(false);
 	const drag = useRef<{ edge: string; start: Rect; x: number; y: number } | null>(null);
+	const [engine, setEngine] = useState<Engine>("fast");
+	async function runBatch(source: string, lines: OcrLine[], id: number, choice?: Engine) {
+		const requestId = crypto.randomUUID();
+		const batch = lines.length ? lines.map((line) => line.text) : source.split("\n");
+		function paint(results: string[], active?: Engine) {
+			if (request.current !== id) return;
+			if (active) setEngine(active);
+			setStatus("");
+			setTranslation({
+				source,
+				lines,
+				result: results.join("\n"),
+				results:
+					lines.length === results.length && lines.every((line) => line.box) ? results : undefined,
+			});
+		}
+		setStatus("正在翻译…");
+		const unsubscribe = window.electronAPI.onSnipProgress?.((event) => {
+			if (event.id === requestId) paint(event.results, event.engine);
+		});
+		try {
+			const reply = await window.electronAPI.snip({
+				action: "submit",
+				text: source,
+				batch,
+				requestId,
+				engine: choice,
+				...(shared ? { generation: shared.generation } : {}),
+			});
+			paint(reply.results ?? [reply.text ?? ""], reply.engine);
+		} catch (error) {
+			if (request.current === id) setStatus(String(error));
+		} finally {
+			unsubscribe?.();
+			if (request.current === id) busy.current = false;
+		}
+	}
 	function back() {
 		request.current++;
 		busy.current = false;
@@ -179,36 +216,8 @@ export function SnipSelection({
 				}
 				if (!source) throw Error("未识别到文字");
 				setTranslation({ source, result: "", lines });
-				setStatus("正在翻译…");
-				const submit = async (text: string) =>
-					(
-						await window.electronAPI.snip({
-							action: "submit",
-							text,
-							...(shared ? { generation: shared.generation } : {}),
-						})
-					).text ?? "";
-				let results: string[] | undefined;
-				if (lines.length && lines.every((line) => line.box)) {
-					const translated: string[] = [];
-					try {
-						for (let i = 0; i < lines.length; i += 4) {
-							if (request.current !== id) return;
-							translated.push(
-								...(await Promise.all(lines.slice(i, i + 4).map((line) => submit(line.text)))),
-							);
-						}
-						if (translated.every(Boolean)) results = translated;
-					} catch {
-						// A failed line falls back to translating the complete OCR text.
-					}
-				}
-				if (request.current !== id) return;
-				const result = results?.join("\n") ?? (await submit(source));
-				if (request.current === id) {
-					setTranslation({ source, result, lines, results });
-					setStatus("");
-				}
+				if (recognized?.engine) setEngine(recognized.engine);
+				await runBatch(source, lines, id);
 			} else {
 				const response = await window.electronAPI.snip({
 					action: action === "done" ? "copy" : action,
@@ -509,6 +518,27 @@ export function SnipSelection({
 					!tool && <Handles pin={!!pin} />
 				)}
 			</div>
+			{translation?.source && (!shared || shared.toolbar) && (
+				<div
+					className="absolute z-50 flex rounded bg-slate-900 text-xs text-white"
+					style={{ left: clamp(left, b.x, b.x + b.width - 138), top: y >= b.y + 28 ? y - 28 : y }}
+				>
+					{(["fast", "ai"] as const).map((choice) => (
+						<button
+							key={choice}
+							type="button"
+							aria-pressed={engine === choice}
+							className="px-2 py-1 aria-pressed:bg-blue-600"
+							onClick={() => {
+								busy.current = true;
+								void runBatch(translation.source, translation.lines, ++request.current, choice);
+							}}
+						>
+							{choice === "ai" ? "AI 精翻" : "极速翻译"}
+						</button>
+					))}
+				</div>
+			)}
 			{(!shared || shared.toolbar) &&
 				translation &&
 				comparison &&
@@ -532,10 +562,15 @@ export function SnipSelection({
 					</div>
 				) : (
 					<div
-						className="absolute flex overflow-hidden bg-slate-950 text-white"
+						className="absolute flex overflow-hidden text-white"
 						style={{ left, top: y, width: viewWidth, height: viewHeight }}
 					>
-						<div className="relative h-full w-1/2 shrink-0 overflow-hidden">
+						<div className="relative h-full w-1/2 shrink-0 overflow-hidden bg-slate-950">
+							{!frozen && (
+								<p className="h-full select-text overflow-auto whitespace-pre-wrap break-words p-2 pt-7 text-xs">
+									{translation.source}
+								</p>
+							)}
 							{frozen && (
 								<div
 									className="absolute origin-top-left overflow-hidden"
@@ -556,10 +591,12 @@ export function SnipSelection({
 								</div>
 							)}
 						</div>
-						<div className="min-w-0 flex-1 select-text overflow-auto whitespace-pre-wrap break-words p-2 text-xs">
-							<p className="mb-2 border-b border-white/20 pb-2 text-slate-300">
-								{translation.source}
-							</p>
+						<div className="min-w-0 flex-1 select-text overflow-auto whitespace-pre-wrap break-words bg-slate-950 p-2 text-xs">
+							{frozen && (
+								<p className="mb-2 border-b border-white/20 pb-2 text-slate-300">
+									{translation.source}
+								</p>
+							)}
 							{translation.result}
 						</div>
 					</div>

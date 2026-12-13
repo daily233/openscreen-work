@@ -59,7 +59,18 @@ it("translates edited OCR in a pin and copies through the Electron bridge", asyn
 	act(() => control({ action: "run", value: "translate" }));
 	await screen.findByText("hello");
 	act(() => control({ action: "copyText" }));
-	expect(snip).toHaveBeenCalledWith({ action: "submit", text: "你好" });
+	expect(snip).toHaveBeenCalledWith(
+		expect.objectContaining({
+			action: "submit",
+			text: "你好",
+			batch: ["你好"],
+			requestId: expect.any(String),
+		}),
+	);
 	expect(copyToClipboard).toHaveBeenCalledWith("hello");
 	await screen.findByText("已复制");
+	fireEvent.click(screen.getByRole("button", { name: "AI 精翻" }));
+	expect(snip).toHaveBeenCalledWith(
+		expect.objectContaining({ action: "submit", engine: "ai", batch: ["你好"] }),
+	);
 });

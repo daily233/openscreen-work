@@ -8,7 +8,9 @@ export const defaults = {
 	model: "",
 	token: "",
 };
-export type Preferences = typeof defaults;
+export type Engine = "fast" | "ai";
+export type Preferences = typeof defaults & { engine?: Engine };
+export type Progress = { id: string; results: string[]; engine: Engine };
 export const pinScale = (value: number) => Math.min(4, Math.max(0.25, value));
 export const releaseMirrors = ["https://ghfast.top/", "https://gh-proxy.com/", ""];
 
@@ -160,6 +162,7 @@ export type SnipOverlayEvent =
 			desktop: import("electron").Rectangle;
 			width: number;
 			height: number;
+			rgba?: boolean;
 			pixelWidth: number;
 			pixelHeight: number;
 			bitmap: Uint8Array;
@@ -176,6 +179,9 @@ export type SnipOverlayEvent =
 	| { type: "ink-preview"; mark: import("../src/components/launch/snipDrawing").Mark | null };
 
 export interface SnipCommand {
+	engine?: Engine;
+	batch?: string[];
+	requestId?: string;
 	image?: string;
 	ink?: SnipInkState;
 	mark?: import("../src/components/launch/snipDrawing").Mark | null;
@@ -233,6 +239,8 @@ export interface OcrLine {
 }
 
 export type SnipApi = (command: SnipCommand) => Promise<{
+	results?: string[];
+	engine?: Engine;
 	models?: string[];
 	frame?: { width: number; height: number; bitmap: Uint8Array };
 	windowBounds?: import("electron").Rectangle | null;
@@ -243,7 +251,7 @@ export type SnipApi = (command: SnipCommand) => Promise<{
 	lines?: OcrLine[];
 }>;
 
-function providerEndpoint(base: string, endpoint: string, defaultPath = "/v1") {
+export function providerEndpoint(base: string, endpoint: string, defaultPath = "/v1") {
 	const url = new URL(base.trim());
 	if (url.protocol !== "https:" || url.username || url.password || url.search || url.hash) {
 		throw Error("请填写 HTTPS 地址");

@@ -512,6 +512,7 @@ interface Window {
 			callback: (state: import("./snipCore").PinToolbarState) => void,
 		) => () => void;
 		onPinControl: (callback: (control: import("./snipCore").PinControl) => void) => () => void;
+		onSnipProgress: (callback: (event: import("./snipCore").Progress) => void) => () => void;
 		onSnipOverlay: (
 			callback: (message: import("./snipCore").SnipOverlayEvent) => void,
 		) => () => void;
