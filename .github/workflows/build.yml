@@ -41,7 +41,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-      - name: Stage isolated offline RapidOCR runtime and PP-OCRv5 Server models
+      - name: Stage isolated offline RapidOCR runtime and PP-OCRv5 Mobile models
         run: ./scripts/stage-snip-ocr.ps1
 
       - name: Build Windows app (x64)

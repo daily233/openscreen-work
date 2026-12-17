@@ -36,10 +36,11 @@ import {
 } from "./snipCore";
 import { adjust, rectFrom, toolbarDisplay } from "./snipGeometry";
 import { engineFor, translateBatch } from "./snipTranslation";
-import { recognize } from "./winOcr";
+import { prewarmOcr, recognize } from "./winOcr";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 export function registerSnips(config: Preferences, main: () => BrowserWindow | null) {
+	if (process.platform === "win32" && app.isPackaged) setTimeout(prewarmOcr, 3000);
 	const file = path.join(app.getPath("userData"), "snip.json");
 	const handlers = new Map<number, (cmd: SnipCommand) => Promise<unknown>>();
 	function protect(value: string) {
@@ -80,6 +81,8 @@ export function registerSnips(config: Preferences, main: () => BrowserWindow | n
 		overlay: Overlay;
 		displays: Rectangle[];
 		shots: Promise<Shot[]>;
+		frozen?: Shot[];
+		awaitingPaint?: boolean;
 		rect?: Rectangle;
 		gesture?: { origin: Point; start?: Rectangle; edge?: string };
 		desktop: Rectangle;
@@ -122,11 +125,18 @@ export function registerSnips(config: Preferences, main: () => BrowserWindow | n
 	}
 
 	function begin(current: Session) {
+		if (!current.frozen || !current.overlay.online || current.awaitingPaint) return;
+		current.awaitingPaint = true;
 		sendOverlay(current.overlay, {
 			type: "begin",
 			generation: current.generation,
 			autoPin: current.autoPin,
 			bounds: current.desktop,
+			frames: current.frozen.map(({ image, rect }) => ({
+				rect,
+				...image.getSize(),
+				bitmap: image.toBitmap(),
+			})),
 		});
 	}
 
@@ -289,21 +299,17 @@ export function registerSnips(config: Preferences, main: () => BrowserWindow | n
 		session = current;
 		if (process.platform === "win32") setWindowProbeOverlay(Number(windowHandle(win)));
 		win.setBounds(desktop, false);
-		if (overlay.online) begin(current);
 		void current.shots
 			.then((shots) => {
 				if (session !== current) return;
-				clearTimeout(current.timer);
-				// Capture the clean desktop before exposing the transparent overlay.
-				// Renderer painting and PNG encoding are independent of this step.
-				win.show();
-				win.focus();
+				current.frozen = shots;
 				current.scale = Math.max(
 					...shots.flatMap(({ image, rect }) => {
 						const size = image.getSize();
 						return [size.width / rect.width, size.height / rect.height];
 					}),
 				);
+				begin(current);
 			})
 			.catch((error) => {
 				if (session !== current) return;
@@ -695,6 +701,14 @@ export function registerSnips(config: Preferences, main: () => BrowserWindow | n
 			return {};
 		}
 		if (cmd.generation !== current.generation) return {};
+		if (cmd.action === "overlay-painted") {
+			if (!current.awaitingPaint) return {};
+			current.awaitingPaint = false;
+			clearTimeout(current.timer);
+			overlay.win.show();
+			overlay.win.focus();
+			return {};
+		}
 		if (cmd.action === "text-menu" && cmd.reader) return popupTextMenu(overlay.win, cmd.reader);
 		const rect = current.desktop;
 		async function windowAt(x: number, y: number) {

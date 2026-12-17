@@ -107,9 +107,10 @@ export function worker(command: () => string[]) {
 		});
 		return proc;
 	}
-	return (file: string) => {
+	return (file?: string) => {
 		const result = queue.then(async () => {
 			child ??= start();
+			if (file === undefined) return [];
 			const proc = child;
 			const reply = await new Promise<string>((resolve) => {
 				const timer = setTimeout(() => {
@@ -144,6 +145,10 @@ const winrt = worker(() => [
 	"-EncodedCommand",
 	Buffer.from(script, "utf16le").toString("base64"),
 ]);
+
+export function prewarmOcr() {
+	void rapid().catch(() => {});
+}
 
 export async function recognize(png: Buffer) {
 	if (process.platform !== "win32") throw Error("离线 OCR 需要 Windows");

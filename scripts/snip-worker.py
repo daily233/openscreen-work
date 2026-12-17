@@ -13,7 +13,7 @@ models = Path(__file__).resolve().parent / "models"
 
 def recognize(engine, image):
     h, w = image.shape[:2]
-    if max(h, w) <= 800:
+    if max(h, w) <= 480:
         image = cv2.resize(image, None, fx=2, fy=2, interpolation=cv2.INTER_CUBIC)
     h, w = image.shape[:2]
     pad = 24
@@ -51,11 +51,11 @@ def check(engine):
 output = sys.stdout
 with contextlib.redirect_stdout(sys.stderr):
     engine = RapidOCR(
-        det_model_path=str(models / "ch_PP-OCRv5_det_server.onnx"),
-        rec_model_path=str(models / "ch_PP-OCRv5_rec_server.onnx"),
+        det_model_path=str(models / "ch_PP-OCRv5_mobile_det.onnx"),
+        rec_model_path=str(models / "ch_PP-OCRv5_mobile_rec.onnx"),
         # RapidOCR 1.4.4 also uses adaptive detector buckets in max mode.
-        max_side_len=1600,
-        det_limit_side_len=1600,
+        max_side_len=1280,
+        det_limit_side_len=1280,
         det_limit_type="max",
         det_unclip_ratio=1.6,
         det_box_thresh=0.5,

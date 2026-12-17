@@ -142,9 +142,19 @@ it("shows one transparent desktop and crops the secondary at its own scale", asy
 	});
 	expect(first.webContents.send).toHaveBeenCalledWith(
 		"snip-overlay",
-		expect.objectContaining({ type: "begin", generation: 1 }),
+		expect.objectContaining({
+			type: "begin",
+			generation: 1,
+			frames: [
+				expect.objectContaining({ rect: secondary.bounds, width: 1200, height: 900 }),
+				expect.objectContaining({ rect: primary.bounds, width: 1920, height: 1080 }),
+			],
+		}),
 	);
 	expect(toPNG).not.toHaveBeenCalled();
+	await invoke(first.webContents, { action: "overlay-painted", generation: 0 });
+	expect(first.show).not.toHaveBeenCalled();
+	await invoke(first.webContents, { action: "overlay-painted", generation: 1 });
 	expect(first.show).toHaveBeenCalledOnce();
 	expect(first.focus).toHaveBeenCalledOnce();
 	mocks.cursor = { x: -780, y: 10 };
@@ -168,6 +178,7 @@ it("shows one transparent desktop and crops the secondary at its own scale", asy
 		),
 	);
 	expect(TestWindow.instances).toHaveLength(1);
+	await invoke(first.webContents, { action: "overlay-painted", generation: 2 });
 	await vi.waitFor(() => expect(first.show).toHaveBeenCalledTimes(2));
 	await invoke(first.webContents, { action: "close", generation: 2 });
 	expect(first.hide).toHaveBeenCalledTimes(2);
@@ -261,6 +272,9 @@ it("waits for GDI and restores foreground around hide", async () => {
 		expect(frames).toHaveBeenCalledOnce();
 		expect(first.show).not.toHaveBeenCalled();
 		release();
+		await vi.waitFor(() => expect(first.webContents.send).toHaveBeenCalled());
+		expect(first.show).not.toHaveBeenCalled();
+		await invoke(first.webContents, { action: "overlay-painted", generation: 1 });
 		await vi.waitFor(() => expect(first.show).toHaveBeenCalledOnce());
 		expect(frames.mock.invocationCallOrder[0]).toBeLessThan(first.show.mock.invocationCallOrder[0]);
 		expect(first.setOpacity).not.toHaveBeenCalled();
@@ -326,7 +340,7 @@ it("prewarms a hidden window before F1 and reuses the ready renderer", async () 
 	mocks.shortcuts.get("F1")?.();
 	expect(TestWindow.instances).toHaveLength(1);
 	expect(win.show).not.toHaveBeenCalled();
-	expect(win.webContents.send).toHaveBeenCalledWith(
+	expect(win.webContents.send).not.toHaveBeenCalledWith(
 		"snip-overlay",
 		expect.objectContaining({ type: "begin" }),
 	);
