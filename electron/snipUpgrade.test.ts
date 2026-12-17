@@ -46,16 +46,13 @@ it("streams split SSE lines in a single numbered batch", async () => {
 	expect(update).toHaveBeenCalledWith(["你", ""]);
 	expect(request).toHaveBeenCalledTimes(1);
 });
-it("maps a reordered fast response without sending model credentials", async () => {
+it("preserves MyMemory fallback alignment without sending model credentials", async () => {
 	const request = vi.fn<typeof fetch>().mockRejectedValueOnce(Error("offline"));
-	request.mockResolvedValue(
-		Response.json([
-			[
-				["【2】世界", null],
-				["[1]你好", null],
-			],
-		]),
-	);
+	request.mockImplementation(async (url) => {
+		const q = new URL(String(url)).searchParams.get("q");
+		const translatedText = q === "hello" ? "你好" : "世界";
+		return Response.json({ responseData: { translatedText } });
+	});
 	expect(
 		await translateBatch(
 			["hello", "world"],
@@ -64,8 +61,8 @@ it("maps a reordered fast response without sending model credentials", async () 
 			request,
 		),
 	).toEqual(["你好", "世界"]);
-	expect(request).toHaveBeenCalledTimes(2);
-	expect(request.mock.calls[1][1]?.headers).toBeUndefined();
+	expect(request).toHaveBeenCalledTimes(3);
+	for (const [, options] of request.mock.calls) expect(options?.headers).toBeUndefined();
 });
 it("queues OCR requests on one warm process", async () => {
 	const command = vi.fn(() => [
