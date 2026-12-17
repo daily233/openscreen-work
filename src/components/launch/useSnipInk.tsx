@@ -91,10 +91,15 @@ export function useSnipInk(r: Rect, b: Rect, pinned: boolean, shared?: SharedInk
 		if (sharedSource) return sharedSource;
 		if (base.current) return base.current;
 		const key = pinned ? "pin" : b.x + "," + b.y;
-		const img = document.querySelector<HTMLCanvasElement>('canvas[data-frozen="' + key + '"]');
-		if (!img?.width) throw Error("图片尚未加载");
-		const sx = img.width / b.width,
-			sy = img.height / b.height;
+		const img = document.querySelector<HTMLImageElement | HTMLCanvasElement>(
+			`[data-frozen="${key}"]`,
+		);
+		if (!img) throw Error("图片尚未加载");
+		const width = img instanceof HTMLImageElement ? img.naturalWidth : img.width;
+		const height = img instanceof HTMLImageElement ? img.naturalHeight : img.height;
+		if (!width || !height) throw Error("图片尚未加载");
+		const sx = width / b.width,
+			sy = height / b.height;
 		const el = canvas(r.width * sx, r.height * sy);
 		context(el).drawImage(img, -Math.floor((r.x - b.x) * sx), -Math.floor((r.y - b.y) * sy));
 		base.current = el;
@@ -397,10 +402,11 @@ export function useSnipInk(r: Rect, b: Rect, pinned: boolean, shared?: SharedInk
 				? ((selectedMark.fontSize ?? 20) * r.width) / source().width
 				: undefined,
 		clear: () => {
+			base.current = null;
+			committed.current = null;
 			update({ history: [[]], index: 0, tool: null });
 			setSelected(null);
 			setText(null);
-			base.current = null;
 		},
 		controls: {
 			tool,
