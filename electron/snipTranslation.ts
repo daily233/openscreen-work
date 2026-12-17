@@ -25,55 +25,26 @@ export function numbered(text: string, count: number) {
 	return results;
 }
 
-const tokens = new WeakMap<typeof fetch, { value: string; expires: number }>();
-
-async function edge(lines: string[], to: string, request: typeof fetch) {
-	const target = to === "zh-CN" ? "zh-Hans" : to === "zh-TW" ? "zh-Hant" : to;
-	const url =
-		"https://api-edge.cognitive.microsofttranslator.com/translate?from=&to=" +
-		target +
-		"&api-version=3.0";
-	const signal = AbortSignal.timeout(8000);
-	for (let attempt = 0; attempt < 2; attempt++) {
-		let token = tokens.get(request);
-		if (!token || token.expires <= Date.now()) {
-			const auth = await request("https://edge.microsoft.com/translate/auth", { signal });
-			if (!auth.ok) throw Error("Edge auth HTTP " + auth.status);
-			const value = (await auth.text()).trim();
-			if (!value) throw Error("Edge auth returned an empty token");
-			token = { value, expires: Date.now() + 480000 };
-			tokens.set(request, token);
+async function parallel(
+	lines: string[],
+	limit: number,
+	translate: (line: string) => Promise<string>,
+) {
+	const results = lines.slice();
+	let next = 0;
+	async function run() {
+		while (next < lines.length) {
+			const i = next++;
+			if (lines[i].trim()) results[i] = await translate(lines[i]);
 		}
-		const response = await request(url, {
-			method: "POST",
-			signal,
-			headers: { Authorization: "Bearer " + token.value, "Content-Type": "application/json" },
-			body: JSON.stringify(lines.map((Text) => ({ Text }))),
-		});
-		if (response.status === 401) {
-			if (tokens.get(request) === token) tokens.delete(request);
-			continue;
-		}
-		if (!response.ok) throw Error("Edge HTTP " + response.status);
-		const data = await response.json();
-		if (!Array.isArray(data) || data.length !== lines.length) throw Error("Edge line count");
-		return lines.map((_, i) => {
-			const text = data[i]?.translations?.[0]?.text;
-			if (typeof text !== "string" || !text.trim()) throw Error("Edge missing translation");
-			return text;
-		});
 	}
-	throw Error("Edge HTTP 401");
+	await Promise.all(Array.from({ length: Math.min(limit, lines.length) }, run));
+	return results;
 }
 
-async function fast(lines: string[], input: string, to: string, request: typeof fetch) {
-	const errors: string[] = [];
-	try {
-		return await edge(lines, to, request);
-	} catch (error) {
-		errors.push(String(error));
-	}
-	try {
+async function fast(lines: string[], to: string, request: typeof fetch) {
+	if (!lines.some((line) => line.trim())) return lines;
+	async function google(input: string): Promise<string> {
 		const response = await request(
 			"https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&dt=t&tl=" + to,
 			{
@@ -84,17 +55,27 @@ async function fast(lines: string[], input: string, to: string, request: typeof 
 		);
 		if (!response.ok) throw Error("Google HTTP " + response.status);
 		const text = (await response.json())[0].map((part: string[]) => part[0]).join("");
-		const results = numbered(text, lines.length);
-		if (results.every(Boolean)) return results;
-		throw Error("Google missing translation");
+		if (!text.trim()) throw Error("Google returned empty text");
+		return text;
+	}
+	const errors: string[] = [];
+	try {
+		const text = await google(lines.join("\n"));
+		const results = text.split(/\r?\n/).map((line) => line.trim());
+		if (
+			results.length === lines.length &&
+			results.every((line, i) => Boolean(line) === Boolean(lines[i].trim()))
+		) {
+			return results;
+		}
+		return await parallel(lines, 6, async (line) => (await google(line)).trim());
 	} catch (error) {
 		errors.push(String(error));
 	}
 	try {
 		const signal = AbortSignal.timeout(15000);
 		const langpair = to === "en" ? "zh-CN|en" : "en|" + to;
-		const results: string[] = [];
-		for (const q of lines) {
+		return await parallel(lines, 4, async (q) => {
 			const url = "https://api.mymemory.translated.net/get?" + new URLSearchParams({ q, langpair });
 			const response = await request(url, { signal });
 			if (!response.ok) throw Error("MyMemory HTTP " + response.status);
@@ -107,9 +88,8 @@ async function fast(lines: string[], input: string, to: string, request: typeof 
 			) {
 				throw Error("MyMemory " + (data.responseDetails || "missing translation"));
 			}
-			results.push(text);
-		}
-		return results;
+			return text;
+		});
 	} catch (error) {
 		throw Error([...errors, String(error)].join(" / "));
 	}
@@ -169,11 +149,11 @@ export async function translateBatch(
 	update: (lines: string[]) => void,
 	request = fetch,
 ) {
+	const to = target(config.targetLang);
+	if (engineFor(config) === "fast") return fast(lines, to, request);
 	const input = lines
 		.map((line, i) => "[" + (i + 1) + "] " + line.replace(/[\r\n]+/g, " "))
 		.join("\n");
-	const to = target(config.targetLang);
-	if (engineFor(config) === "fast") return fast(lines, input, to, request);
 	const signal = AbortSignal.timeout(60000);
 	const response = await providerRequest(
 		request,

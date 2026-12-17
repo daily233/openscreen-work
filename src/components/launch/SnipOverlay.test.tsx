@@ -11,9 +11,12 @@ afterEach(() => {
 });
 
 function capture(selected = false) {
+	const drawImage = vi.fn();
 	vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({
 		createImageData: () => ({ data: new Uint8ClampedArray(4) }),
 		putImageData: vi.fn(),
+		drawImage,
+		scale: vi.fn(),
 	} as unknown as CanvasRenderingContext2D);
 	const snip = vi.fn(async ({ action }: SnipCommand) => {
 		if (action === "selection-source")
@@ -38,14 +41,27 @@ function capture(selected = false) {
 			generation: 7,
 			autoPin: false,
 			bounds,
+			frames: [{ rect: bounds, width: 1, height: 1, bitmap: new Uint8Array(4) }],
 		});
 		if (selected) publish({ type: "selection", settled: true, toolbar: true, rect: bounds });
 	});
 	const surface = container.querySelector(".snip-surface") as HTMLElement;
-	return { surface, snip, publish };
+	return { surface, snip, publish, drawImage };
 }
 
 const close = { action: "close", generation: 7 };
+
+it("paints frozen displays before activation and erases the backdrop on clear", async () => {
+	const { surface, snip, publish, drawImage } = capture();
+	const canvas = surface.querySelector("canvas");
+	expect(drawImage).toHaveBeenCalledWith(expect.any(HTMLCanvasElement), 0, 0, 1200, 800);
+	expect(canvas?.width).toBe(1200);
+	const painted = { action: "overlay-painted", generation: 7 };
+	expect(snip).not.toHaveBeenCalledWith(painted);
+	await vi.waitFor(() => expect(snip).toHaveBeenCalledWith(painted));
+	act(() => publish({ type: "clear" }));
+	expect(canvas?.width).toBe(0);
+});
 
 it("exits on a right click before selection and commits an active editor first", () => {
 	const { surface, snip } = capture();
@@ -95,11 +111,12 @@ it("keeps the initial drag live and updates the frozen crop during resize", asyn
 	act(() => select(false, 100));
 	expect(snip).not.toHaveBeenCalledWith({ action: "selection-source", generation: 7 });
 	await act(async () => select(true, 100));
-	const canvas = surface.querySelector("canvas");
+	const canvas = surface.querySelector(".overflow-hidden > canvas:not(.size-full)");
 	expect(canvas?.parentElement?.style.width).toBe("100px");
 	await act(async () => select(false, 160));
-	expect(surface.querySelector("canvas")).not.toBe(canvas);
-	expect(surface.querySelector("canvas")?.parentElement?.style.width).toBe("160px");
+	const resized = surface.querySelector(".overflow-hidden > canvas:not(.size-full)");
+	expect(resized).not.toBe(canvas);
+	expect(resized?.parentElement?.style.width).toBe("160px");
 	await act(async () => select(true, 160));
 	fireEvent.doubleClick(surface.querySelector(".outline-emerald-400") as HTMLElement);
 	expect(snip).toHaveBeenCalledWith(expect.objectContaining({ action: "copy", generation: 7 }));

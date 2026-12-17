@@ -51,6 +51,8 @@ it("keeps a frozen selection through translation, comparison and pinning", async
 	vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({
 		createImageData: () => ({ data: new Uint8ClampedArray(4) }),
 		putImageData,
+		drawImage: vi.fn(),
+		scale: vi.fn(),
 	} as unknown as CanvasRenderingContext2D);
 	const snip = vi.fn(async ({ action }: { action: string }) => {
 		if (action === "selection-source")
@@ -71,15 +73,17 @@ it("keeps a frozen selection through translation, comparison and pinning", async
 		},
 	});
 	const view = render(<RegionPicker />);
+	const bounds = { x: -800, y: 0, width: 1600, height: 600 };
 	act(() =>
 		receive?.({
 			type: "begin",
 			generation: 5,
 			autoPin: false,
-			bounds: { x: -800, y: 0, width: 1600, height: 600 },
+			bounds,
+			frames: [{ rect: bounds, width: 1, height: 1, bitmap: new Uint8Array(4) }],
 		}),
 	);
-	expect(putImageData).not.toHaveBeenCalled();
+	expect(putImageData).toHaveBeenCalledOnce();
 	act(() =>
 		receive?.({
 			type: "selection",
@@ -95,7 +99,8 @@ it("keeps a frozen selection through translation, comparison and pinning", async
 			0,
 		),
 	);
-	expect(view.container.querySelector("canvas")?.parentElement).toHaveStyle({
+	const crop = view.container.querySelector(".overflow-hidden > canvas:not(.size-full)");
+	expect(crop?.parentElement).toHaveStyle({
 		left: "650px",
 		top: "50px",
 		width: "550px",
@@ -141,5 +146,6 @@ it("keeps a frozen selection through translation, comparison and pinning", async
 		generation: 5,
 	});
 	act(() => receive?.({ type: "clear" }));
-	expect(view.container.querySelector("canvas")).toBeNull();
+	expect(view.container.querySelectorAll("canvas")).toHaveLength(1);
+	expect(view.container.querySelector("canvas")?.width).toBe(0);
 });

@@ -8,16 +8,17 @@ if ($LASTEXITCODE) { throw "RapidOCR dependency staging failed" }
 # RapidAI/RapidOCR v3.10.0 ONNX assets and published SHA-256 digests.
 $base = 'https://www.modelscope.cn/models/RapidAI/RapidOCR/resolve/v3.10.0/onnx/PP-OCRv5'
 $models = @{
-    det = '0f8846b1d4bba223a2a2f9d9b44022fbc22cc019051a602b41a7fda9667e4cad'
-    rec = 'e09385400eaaaef34ceff54aeb7c4f0f1fe014c27fa8b9905d4709b65746562a'
+    det = '4d97c44a20d30a81aad087d6a396b08f786c4635742afc391f6621f5c6ae78ae'
+    rec = '5825fc7ebf84ae7a412be049820b4d86d77620f204a041697b0494669b1742c5'
 }
 New-Item -ItemType Directory -Force -Path snip-ocr/models | Out-Null
 foreach ($kind in $models.Keys) {
-    $name = "ch_PP-OCRv5_${kind}_server.onnx"
+    $source = "ch_PP-OCRv5_${kind}_mobile.onnx"
+    $name = "ch_PP-OCRv5_mobile_${kind}.onnx"
     $path = Join-Path 'snip-ocr/models' $name
     for ($attempt = 1; $attempt -le 3; $attempt++) {
         try {
-            Invoke-WebRequest -Uri "$base/$kind/$name" -OutFile "$path.part" -TimeoutSec 300
+            Invoke-WebRequest -Uri "$base/$kind/$source" -OutFile "$path.part" -TimeoutSec 300
             if ((Get-FileHash "$path.part" -Algorithm SHA256).Hash -ne $models[$kind]) {
                 throw "Unexpected SHA-256 for $name"
             }
