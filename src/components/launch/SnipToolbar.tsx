@@ -250,7 +250,7 @@ export function SnipToolbar(p: {
 						}
 						onChange={(event) => setSize(+event.target.value)}
 					/>
-					{colors.map(([name, color]) => (
+					{p.tool !== "mosaic" && p.tool !== "blur" && colors.map(([name, color]) => (
 						<button
 							type="button"
 							key={color}

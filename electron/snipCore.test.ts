@@ -33,7 +33,7 @@ it("falls back on HTTP and network errors without forwarding credentials", async
 		);
 	expect(await translate("你好", custom, request)).toBe("hello");
 	expect(request.mock.calls[1][0]).toContain(
-		"googleapis.com/translate_a/single?client=gtx&sl=auto&tl=en",
+		"googleapis.com/translate_a/single?client=gtx&sl=auto&tl=zh-CN",
 	);
 	expect(request.mock.calls[2][0]).toContain("mymemory.translated.net");
 	for (const [, options] of request.mock.calls.slice(1)) expect(options?.headers).toBeUndefined();

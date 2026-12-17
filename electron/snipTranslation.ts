@@ -1,4 +1,11 @@
-import { type Preferences, providerEndpoint, providerError, providerRequest } from "./snipCore";
+import {
+	languages,
+	type Preferences,
+	providerEndpoint,
+	providerError,
+	providerRequest,
+	target,
+} from "./snipCore";
 
 export function engineFor(config: Preferences) {
 	return config.base && config.model && config.engine !== "fast" ? "ai" : "fast";
@@ -21,7 +28,7 @@ export function numbered(text: string, count: number) {
 const tokens = new WeakMap<typeof fetch, { value: string; expires: number }>();
 
 async function edge(lines: string[], to: string, request: typeof fetch) {
-	const target = to === "en" ? "en" : "zh-Hans";
+	const target = to === "zh-CN" ? "zh-Hans" : to === "zh-TW" ? "zh-Hant" : to;
 	const url =
 		"https://api-edge.cognitive.microsofttranslator.com/translate?from=&to=" +
 		target +
@@ -85,7 +92,7 @@ async function fast(lines: string[], input: string, to: string, request: typeof 
 	}
 	try {
 		const signal = AbortSignal.timeout(15000);
-		const langpair = to === "en" ? "zh-CN|en" : "en|zh-CN";
+		const langpair = to === "en" ? "zh-CN|en" : "en|" + to;
 		const results: string[] = [];
 		for (const q of lines) {
 			const url = "https://api.mymemory.translated.net/get?" + new URLSearchParams({ q, langpair });
@@ -165,7 +172,7 @@ export async function translateBatch(
 	const input = lines
 		.map((line, i) => "[" + (i + 1) + "] " + line.replace(/[\r\n]+/g, " "))
 		.join("\n");
-	const to = /\p{Script=Han}/u.test(input) ? "en" : "zh-CN";
+	const to = target(config.targetLang);
 	if (engineFor(config) === "fast") return fast(lines, input, to, request);
 	const signal = AbortSignal.timeout(60000);
 	const response = await providerRequest(
@@ -183,8 +190,9 @@ export async function translateBatch(
 						role: "system",
 						content:
 							"Translate every numbered line into " +
-							to +
-							". Output one line per input, preserving each [number] prefix exactly. No commentary.",
+							languages[to] +
+							" regardless of the source language. " +
+							"Output one line per input, preserving each [number] prefix exactly. No commentary.",
 					},
 					{ role: "user", content: input },
 				],

@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { expect, it, vi } from "vitest";
 import { captureFrames, decodeFrames } from "./gdi";
 import { defaults } from "./snipCore";
@@ -122,4 +123,45 @@ it("reads plain AI JSON and reports streaming and HTTP errors", async () => {
 	]);
 	await expect(run(new Response('data: {"error":{"message":"quota"}}'))).rejects.toThrow("quota");
 	await expect(run(new Response("busy", { status: 503 }))).rejects.toThrow("503 busy");
+});
+
+it("highlights the collapsed grip on both axes", () => {
+	const css = readFileSync("src/components/launch/LaunchWindow.module.css", "utf8");
+	expect(css).toContain(".hudGrip {\n\twidth: 116px;\n\theight: 8px;");
+	expect(css).toContain(".hudGrip {\n\theight: 116px;\n\twidth: 8px;");
+	expect(css).toContain("inset 0 0 0 1px #ddfff0cc, 0 0 6px #34d39966");
+});
+
+it.each([
+	[undefined, "zh-Hans", "Simplified Chinese"],
+	["zh-CN", "zh-Hans", "Simplified Chinese"],
+	["zh-TW", "zh-Hant", "Traditional Chinese"],
+	["en", "en", "English"],
+	["ja", "ja", "Japanese"],
+	["ko", "ko", "Korean"],
+] as const)("routes mixed text to %s", async (targetLang, edge, name) => {
+	const config = { ...defaults, targetLang };
+	const lines = ["Open 文件 日本語です"];
+	const request = vi
+		.fn<typeof fetch>()
+		.mockResolvedValueOnce(new Response("token"))
+		.mockResolvedValueOnce(Response.json([]))
+		.mockResolvedValueOnce(new Response(null, { status: 503 }))
+		.mockResolvedValueOnce(Response.json({ responseData: { translatedText: "ok" } }))
+		.mockResolvedValueOnce(Response.json({ choices: [{ message: { content: "[1] ok" } }] }));
+	await translateBatch(lines, config, vi.fn(), request);
+	const calls = request.mock.calls;
+	const query = (i: number) => new URL(String(calls[i][0])).searchParams;
+	expect(query(1).get("to")).toBe(edge);
+	expect(query(2).get("tl")).toBe(targetLang ?? "zh-CN");
+	expect(query(3).get("langpair")?.split("|")[1]).toBe(targetLang ?? "zh-CN");
+	await translateBatch(
+		lines,
+		{ ...config, base: "https://example.org", model: "test" },
+		vi.fn(),
+		request,
+	);
+	expect(calls[4][1]?.body).toContain(
+		"Translate every numbered line into " + name + " regardless of the source language",
+	);
 });

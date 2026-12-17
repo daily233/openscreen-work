@@ -488,6 +488,7 @@ interface Window {
 		) => () => void;
 		/** Attach the highlight frame to the currently selected window source. */
 		syncWindowHighlight: () => Promise<{ success: boolean }>;
+		clearHudSelection: (kind: "window" | "region") => Promise<void>;
 		/** The rectangle re-armed from the last session, in physical screen pixels. */
 		getArmedRegion: () => Promise<{
 			x: number;

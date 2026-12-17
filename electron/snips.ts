@@ -32,6 +32,7 @@ import {
 	type SnipCommand,
 	type SnipMode,
 	type SnipOverlayEvent,
+	target,
 } from "./snipCore";
 import { adjust, rectFrom, toolbarDisplay } from "./snipGeometry";
 import { engineFor, translateBatch } from "./snipTranslation";
@@ -57,6 +58,7 @@ export function registerSnips(config: Preferences, main: () => BrowserWindow | n
 				pinShortcut: stored.pinShortcut ?? config.pinShortcut,
 				base: stored.base ?? config.base,
 				engine: stored.engine,
+				targetLang: target(stored.targetLang),
 				model: stored.model ?? config.model,
 				key: reveal(stored.key),
 				token: reveal(stored.token),
@@ -152,8 +154,6 @@ export function registerSnips(config: Preferences, main: () => BrowserWindow | n
 		// Keep this alpha window in DWM composition over hardware video.
 		win.setBounds(desktop, false);
 		win.setAlwaysOnTop(true, "screen-saver");
-		// Keep the live veil and handles out of both Windows capture paths.
-		if (process.platform === "win32") win.setContentProtection(true);
 		win.setMenuBarVisibility(false);
 		const id = win.webContents.id;
 		const overlay = {
@@ -290,12 +290,14 @@ export function registerSnips(config: Preferences, main: () => BrowserWindow | n
 		if (process.platform === "win32") setWindowProbeOverlay(Number(windowHandle(win)));
 		win.setBounds(desktop, false);
 		if (overlay.online) begin(current);
-		win.show();
-		win.focus();
 		void current.shots
 			.then((shots) => {
 				if (session !== current) return;
 				clearTimeout(current.timer);
+				// Capture the clean desktop before exposing the transparent overlay.
+				// Renderer painting and PNG encoding are independent of this step.
+				win.show();
+				win.focus();
 				current.scale = Math.max(
 					...shots.flatMap(({ image, rect }) => {
 						const size = image.getSize();
@@ -355,7 +357,9 @@ export function registerSnips(config: Preferences, main: () => BrowserWindow | n
 	async function submit(win: BrowserWindow, cmd: SnipCommand) {
 		if (cmd.engine === "ai" && (!config.base || !config.model))
 			throw Error("请先在截屏设置中配置 AI 接口和模型");
-		if (cmd.engine && cmd.engine !== config.engine) configure({ ...config, engine: cmd.engine });
+		const targetLang = target(cmd.targetLang ?? config.targetLang);
+		if ((cmd.engine && cmd.engine !== config.engine) || targetLang !== target(config.targetLang))
+			configure({ ...config, engine: cmd.engine ?? config.engine, targetLang });
 		const engine = engineFor(config);
 		const id = cmd.requestId;
 		const results = await translateBatch(cmd.batch ?? [cmd.text ?? ""], config, (results) => {
@@ -372,7 +376,11 @@ export function registerSnips(config: Preferences, main: () => BrowserWindow | n
 	}
 	async function output(win: BrowserWindow, image: NativeImage, action: SnipCommand["action"]) {
 		if (action === "read")
-			return { ...(await recognize(image.toPNG())), engine: engineFor(config) };
+			return {
+				...(await recognize(image.toPNG())),
+				engine: engineFor(config),
+				targetLang: target(config.targetLang),
+			};
 		if (action === "copy") clipboard.writeImage(image);
 		else if (action === "save") {
 			const { filePath } = await dialog.showSaveDialog(win, {

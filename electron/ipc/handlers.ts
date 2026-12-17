@@ -198,6 +198,7 @@ import {
 	stopWindowBoundsWatcher,
 	watchWindowBounds,
 } from "../windowBoundsWatcher";
+import { clearHudSelection } from "./clearHudSelection";
 import {
 	armedRegion,
 	clearHighlightSelection,
@@ -2296,6 +2297,22 @@ export function registerIpcHandlers(
 			width: dip.width,
 			height: dip.height,
 		};
+	});
+
+	ipcMain.handle("clear-hud-selection", (_, kind: "window" | "region") => {
+		clearHudSelection(kind, {
+			recording: appRecording,
+			mode: highlightMode(),
+			stopWatcher: stopWindowBoundsWatcher,
+			clearRegion: () => armRecordingRegion(null),
+			clearHighlight: clearHighlightSelection,
+			clearSource: () => {
+				selectedSource = null;
+				selectedDesktopSource = null;
+				appSettings.setLastSource(null);
+				broadcastSelectedSource(null);
+			},
+		});
 	});
 
 	ipcMain.handle("highlight-sync", () => {

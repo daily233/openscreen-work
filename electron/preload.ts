@@ -531,6 +531,7 @@ contextBridge.exposeInMainWorld("electronAPI", {
 	getUpdateBadge: () => ipcRenderer.invoke("get-update-badge") as Promise<UpdateBadge | null>,
 	/** Attach the highlight frame to the currently selected window source. */
 	syncWindowHighlight: () => ipcRenderer.invoke("highlight-sync"),
+	clearHudSelection: (kind: "window" | "region") => ipcRenderer.invoke("clear-hud-selection", kind),
 	/** The rectangle re-armed from the last session, so the bar can show it as the source. */
 	getArmedRegion: () =>
 		ipcRenderer.invoke("get-armed-region") as Promise<{
