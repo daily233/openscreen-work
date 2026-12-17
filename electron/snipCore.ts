@@ -18,7 +18,7 @@ export const languages = {
 };
 export type TargetLang = keyof typeof languages;
 export function target(value?: TargetLang): TargetLang {
-	return value && Object.hasOwn(languages, value) ? value : "zh-CN";
+	return value && Object.prototype.hasOwnProperty.call(languages, value) ? value : "zh-CN";
 }
 export type Preferences = typeof defaults & { engine?: Engine; targetLang?: TargetLang };
 export type Progress = { id: string; results: string[]; engine: Engine };
@@ -63,7 +63,8 @@ export async function translate(source: string, config: Preferences, request = f
 						messages: [
 							{
 								role: "system",
-								content: "Translate the input into " + languages[to] + ". Return only the translation.",
+								content:
+									"Translate the input into " + languages[to] + ". Return only the translation.",
 							},
 							{ role: "user", content: text },
 						],

@@ -168,7 +168,7 @@ it("shows one transparent desktop and crops the secondary at its own scale", asy
 		),
 	);
 	expect(TestWindow.instances).toHaveLength(1);
-	expect(first.show).toHaveBeenCalledTimes(2);
+	await vi.waitFor(() => expect(first.show).toHaveBeenCalledTimes(2));
 	await invoke(first.webContents, { action: "close", generation: 2 });
 	expect(first.hide).toHaveBeenCalledTimes(2);
 });

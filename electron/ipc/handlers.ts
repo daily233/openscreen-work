@@ -198,7 +198,6 @@ import {
 	stopWindowBoundsWatcher,
 	watchWindowBounds,
 } from "../windowBoundsWatcher";
-import { clearHudSelection } from "./clearHudSelection";
 import {
 	armedRegion,
 	clearHighlightSelection,
@@ -216,6 +215,7 @@ import {
 	isWindowsUpdatePending,
 	WINDOWS_UPDATE_PENDING_MESSAGE,
 } from "../windows-update";
+import { clearHudSelection } from "./clearHudSelection";
 import { getSourcesByType, shouldEnumerateSourceTypesSeparately } from "./desktopSourceTypes";
 import { ExportJobs, isExportId } from "./exportJobs";
 import { registerNativeBridgeHandlers } from "./nativeBridge";

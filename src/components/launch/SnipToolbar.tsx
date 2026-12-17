@@ -250,18 +250,20 @@ export function SnipToolbar(p: {
 						}
 						onChange={(event) => setSize(+event.target.value)}
 					/>
-					{p.tool !== "mosaic" && p.tool !== "blur" && colors.map(([name, color]) => (
-						<button
-							type="button"
-							key={color}
-							aria-label={name}
-							title={name}
-							aria-pressed={p.color === color}
-							className="snip-swatch"
-							style={{ backgroundColor: color }}
-							onClick={() => p.setColor(color)}
-						/>
-					))}
+					{p.tool !== "mosaic" &&
+						p.tool !== "blur" &&
+						colors.map(([name, color]) => (
+							<button
+								type="button"
+								key={color}
+								aria-label={name}
+								title={name}
+								aria-pressed={p.color === color}
+								className="snip-swatch"
+								style={{ backgroundColor: color }}
+								onClick={() => p.setColor(color)}
+							/>
+						))}
 				</div>
 			)}
 		</div>

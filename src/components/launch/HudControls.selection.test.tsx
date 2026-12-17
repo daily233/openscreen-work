@@ -1,10 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
-import {
-	clearHudSelection,
-	type HudSelectionKind,
-} from "../../../electron/ipc/clearHudSelection";
+import { clearHudSelection, type HudSelectionKind } from "../../../electron/ipc/clearHudSelection";
 import { HudRegionButton, HudSourceButton } from "./HudControls";
 
 vi.mock("../ui/tooltip", () => ({
