@@ -13,6 +13,7 @@ import {
 	type MenuItemConstructorOptions,
 	type NativeImage,
 	nativeImage,
+	net,
 	type Point,
 	type Rectangle,
 	safeStorage,
@@ -39,6 +40,8 @@ import { engineFor, translateBatch } from "./snipTranslation";
 import { prewarmOcr, recognize } from "./winOcr";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
+const request: typeof fetch = (input, init) => (net?.fetch ?? fetch)(input, init);
+
 export function registerSnips(config: Preferences, main: () => BrowserWindow | null) {
 	if (process.platform === "win32" && app.isPackaged) setTimeout(prewarmOcr, 3000);
 	const file = path.join(app.getPath("userData"), "snip.json");
@@ -381,9 +384,14 @@ export function registerSnips(config: Preferences, main: () => BrowserWindow | n
 			configure({ ...config, engine: cmd.engine ?? config.engine, targetLang });
 		const engine = engineFor(config);
 		const id = cmd.requestId;
-		const results = await translateBatch(cmd.batch ?? [cmd.text ?? ""], config, (results) => {
-			if (id && !win.isDestroyed()) win.webContents.send("snip-progress", { id, results, engine });
-		});
+		const results = await translateBatch(
+			cmd.batch ?? [cmd.text ?? ""],
+			config,
+			(results) => {
+				if (id && !win.isDestroyed()) win.webContents.send("snip-progress", { id, results, engine });
+			},
+			request,
+		);
 		return { results, text: results.join("\n"), engine };
 	}
 	const pins = new Set<BrowserWindow>();
@@ -602,7 +610,7 @@ export function registerSnips(config: Preferences, main: () => BrowserWindow | n
 				return;
 			}
 			if (mode === "settings" && action === "models" && cmd.provider)
-				return { models: await discoverModels(cmd.provider.base, cmd.provider.key) };
+				return { models: await discoverModels(cmd.provider.base, cmd.provider.key, request) };
 			if (mode === "settings" && action === "configure" && cmd.config) {
 				configure(cmd.config);
 				win.close();

@@ -16,6 +16,7 @@ const mocks = vi.hoisted(() => ({
 	crop: vi.fn(() => "frozen crop"),
 	copy: vi.fn(),
 	capture: vi.fn(),
+	fetch: vi.fn(),
 	handle: vi.fn(),
 	buildMenu: vi.fn(),
 	popup: vi.fn(),
@@ -64,6 +65,7 @@ vi.mock("electron", () => ({
 	},
 	Menu: { buildFromTemplate: mocks.buildMenu },
 	nativeImage: { createFromDataURL: () => mocks.decoded },
+	net: { fetch: mocks.fetch },
 	screen: {
 		dipToScreenRect: (_: null, rect: unknown) => rect,
 		getCursorScreenPoint: () => mocks.cursor,
@@ -113,6 +115,27 @@ async function capture() {
 	await invoke(first.webContents, { action: "overlay-online" });
 	return { first, toPNG };
 }
+
+it("uses Electron networking for translation to respect the system proxy", async () => {
+	const fallback = vi.fn();
+	vi.stubGlobal("fetch", fallback);
+	mocks.fetch.mockResolvedValueOnce(Response.json([[["你好"]]]));
+	const { first } = await capture();
+	await invoke(first.webContents, { action: "selection-start", generation: 1 });
+	mocks.cursor = { x: 600, y: 400 };
+	await invoke(first.webContents, { action: "selection-end", generation: 1 });
+	const result = await invoke(first.webContents, {
+		action: "submit",
+		generation: 1,
+		text: "hello",
+	});
+	expect(mocks.fetch).toHaveBeenCalledWith(
+		expect.stringContaining("https://translate.googleapis.com/"),
+		expect.objectContaining({ method: "POST" }),
+	);
+	expect(fallback).not.toHaveBeenCalled();
+	expect(result).toMatchObject({ text: "你好" });
+});
 
 it("shows one transparent desktop and crops the secondary at its own scale", async () => {
 	const { first, toPNG } = await capture();
