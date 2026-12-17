@@ -10,7 +10,7 @@ afterEach(() => {
 	vi.unstubAllGlobals();
 });
 
-function capture(selected = false) {
+function capture(selected = false, nativeBackdrop = false) {
 	const drawImage = vi.fn();
 	vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({
 		createImageData: () => ({ data: new Uint8ClampedArray(4) }),
@@ -41,7 +41,7 @@ function capture(selected = false) {
 			generation: 7,
 			autoPin: false,
 			bounds,
-			frames: [{ rect: bounds, width: 1, height: 1, bitmap: new Uint8Array(4) }],
+			nativeBackdrop,
 		});
 		if (selected) publish({ type: "selection", settled: true, toolbar: true, rect: bounds });
 	});
@@ -51,16 +51,23 @@ function capture(selected = false) {
 
 const close = { action: "close", generation: 7 };
 
-it("paints frozen displays before activation and erases the backdrop on clear", async () => {
-	const { surface, snip, publish, drawImage } = capture();
-	const canvas = surface.querySelector("canvas");
-	expect(drawImage).toHaveBeenCalledWith(expect.any(HTMLCanvasElement), 0, 0, 1200, 800);
-	expect(canvas?.width).toBe(1200);
-	const painted = { action: "overlay-painted", generation: 7 };
-	expect(snip).not.toHaveBeenCalledWith(painted);
-	await vi.waitFor(() => expect(snip).toHaveBeenCalledWith(painted));
+it("starts a transparent overlay without painting or waiting for animation frames", () => {
+	const animation = vi.spyOn(window, "requestAnimationFrame");
+	const { surface, snip, publish, drawImage } = capture(false, true);
+	expect(surface.querySelector("canvas")).toBeNull();
+	expect(drawImage).not.toHaveBeenCalled();
+	expect(animation).not.toHaveBeenCalled();
+	expect(snip.mock.calls).toEqual([[{ action: "overlay-online" }]]);
 	act(() => publish({ type: "clear" }));
-	expect(canvas?.width).toBe(0);
+	expect(surface.querySelector("canvas")).toBeNull();
+});
+
+it("keeps the native cutout transparent while loading editing pixels", async () => {
+	const { surface, snip } = capture(true, true);
+	await vi.waitFor(() =>
+		expect(snip).toHaveBeenCalledWith({ action: "selection-source", generation: 7 }),
+	);
+	expect(surface.querySelector(".overflow-hidden > canvas")).toBeNull();
 });
 
 it("exits on a right click before selection and commits an active editor first", () => {

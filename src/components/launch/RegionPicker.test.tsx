@@ -80,10 +80,10 @@ it("keeps a frozen selection through translation, comparison and pinning", async
 			generation: 5,
 			autoPin: false,
 			bounds,
-			frames: [{ rect: bounds, width: 1, height: 1, bitmap: new Uint8Array(4) }],
+			nativeBackdrop: false,
 		}),
 	);
-	expect(putImageData).toHaveBeenCalledOnce();
+	expect(putImageData).not.toHaveBeenCalled();
 	act(() =>
 		receive?.({
 			type: "selection",
@@ -146,6 +146,5 @@ it("keeps a frozen selection through translation, comparison and pinning", async
 		generation: 5,
 	});
 	act(() => receive?.({ type: "clear" }));
-	expect(view.container.querySelectorAll("canvas")).toHaveLength(1);
-	expect(view.container.querySelector("canvas")?.width).toBe(0);
+	expect(view.container.querySelector("canvas")).toBeNull();
 });

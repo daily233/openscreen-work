@@ -13,6 +13,7 @@ import {
 	type MenuItemConstructorOptions,
 	type NativeImage,
 	nativeImage,
+	net,
 	type Point,
 	type Rectangle,
 	safeStorage,
@@ -39,6 +40,9 @@ import { engineFor, translateBatch } from "./snipTranslation";
 import { prewarmOcr, recognize } from "./winOcr";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
+const request: typeof fetch = (input, init) =>
+	(net?.fetch ?? fetch)(input instanceof URL ? input.href : input, init);
+
 export function registerSnips(config: Preferences, main: () => BrowserWindow | null) {
 	if (process.platform === "win32" && app.isPackaged) setTimeout(prewarmOcr, 3000);
 	const file = path.join(app.getPath("userData"), "snip.json");
@@ -81,8 +85,9 @@ export function registerSnips(config: Preferences, main: () => BrowserWindow | n
 		overlay: Overlay;
 		displays: Rectangle[];
 		shots: Promise<Shot[]>;
-		frozen?: Shot[];
-		awaitingPaint?: boolean;
+		native?: ReturnType<typeof captureFrames>;
+		ready?: boolean;
+		shown?: boolean;
 		rect?: Rectangle;
 		gesture?: { origin: Point; start?: Rectangle; edge?: string };
 		desktop: Rectangle;
@@ -109,35 +114,39 @@ export function registerSnips(config: Preferences, main: () => BrowserWindow | n
 		session = undefined;
 		clearTimeout(ended.timer);
 		setWindowProbeOverlay(null);
-		// Launch from the foreground process while the overlay still owns activation.
 		finishing = true;
 		const { win } = ended.overlay;
-		const previous = ended.activationHwnd || (await ended.prevHwnd);
-		if (helper && previous) await windowCommand(helper, "restore", previous);
 		if (!win.isDestroyed()) {
 			win.hide();
 			sendOverlay(ended.overlay, { type: "clear" });
 		}
-		if (helper && previous) await windowCommand(helper, "redraw", previous);
+		ended.native?.close();
+		const previous = ended.activationHwnd || (await ended.prevHwnd);
+		if (helper && previous) {
+			await windowCommand(helper, "restore", previous);
+			await windowCommand(helper, "redraw", previous);
+		}
 		finishing = false;
 		if (ended.hud && !ended.hud.isDestroyed()) ended.hud.showInactive();
 		ended.composite = undefined;
 	}
 
 	function begin(current: Session) {
-		if (!current.frozen || !current.overlay.online || current.awaitingPaint) return;
-		current.awaitingPaint = true;
+		if (session !== current || !current.ready || !current.overlay.online || current.shown) return;
+		const { win } = current.overlay;
+		if (win.isDestroyed()) return;
+		current.shown = true;
+		clearTimeout(current.timer);
+		win.setBounds(current.desktop, false);
 		sendOverlay(current.overlay, {
 			type: "begin",
 			generation: current.generation,
 			autoPin: current.autoPin,
 			bounds: current.desktop,
-			frames: current.frozen.map(({ image, rect }) => ({
-				rect,
-				...image.getSize(),
-				bitmap: image.toBitmap(),
-			})),
+			nativeBackdrop: !!current.native,
 		});
+		win.show();
+		win.focus();
 	}
 
 	function makeOverlay(desktop: Rectangle) {
@@ -218,22 +227,30 @@ export function registerSnips(config: Preferences, main: () => BrowserWindow | n
 		return warmed;
 	}
 
-	async function freeze(targets: Electron.Display[]): Promise<Shot[]> {
+	async function freeze(targets: Electron.Display[], current: Session): Promise<Shot[]> {
 		if (helper) {
 			try {
-				const frames = await captureFrames(
+				current.native = captureFrames(
 					helper,
 					targets.map((display) => screen.dipToScreenRect(null, display.bounds)),
 				);
-				if (frames && (await frames[0]?.complete)) {
-					return frames.map(({ bitmap, width, height }, index) => ({
-						image: nativeImage.createFromBitmap(bitmap, { width, height }),
-						rect: targets[index].bounds,
-					}));
-				}
 			} catch (error) {
 				console.warn("GDI capture failed", error);
 			}
+			const native = current.native;
+			if (native && (await native.ready)) {
+				if (session !== current) return [];
+				current.ready = true;
+				begin(current);
+				const frames = await native.frames;
+				if (!frames) throw Error("GDI capture failed");
+				return frames.map(({ bitmap, width, height }, index) => ({
+					image: nativeImage.createFromBitmap(bitmap, { width, height }),
+					rect: targets[index].bounds,
+				}));
+			}
+			current.native = undefined;
+			if (session !== current) return [];
 		}
 		const sources = await desktopCapturer.getSources({
 			types: ["screen"],
@@ -289,8 +306,8 @@ export function registerSnips(config: Preferences, main: () => BrowserWindow | n
 			displays: targets.map((display) => display.bounds),
 			prevHwnd,
 			hud,
-			shots: freeze(targets),
-			scale: 1,
+			shots: Promise.resolve([]),
+			scale: Math.max(...targets.map((display) => display.scaleFactor)),
 			timer: setTimeout(() => {
 				void finish();
 				dialog.showErrorBox("截屏失败", "截屏预览加载超时");
@@ -298,11 +315,11 @@ export function registerSnips(config: Preferences, main: () => BrowserWindow | n
 		};
 		session = current;
 		if (process.platform === "win32") setWindowProbeOverlay(Number(windowHandle(win)));
-		win.setBounds(desktop, false);
+		current.shots = freeze(targets, current);
 		void current.shots
 			.then((shots) => {
 				if (session !== current) return;
-				current.frozen = shots;
+				current.ready = true;
 				current.scale = Math.max(
 					...shots.flatMap(({ image, rect }) => {
 						const size = image.getSize();
@@ -368,9 +385,15 @@ export function registerSnips(config: Preferences, main: () => BrowserWindow | n
 			configure({ ...config, engine: cmd.engine ?? config.engine, targetLang });
 		const engine = engineFor(config);
 		const id = cmd.requestId;
-		const results = await translateBatch(cmd.batch ?? [cmd.text ?? ""], config, (results) => {
-			if (id && !win.isDestroyed()) win.webContents.send("snip-progress", { id, results, engine });
-		});
+		const results = await translateBatch(
+			cmd.batch ?? [cmd.text ?? ""],
+			config,
+			(results) => {
+				if (id && !win.isDestroyed())
+					win.webContents.send("snip-progress", { id, results, engine });
+			},
+			request,
+		);
 		return { results, text: results.join("\n"), engine };
 	}
 	const pins = new Set<BrowserWindow>();
@@ -589,7 +612,7 @@ export function registerSnips(config: Preferences, main: () => BrowserWindow | n
 				return;
 			}
 			if (mode === "settings" && action === "models" && cmd.provider)
-				return { models: await discoverModels(cmd.provider.base, cmd.provider.key) };
+				return { models: await discoverModels(cmd.provider.base, cmd.provider.key, request) };
 			if (mode === "settings" && action === "configure" && cmd.config) {
 				configure(cmd.config);
 				win.close();
@@ -701,14 +724,6 @@ export function registerSnips(config: Preferences, main: () => BrowserWindow | n
 			return {};
 		}
 		if (cmd.generation !== current.generation) return {};
-		if (cmd.action === "overlay-painted") {
-			if (!current.awaitingPaint) return {};
-			current.awaitingPaint = false;
-			clearTimeout(current.timer);
-			overlay.win.show();
-			overlay.win.focus();
-			return {};
-		}
 		if (cmd.action === "text-menu" && cmd.reader) return popupTextMenu(overlay.win, cmd.reader);
 		const rect = current.desktop;
 		async function windowAt(x: number, y: number) {
