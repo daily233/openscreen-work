@@ -133,6 +133,25 @@ it("posts plain lines once and keeps literal markers, numbers and symbols", asyn
 	expect(new URLSearchParams(String(options?.body)).get("q")).toBe(lines.join("\n"));
 });
 
+it.each(["zh-CN", "zh-TW"] as const)("groups Google sources for %s", async (targetLang) => {
+	const lines = ["点击 Settings", "日本語です", "打开 Export", "Hello"];
+	const request = vi.fn<typeof fetch>(async (url, options) => {
+		const params = new URL(String(url)).searchParams;
+		expect(params.get("tl")).toBe(targetLang);
+		const input = new URLSearchParams(String(options?.body)).get("q");
+		if (params.get("sl") === "en") {
+			expect(input).toBe("点击 Settings\n打开 Export");
+			return Response.json([[["设置\n导出"]]]);
+		}
+		expect(params.get("sl")).toBe("auto");
+		expect(input).toBe("日本語です\nHello");
+		return Response.json([[["日语\n你好"]]]);
+	});
+	const result = await translateBatch(lines, { ...defaults, targetLang }, vi.fn(), request);
+	expect(result).toEqual(["设置", "日语", "导出", "你好"]);
+	expect(request).toHaveBeenCalledTimes(2);
+});
+
 it.each([6, 4])("limits parallel translations to %i and preserves alignment", async (limit) => {
 	const lines = ["a", "", "b", "c", "d", "e", "f", "g"];
 	let active = 0;

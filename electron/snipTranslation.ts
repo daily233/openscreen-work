@@ -43,10 +43,32 @@ async function parallel(
 }
 
 async function fast(lines: string[], to: string, request: typeof fetch) {
+	if (to !== "zh-CN" && to !== "zh-TW") return fastGroup(lines, to, "auto", request);
+	const sources = lines.map((line) =>
+		/\p{Script=Han}/u.test(line) && /[A-Za-z]{2,}/.test(line) ? "en" : "auto",
+	);
+	const results = lines.slice();
+	for (const source of ["en", "auto"] as const) {
+		const indices = lines.map((_, i) => i).filter((i) => sources[i] === source);
+		const group = indices.map((i) => lines[i]);
+		const translated = await fastGroup(group, to, source, request);
+		indices.forEach((index, i) => {
+			results[index] = translated[i];
+		});
+	}
+	return results;
+}
+
+async function fastGroup(
+	lines: string[],
+	to: string,
+	source: "auto" | "en",
+	request: typeof fetch,
+) {
 	if (!lines.some((line) => line.trim())) return lines;
 	async function google(input: string): Promise<string> {
 		const response = await request(
-			"https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&dt=t&tl=" + to,
+			`https://translate.googleapis.com/translate_a/single?client=gtx&sl=${source}&dt=t&tl=${to}`,
 			{
 				method: "POST",
 				signal: AbortSignal.timeout(6000),
@@ -172,6 +194,8 @@ export async function translateBatch(
 							"Translate every numbered line into " +
 							languages[to] +
 							" regardless of the source language. " +
+							"For mixed-language lines, translate ALL foreign words and phrases naturally " +
+							"into the target language while keeping existing target-language text intact. " +
 							"Output one line per input, preserving each [number] prefix exactly. No commentary.",
 					},
 					{ role: "user", content: input },
