@@ -1,17 +1,51 @@
+import { spawn } from "node:child_process";
+import { EventEmitter } from "node:events";
 import { readFileSync } from "node:fs";
+import { PassThrough } from "node:stream";
 import { expect, it, vi } from "vitest";
 import { captureFrames, decodeFrames } from "./gdi";
 import { defaults } from "./snipCore";
 import { engineFor, translateBatch } from "./snipTranslation";
 import { cleanLines, worker } from "./winOcr";
 
-it("matches exact monitor sizes, preserves channels and falls back without a helper", async () => {
+vi.mock("node:child_process", async (importOriginal) => ({
+	...(await importOriginal<typeof import("node:child_process")>()),
+	spawn: vi.fn(),
+}));
+
+it("matches exact monitor sizes and preserves BGRA channels", () => {
 	const rects = [{ x: -1, y: 0, width: 1, height: 1 }];
 	const frame = Buffer.from([1, 0, 0, 0, 1, 0, 0, 0, 255, 0, 0, 255]);
-	expect([...decodeFrames(frame, rects)[0].rgba]).toEqual([255, 0, 0, 255]);
+	expect([...decodeFrames(frame, rects)[0].bitmap]).toEqual([255, 0, 0, 255]);
 	expect(() => decodeFrames(frame.subarray(0, -1), rects)).toThrow();
-	expect(await captureFrames(undefined, rects)).toBeUndefined();
 });
+
+it("decodes fragmented READY and editing records without waiting for process exit", async () => {
+	const child = Object.assign(new EventEmitter(), {
+		stdin: new PassThrough(),
+		stdout: new PassThrough(),
+		stderr: new PassThrough(),
+		kill: vi.fn(),
+	});
+	vi.mocked(spawn).mockReturnValueOnce(child as unknown as ReturnType<typeof spawn>);
+	const capture = captureFrames("snip-gdi.exe", [{ x: -1, y: 0, width: 1, height: 1 }]);
+	expect(spawn).toHaveBeenCalledWith("snip-gdi.exe", ["freeze", "-1", "0", "1", "1"], {
+		windowsHide: true,
+	});
+	const received = vi.fn();
+	void capture.frames.then(received);
+	child.stdout.write("REA");
+	child.stdout.write(Buffer.from([68, 89, 10, 1, 0]));
+	expect(await capture.ready).toBe(true);
+	expect(received).not.toHaveBeenCalled();
+	child.stdout.write(Buffer.from([0, 0, 1, 0, 0, 0, 30, 20, 10, 255]));
+	expect((await capture.frames)?.[0].bitmap).toEqual(Buffer.from([30, 20, 10, 255]));
+	capture.close();
+	capture.close();
+	expect(child.stdin.read()?.toString()).toBe("CLOSE\n");
+	expect(child.kill).not.toHaveBeenCalled();
+});
+
 it("keeps normalized boxes and code spaces", () => {
 	const box = { x: 0.1, y: 0.2, width: 0.4, height: 0.1 };
 	expect(cleanLines([{ text: "中 文 字 const x", box }])).toEqual([

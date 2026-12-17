@@ -170,12 +170,7 @@ export type SnipOverlayEvent =
 			generation: number;
 			autoPin: boolean;
 			bounds: import("electron").Rectangle;
-			frames: {
-				rect: import("electron").Rectangle;
-				width: number;
-				height: number;
-				bitmap: Uint8Array;
-			}[];
+			nativeBackdrop?: boolean;
 	  }
 	| { type: "clear" }
 	| {
@@ -205,7 +200,6 @@ export interface SnipCommand {
 	action:
 		| "start"
 		| "overlay-online"
-		| "overlay-painted"
 		| "selection-start"
 		| "selection-release"
 		| "selection-gesture"

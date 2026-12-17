@@ -31,26 +31,9 @@ function paintBitmap(surface: HTMLCanvasElement, width: number, height: number, 
 	return true;
 }
 
-function paintDesktop(canvas: HTMLCanvasElement, { bounds, frames }: Begin) {
-	const context = canvas.getContext("2d");
-	if (!context || !frames.length) return false;
-	const scale = window.devicePixelRatio || 1;
-	canvas.width = Math.round(bounds.width * scale);
-	canvas.height = Math.round(bounds.height * scale);
-	context.scale(canvas.width / bounds.width, canvas.height / bounds.height);
-	const tile = document.createElement("canvas");
-	for (const { rect, width, height, bitmap } of frames) {
-		if (!paintBitmap(tile, width, height, bitmap)) return false;
-		context.drawImage(tile, rect.x - bounds.x, rect.y - bounds.y, rect.width, rect.height);
-	}
-	tile.width = 0;
-	return true;
-}
-
 export function SnipOverlay() {
 	const generation = useRef<number | undefined>(undefined);
-	const backdrop = useRef<HTMLCanvasElement>(null);
-	const [display, setDisplay] = useState<Omit<Begin, "frames"> | null>(null);
+	const [display, setDisplay] = useState<Begin | null>(null);
 	const [selection, setSelection] = useState<Selection | null>(null);
 	const [confirmed, setConfirmed] = useState(false);
 	const [locked, setLocked] = useState(false);
@@ -92,7 +75,6 @@ export function SnipOverlay() {
 	useEffect(() => {
 		const api = window.electronAPI;
 		function clear() {
-			if (backdrop.current) backdrop.current.width = 0;
 			generation.current = undefined;
 			creating.current = null;
 			hover.current = { pending: false, time: -Infinity, revision: 0 };
@@ -115,16 +97,7 @@ export function SnipOverlay() {
 				case "begin":
 					clear();
 					generation.current = message.generation;
-					if (!backdrop.current || !paintDesktop(backdrop.current, message)) {
-						void api.snip({ action: "close", generation: message.generation });
-						break;
-					}
-					setDisplay({
-						type: "begin",
-						generation: message.generation,
-						autoPin: message.autoPin,
-						bounds: message.bounds,
-					});
+					setDisplay(message);
 					break;
 				case "selection":
 					hover.current.revision++;
@@ -141,17 +114,6 @@ export function SnipOverlay() {
 			unsubscribe?.();
 		};
 	}, []);
-
-	useEffect(() => {
-		if (!display) return;
-		// Allow the frozen canvas and veil to composite before the window takes focus.
-		let frame = requestAnimationFrame(() => {
-			frame = requestAnimationFrame(() => {
-				if (generation.current === display.generation) void send({ action: "overlay-painted" });
-			});
-		});
-		return () => cancelAnimationFrame(frame);
-	}, [display, send]);
 
 	useEffect(() => {
 		function handleEscape(event: KeyboardEvent) {
@@ -277,8 +239,7 @@ export function SnipOverlay() {
 				gesture("selection-release");
 			}}
 		>
-			<canvas ref={backdrop} className="pointer-events-none absolute inset-0 size-full" />
-			{source && confirmed && local && (
+			{!display?.nativeBackdrop && source && confirmed && local && (
 				<div
 					className="absolute pointer-events-none overflow-hidden"
 					style={{ left: local.x, top: local.y, width: local.width, height: local.height }}
