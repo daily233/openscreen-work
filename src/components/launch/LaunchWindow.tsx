@@ -1632,6 +1632,7 @@ export function LaunchWindow() {
 						<HudRegionButton
 							label={t(region ? "recording.regionPicked" : "recording.pickRegion")}
 							onClick={pickRegion}
+							recording={recording}
 							active={Boolean(region)}
 						/>
 						<HudRecordingsButton

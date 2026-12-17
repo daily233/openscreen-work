@@ -41,7 +41,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-      - name: Stage isolated offline RapidOCR runtime and PP-OCRv4 models
+      - name: Stage isolated offline RapidOCR runtime and PP-OCRv5 Server models
         run: ./scripts/stage-snip-ocr.ps1
 
       - name: Build Windows app (x64)
@@ -54,6 +54,9 @@ jobs:
           foreach ($file in "snip-gdi.exe","snip-ocr/python.exe","snip-ocr/snip-worker.py") {
             if (!(Test-Path "release/$version/win-unpacked/resources/$file")) { throw "Missing $file" }
           }
+          $ocr = "release/$version/win-unpacked/resources/snip-ocr"
+          & "$ocr/python.exe" "$ocr/snip-worker.py" --check
+          if ($LASTEXITCODE) { throw "Packaged offline OCR smoke test failed" }
           $helper = "release/$version/win-unpacked/resources/electron/native/bin/win32-x64/whisper-stt-server.exe"
           if (!(Test-Path -LiteralPath $helper -PathType Leaf)) {
             throw "Missing packaged STT helper: $helper"

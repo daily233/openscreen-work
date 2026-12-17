@@ -135,7 +135,7 @@ it("shows one transparent desktop and crops the secondary at its own scale", asy
 		hasShadow: false,
 	});
 	expect(first.setAlwaysOnTop).toHaveBeenCalledWith(true, "screen-saver");
-	expect(first.setContentProtection).toHaveBeenCalledWith(true);
+	expect(first.setContentProtection).not.toHaveBeenCalled();
 	expect(mocks.capture).toHaveBeenCalledWith({
 		types: ["screen"],
 		thumbnailSize: { width: 1920, height: 1080 },
@@ -168,7 +168,7 @@ it("shows one transparent desktop and crops the secondary at its own scale", asy
 		),
 	);
 	expect(TestWindow.instances).toHaveLength(1);
-	expect(first.show).toHaveBeenCalledTimes(2);
+	await vi.waitFor(() => expect(first.show).toHaveBeenCalledTimes(2));
 	await invoke(first.webContents, { action: "close", generation: 2 });
 	expect(first.hide).toHaveBeenCalledTimes(2);
 });
@@ -241,19 +241,27 @@ it("drags and moves a global selection across displays", async () => {
 	await command(first, "close");
 });
 
-it("shows before GDI resolves and restores foreground around hide", async () => {
+it("waits for GDI and restores foreground around hide", async () => {
 	vi.stubGlobal("process", Object.create(process, { resourcesPath: { value: "/resources" } }));
 	const exists = vi.spyOn(fs, "existsSync").mockImplementation((file) => {
 		return String(file).endsWith("snip-gdi.exe");
 	});
 	const configure = vi.spyOn(gdi, "configureOverlay").mockResolvedValue(primary.bounds);
-	const frames = vi.spyOn(gdi, "captureFrames").mockReturnValue(new Promise(() => undefined));
+	let release!: () => void;
+	const frames = vi.spyOn(gdi, "captureFrames").mockImplementation(async () => {
+		await new Promise<void>((resolve) => {
+			release = resolve;
+		});
+		return undefined;
+	});
 	const command = vi.spyOn(gdi, "windowCommand").mockResolvedValue("0");
 	try {
 		const { first } = await capture();
 		expect(configure).not.toHaveBeenCalled();
 		expect(frames).toHaveBeenCalledOnce();
-		expect(first.show).toHaveBeenCalledOnce();
+		expect(first.show).not.toHaveBeenCalled();
+		release();
+		await vi.waitFor(() => expect(first.show).toHaveBeenCalledOnce());
 		expect(frames.mock.invocationCallOrder[0]).toBeLessThan(first.show.mock.invocationCallOrder[0]);
 		expect(first.setOpacity).not.toHaveBeenCalled();
 		const [message, activate] = first.hookWindowMessage.mock.calls[0];
@@ -317,7 +325,7 @@ it("prewarms a hidden window before F1 and reuses the ready renderer", async () 
 	mocks.capture.mockReturnValueOnce(new Promise(() => undefined));
 	mocks.shortcuts.get("F1")?.();
 	expect(TestWindow.instances).toHaveLength(1);
-	expect(win.show).toHaveBeenCalledOnce();
+	expect(win.show).not.toHaveBeenCalled();
 	expect(win.webContents.send).toHaveBeenCalledWith(
 		"snip-overlay",
 		expect.objectContaining({ type: "begin" }),

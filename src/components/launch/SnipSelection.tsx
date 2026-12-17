@@ -1,5 +1,5 @@
 import { type CSSProperties, useEffect, useRef, useState } from "react";
-import type { Engine, OcrLine, PinAction } from "../../../electron/snipCore";
+import type { Engine, OcrLine, PinAction, TargetLang } from "../../../electron/snipCore";
 import { adjust } from "../../../electron/snipGeometry";
 import "../../snip.css";
 import { SnipToolbar, sizeShortcut } from "./SnipToolbar";
@@ -171,7 +171,14 @@ export function SnipSelection({
 	const busy = useRef(false);
 	const drag = useRef<{ edge: string; start: Rect; x: number; y: number } | null>(null);
 	const [engine, setEngine] = useState<Engine>("fast");
-	async function runBatch(source: string, lines: OcrLine[], id: number, choice?: Engine) {
+	const [language, setLanguage] = useState<TargetLang>("zh-CN");
+	async function runBatch(
+		source: string,
+		lines: OcrLine[],
+		id: number,
+		choice?: Engine,
+		targetLang?: TargetLang,
+	) {
 		const requestId = crypto.randomUUID();
 		const batch = lines.length ? lines.map((line) => line.text) : source.split("\n");
 		function paint(results: string[], active?: Engine) {
@@ -196,6 +203,7 @@ export function SnipSelection({
 				batch,
 				requestId,
 				engine: choice,
+				targetLang,
 				...(shared ? { generation: shared.generation } : {}),
 			});
 			paint(reply.results ?? [reply.text ?? ""], reply.engine);
@@ -291,6 +299,7 @@ export function SnipSelection({
 				const source =
 					edited ?? (recognized?.text?.trim() || lines.map((line) => line.text).join("\n"));
 				if (request.current !== id) return;
+				if (recognized?.targetLang) setLanguage(recognized.targetLang);
 				if (action === "ocr") {
 					setOcr({ text: source, lines });
 					setStatus(source ? "" : "未识别到文字");
@@ -479,7 +488,7 @@ export function SnipSelection({
 				? y - (toolbarHeight + 10)
 				: b.y + b.height - toolbarHeight;
 	const top = clamp(preferredTop, b.y, b.y + b.height - toolbarHeight);
-	const toolbarWidth = Math.min(b.width, reading ? (translation ? 460 : 270) : crop ? 102 : 790);
+	const toolbarWidth = Math.min(b.width, reading ? (translation ? 560 : 270) : crop ? 102 : 790);
 	const toolbarLeft = clamp(left + viewWidth - toolbarWidth, b.x, b.x + b.width - toolbarWidth);
 	const inside = reading && top < y + viewHeight && top + toolbarHeight > y;
 	return (
@@ -668,6 +677,35 @@ export function SnipSelection({
 						) : (
 							translation && (
 								<>
+									<select
+										aria-label="目标语言"
+										value={language}
+										disabled={!translation.source}
+										style={{
+											background: "#20262a",
+											color: "white",
+											borderRadius: 6,
+											padding: 4,
+										}}
+										onChange={(event) => {
+											const next = event.currentTarget.value as TargetLang;
+											setLanguage(next);
+											busy.current = true;
+											void runBatch(
+												translation.source,
+												translation.lines,
+												++request.current,
+												undefined,
+												next,
+											);
+										}}
+									>
+										<option value="zh-CN">中文</option>
+										<option value="en">English</option>
+										<option value="ja">日本語</option>
+										<option value="ko">한국어</option>
+										<option value="zh-TW">繁體中文</option>
+									</select>
 									{(["fast", "ai"] as const).map((choice) => (
 										<button
 											key={choice}

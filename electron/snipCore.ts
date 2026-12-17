@@ -9,7 +9,18 @@ export const defaults = {
 	token: "",
 };
 export type Engine = "fast" | "ai";
-export type Preferences = typeof defaults & { engine?: Engine };
+export const languages = {
+	"zh-CN": "Simplified Chinese",
+	en: "English",
+	ja: "Japanese",
+	ko: "Korean",
+	"zh-TW": "Traditional Chinese",
+};
+export type TargetLang = keyof typeof languages;
+export function target(value?: TargetLang): TargetLang {
+	return value && Object.keys(languages).includes(value) ? value : "zh-CN";
+}
+export type Preferences = typeof defaults & { engine?: Engine; targetLang?: TargetLang };
 export type Progress = { id: string; results: string[]; engine: Engine };
 export const pinScale = (value: number) => Math.min(4, Math.max(0.25, value));
 export const releaseMirrors = ["https://ghfast.top/", "https://gh-proxy.com/", ""];
@@ -20,9 +31,8 @@ export function mirrored(prefix: string, url: string) {
 export async function translate(source: string, config: Preferences, request = fetch) {
 	const text = source.trim();
 	if (!text) throw Error("请输入文字");
-	const chinese = /\p{Script=Han}/u.test(text);
-	const from = chinese ? "zh-CN" : "en";
-	const to = chinese ? "en" : "zh-CN";
+	const to = target(config.targetLang);
+	const from = to === "en" ? "zh-CN" : "en";
 	async function json(url: string, init?: RequestInit, fallback?: string) {
 		const options = {
 			...init,
@@ -53,7 +63,8 @@ export async function translate(source: string, config: Preferences, request = f
 						messages: [
 							{
 								role: "system",
-								content: "Translate the input into " + to + ". Return only the translation.",
+								content:
+									"Translate the input into " + languages[to] + ". Return only the translation.",
 							},
 							{ role: "user", content: text },
 						],
@@ -170,6 +181,7 @@ export type SnipOverlayEvent =
 
 export interface SnipCommand {
 	engine?: Engine;
+	targetLang?: TargetLang;
 	batch?: string[];
 	requestId?: string;
 	image?: string;
@@ -232,6 +244,7 @@ export interface OcrLine {
 export type SnipApi = (command: SnipCommand) => Promise<{
 	results?: string[];
 	engine?: Engine;
+	targetLang?: TargetLang;
 	selectAll?: boolean;
 	models?: string[];
 	frame?: { width: number; height: number; bitmap: Uint8Array };

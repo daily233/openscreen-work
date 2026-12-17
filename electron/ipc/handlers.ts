@@ -215,6 +215,7 @@ import {
 	isWindowsUpdatePending,
 	WINDOWS_UPDATE_PENDING_MESSAGE,
 } from "../windows-update";
+import { clearHudSelection } from "./clearHudSelection";
 import { getSourcesByType, shouldEnumerateSourceTypesSeparately } from "./desktopSourceTypes";
 import { ExportJobs, isExportId } from "./exportJobs";
 import { registerNativeBridgeHandlers } from "./nativeBridge";
@@ -2296,6 +2297,22 @@ export function registerIpcHandlers(
 			width: dip.width,
 			height: dip.height,
 		};
+	});
+
+	ipcMain.handle("clear-hud-selection", (_, kind: "window" | "region") => {
+		clearHudSelection(kind, {
+			recording: appRecording,
+			mode: highlightMode(),
+			stopWatcher: stopWindowBoundsWatcher,
+			clearRegion: () => armRecordingRegion(null),
+			clearHighlight: clearHighlightSelection,
+			clearSource: () => {
+				selectedSource = null;
+				selectedDesktopSource = null;
+				appSettings.setLastSource(null);
+				broadcastSelectedSource(null);
+			},
+		});
 	});
 
 	ipcMain.handle("highlight-sync", () => {

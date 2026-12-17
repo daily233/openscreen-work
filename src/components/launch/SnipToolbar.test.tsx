@@ -6,13 +6,13 @@ import { context, paint } from "./snipDrawing";
 
 afterEach(cleanup);
 
-it("puts text options below the active tool and sends the selected styles", () => {
+it("applies text styles and hides color swatches for mosaic and blur", () => {
 	const setFont = vi.fn();
 	const setBold = vi.fn();
 	const setFontSize = vi.fn();
 	const setColor = vi.fn();
 	const noop = () => undefined;
-	render(
+	const toolbar = (
 		<SnipToolbar
 			pin={false}
 			tool="text"
@@ -38,8 +38,9 @@ it("puts text options below the active tool and sends the selected styles", () =
 			copyText={noop}
 			translation={false}
 			crop={false}
-		/>,
+		/>
 	);
+	const { rerender, container } = render(toolbar);
 	fireEvent.change(screen.getByLabelText("字体"), { target: { value: "simsun" } });
 	fireEvent.click(screen.getByLabelText("粗体"));
 	fireEvent.change(screen.getByLabelText("字号"), { target: { value: "30" } });
@@ -48,6 +49,17 @@ it("puts text options below the active tool and sends the selected styles", () =
 	expect(setBold).toHaveBeenCalledWith(true);
 	expect(setFontSize).toHaveBeenCalledWith(30);
 	expect(setColor).toHaveBeenCalledWith("#3b82f6");
+	for (const tool of ["mosaic", "blur"] as const) {
+		rerender(<SnipToolbar {...toolbar.props} tool={tool} />);
+		expect(container.querySelector(".snip-swatch")).toBeNull();
+		expect(screen.getByRole("slider", { name: "粗细" })).toBeTruthy();
+		expect(sizeShortcut(new KeyboardEvent("keydown", { key: "1" }), tool, 4, 20)).toBe(3);
+		expect(sizeShortcut(new KeyboardEvent("keydown", { key: "2" }), tool, 4, 20)).toBe(5);
+	}
+	for (const tool of ["brush", "rectangle", "ellipse", "text"] as const) {
+		rerender(<SnipToolbar {...toolbar.props} tool={tool} />);
+		expect(screen.getByLabelText("蓝色")).toBeTruthy();
+	}
 });
 
 it("adjusts the active size and leaves numeric keys in the text editor", () => {

@@ -200,6 +200,10 @@ export const HudSourceButton = memo(function HudSourceButton({
 				type="button"
 				ref={triggerRef}
 				data-testid="launch-source-selector-button"
+				onContextMenu={(event) => {
+					event.preventDefault();
+					if (!disabled) void window.electronAPI.clearHudSelection("window");
+				}}
 				data-remembered={remembered || undefined}
 				className={`flex h-[34px] shrink-0 items-center gap-[7px] rounded-[10px] border-0 bg-transparent ${
 					remembered ? "text-[#828c99] hover:text-[#f5f7fa]" : "text-[#f5f7fa]"
@@ -553,16 +557,22 @@ export const HudRegionButton = memo(function HudRegionButton({
 	label,
 	onClick,
 	active,
+	recording,
 }: {
 	label: string;
 	onClick: () => void;
 	active?: boolean;
+	recording?: boolean;
 }) {
 	return (
 		<HudTooltip content={label}>
 			<button
 				type="button"
 				data-testid="launch-region-button"
+				onContextMenu={(event) => {
+					event.preventDefault();
+					if (active && !recording) void window.electronAPI.clearHudSelection("region");
+				}}
 				title={label}
 				aria-label={label}
 				aria-pressed={active === true}
