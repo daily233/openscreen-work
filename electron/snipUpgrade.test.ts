@@ -8,10 +8,10 @@ import { defaults } from "./snipCore";
 import { engineFor, translateBatch } from "./snipTranslation";
 import { cleanLines, worker } from "./winOcr";
 
-vi.mock("node:child_process", async (importOriginal) => ({
-	...(await importOriginal<typeof import("node:child_process")>()),
-	spawn: vi.fn(),
-}));
+vi.mock("node:child_process", async (importOriginal) => {
+	const actual = await importOriginal<typeof import("node:child_process")>();
+	return { ...actual, spawn: vi.fn(actual.spawn) };
+});
 
 it("matches exact monitor sizes and preserves BGRA channels", () => {
 	const rects = [{ x: -1, y: 0, width: 1, height: 1 }];

@@ -40,7 +40,8 @@ import { engineFor, translateBatch } from "./snipTranslation";
 import { prewarmOcr, recognize } from "./winOcr";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const request: typeof fetch = (input, init) => (net?.fetch ?? fetch)(input, init);
+const request: typeof fetch = (input, init) =>
+	(net?.fetch ?? fetch)(input instanceof URL ? input.href : input, init);
 
 export function registerSnips(config: Preferences, main: () => BrowserWindow | null) {
 	if (process.platform === "win32" && app.isPackaged) setTimeout(prewarmOcr, 3000);
@@ -388,7 +389,8 @@ export function registerSnips(config: Preferences, main: () => BrowserWindow | n
 			cmd.batch ?? [cmd.text ?? ""],
 			config,
 			(results) => {
-				if (id && !win.isDestroyed()) win.webContents.send("snip-progress", { id, results, engine });
+				if (id && !win.isDestroyed())
+					win.webContents.send("snip-progress", { id, results, engine });
 			},
 			request,
 		);
