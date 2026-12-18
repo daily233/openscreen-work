@@ -124,11 +124,14 @@ function HudStrip({
 	children,
 	taking,
 	canPause,
+	vertical,
 }: {
 	children: ReactNode;
 	taking: boolean;
 	canPause: boolean;
+	vertical: boolean;
 }) {
+	const axis = vertical ? "y" : "x";
 	const items = hudItems(children);
 	const center = items.findIndex(({ item }) => item.type === HudRecordButton);
 	const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
@@ -146,13 +149,13 @@ function HudStrip({
 				const transport = item.type === HudRecordingControls;
 				const step = transport ? 0 : index + (canPause ? 1 : 0);
 				const delay = taking ? 0.08 + step * 0.02 : 0.07 + distance * 0.014;
-				const x = taking || index > center ? -6 : 6;
+				const offset = taking || index > center ? -6 : 6;
 				return (
 					<motion.div
 						key={`${taking}-${key}`}
 						className="flex items-center"
-						initial={transport || reduced ? false : { opacity: 0, x }}
-						animate={{ opacity: 1, x: 0 }}
+						initial={transport || reduced ? false : { opacity: 0, [axis]: offset }}
+						animate={{ opacity: 1, [axis]: 0 }}
 						transition={{ duration: 0.22, delay, ease: [0.22, 1, 0.36, 1] }}
 					>
 						{item}
@@ -239,7 +242,12 @@ function glideRecord(
 		],
 		options,
 	);
-	const idle = { width: "14px", height: "14px", left: "11px", top: "11px" };
+	const idle = {
+		width: "14px",
+		height: "14px",
+		left: vertical ? "calc(50% - 7px)" : "11px",
+		top: "11px",
+	};
 	const active = {
 		width: "10px",
 		height: "10px",
@@ -247,8 +255,14 @@ function glideRecord(
 		top: vertical ? "6px" : "12px",
 	};
 	dot.animate(taking ? [idle, active] : [active, idle], options);
-	const hidden = { opacity: 0, transform: "translateX(-4px)" };
-	const shown = { opacity: 1, transform: "translateX(0)" };
+	const hidden = {
+		opacity: 0,
+		transform: vertical ? "translateY(-4px)" : "translateX(-4px)",
+	};
+	const shown = {
+		opacity: 1,
+		transform: vertical ? "translateY(0)" : "translateX(0)",
+	};
 	timer.animate(taking ? [hidden, shown] : [shown, hidden], {
 		...options,
 		duration: taking ? 220 : 85,
@@ -1821,7 +1835,11 @@ export function LaunchWindow() {
 								onPointerMove={handleHudDragPointerMove}
 								onPointerEnd={handleHudDragPointerEnd}
 							/>
-							<HudStrip taking={takeUiStarted} canPause={!recording || canPauseRecording}>
+							<HudStrip
+								taking={takeUiStarted}
+								canPause={!recording || canPauseRecording}
+								vertical={isVertical}
+							>
 								{!takeUiStarted && (
 									<>
 										<HudTrayLayoutButton
