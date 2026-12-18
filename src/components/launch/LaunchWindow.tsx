@@ -735,151 +735,154 @@ export function LaunchWindow() {
 	}, [below]);
 
 	const previousTake = useRef(takeUiStarted);
-	const measureHudSize = useCallback((settledScreenRect?: HudScreenRect) => {
-		if (morphFreezeRef.current) return;
-		if (previousTake.current === takeUiStartedRef.current) captureBarDims();
-		const barEl = hudBarRef.current;
-		if (!barEl || !window.electronAPI?.setHudOverlaySize) return;
-		// While the user is dragging, a resize would re-anchor the window from its
-		// own bounds and fight the position the drag is applying frame by frame.
-		// Content is re-measured once the drag ends instead.
-		if (isDraggingHudRef.current) return;
+	const measureHudSize = useCallback(
+		(settledScreenRect?: HudScreenRect) => {
+			if (morphFreezeRef.current) return;
+			if (previousTake.current === takeUiStartedRef.current) captureBarDims();
+			const barEl = hudBarRef.current;
+			if (!barEl || !window.electronAPI?.setHudOverlaySize) return;
+			// While the user is dragging, a resize would re-anchor the window from its
+			// own bounds and fight the position the drag is applying frame by frame.
+			// Content is re-measured once the drag ends instead.
+			if (isDraggingHudRef.current) return;
 
-		const availableHeight = getAvailableScreenHeight();
-		const barRect = barEl.getBoundingClientRect();
-		const natural = controlsRef.current;
-		const barWidth = natural?.offsetWidth || barRect.width || barEl.scrollWidth;
-		const naturalHeight = natural?.offsetHeight || barRect.height || barEl.scrollHeight;
-		const barHeight = isVertical
-			? Math.min(naturalHeight, computeHudBarMaxHeight(availableHeight))
-			: naturalHeight;
-		const noticeEl = hudNoticesRef.current;
-		const noticeHeight = windowsHud
-			? 0
-			: noticeEl?.getBoundingClientRect().height || noticeEl?.scrollHeight || 0;
+			const availableHeight = getAvailableScreenHeight();
+			const barRect = barEl.getBoundingClientRect();
+			const natural = controlsRef.current;
+			const barWidth = natural?.offsetWidth || barRect.width || barEl.scrollWidth;
+			const naturalHeight = natural?.offsetHeight || barRect.height || barEl.scrollHeight;
+			const barHeight = isVertical
+				? Math.min(naturalHeight, computeHudBarMaxHeight(availableHeight))
+				: naturalHeight;
+			const noticeEl = hudNoticesRef.current;
+			const noticeHeight = windowsHud
+				? 0
+				: noticeEl?.getBoundingClientRect().height || noticeEl?.scrollHeight || 0;
 
-		// The two floating surfaces get their own CSS caps (a 470px-tall language
-		// list would look absurd), but the *window* always reserves room for the
-		// taller of them. Sizing the reserve to whichever happens to be open would
-		// mean the window grows when the panel opens — and since the stack is
-		// bottom-anchored, growing upward moves every bit of content down in window
-		// coordinates, which the renderer repaints a frame or two after the native
-		// resize lands. That gap is visible as exactly the position judder this
-		// whole architecture exists to remove. So: reserve the maximum, always.
-		const popoverMaxHeight = computeHudPopoverMaxHeight(barHeight, availableHeight);
-		const modalMaxHeight = computeHudModalMaxHeight(barHeight, availableHeight);
-		const anchorEl = hudAnchorRef.current;
-		anchorEl?.style.setProperty("--hud-popover-max-h", `${popoverMaxHeight}px`);
-		anchorEl?.style.setProperty("--hud-modal-max-h", `${modalMaxHeight}px`);
+			// The two floating surfaces get their own CSS caps (a 470px-tall language
+			// list would look absurd), but the *window* always reserves room for the
+			// taller of them. Sizing the reserve to whichever happens to be open would
+			// mean the window grows when the panel opens — and since the stack is
+			// bottom-anchored, growing upward moves every bit of content down in window
+			// coordinates, which the renderer repaints a frame or two after the native
+			// resize lands. That gap is visible as exactly the position judder this
+			// whole architecture exists to remove. So: reserve the maximum, always.
+			const popoverMaxHeight = computeHudPopoverMaxHeight(barHeight, availableHeight);
+			const modalMaxHeight = computeHudModalMaxHeight(barHeight, availableHeight);
+			const anchorEl = hudAnchorRef.current;
+			anchorEl?.style.setProperty("--hud-popover-max-h", `${popoverMaxHeight}px`);
+			anchorEl?.style.setProperty("--hud-modal-max-h", `${modalMaxHeight}px`);
 
-		const { required, granted } = computeHudWindowSize({
-			barWidth,
-			barHeight,
-			noticeHeight,
-			availableHeight,
-			stackMaxHeight: Math.max(popoverMaxHeight, modalMaxHeight),
-		});
+			const { required, granted } = computeHudWindowSize({
+				barWidth,
+				barHeight,
+				noticeHeight,
+				availableHeight,
+				stackMaxHeight: Math.max(popoverMaxHeight, modalMaxHeight),
+			});
 
-		if (windowsHud) {
-			for (const size of [required, granted]) {
-				size.height += below;
-				// The 448px source grid and its margins must fit on either side.
-				if (isVertical) size.width = Math.max(size.width, Math.ceil(barWidth) + 2 * 480);
+			if (windowsHud) {
+				for (const size of [required, granted]) {
+					size.height += below;
+					// The 448px source grid and its margins must fit on either side.
+					if (isVertical) size.width = Math.max(size.width, Math.ceil(barWidth) + 2 * 480);
+				}
 			}
-		}
 
-		const allocated = hudAllocatedSizeRef.current;
-		// Keep the transparent margin during recording to avoid a native window shrink.
-		if (takeUiStartedRef.current) {
-			granted.width = Math.max(granted.width, allocated.width);
-			granted.height = Math.max(granted.height, allocated.height);
-		}
-		// A different orientation is a different shape entirely (wide-short vs
-		// narrow-tall), so the previous allocation says nothing useful.
-		const orientationChanged = allocated.orientation !== trayLayout;
-		// Grow the moment the content stops fitting. Shrink only once the content
-		// has fallen a whole reserve below what was granted — that asymmetry is the
-		// hysteresis: the bar can grow into its reserve (recording controls, a
-		// longer source name) and back out again without a single native resize,
-		// while a one-off bad reading (an unstyled first paint in dev, say) can't
-		// leave the overlay permanently oversized.
-		const needsResize =
-			orientationChanged ||
-			required.width > allocated.width ||
-			required.height > allocated.height ||
-			granted.width + HUD_GROWTH_RESERVE < allocated.width ||
-			granted.height + HUD_GROWTH_RESERVE < allocated.height;
+			const allocated = hudAllocatedSizeRef.current;
+			// Keep the transparent margin during recording to avoid a native window shrink.
+			if (takeUiStartedRef.current) {
+				granted.width = Math.max(granted.width, allocated.width);
+				granted.height = Math.max(granted.height, allocated.height);
+			}
+			// A different orientation is a different shape entirely (wide-short vs
+			// narrow-tall), so the previous allocation says nothing useful.
+			const orientationChanged = allocated.orientation !== trayLayout;
+			// Grow the moment the content stops fitting. Shrink only once the content
+			// has fallen a whole reserve below what was granted — that asymmetry is the
+			// hysteresis: the bar can grow into its reserve (recording controls, a
+			// longer source name) and back out again without a single native resize,
+			// while a one-off bad reading (an unstyled first paint in dev, say) can't
+			// leave the overlay permanently oversized.
+			const needsResize =
+				orientationChanged ||
+				required.width > allocated.width ||
+				required.height > allocated.height ||
+				granted.width + HUD_GROWTH_RESERVE < allocated.width ||
+				granted.height + HUD_GROWTH_RESERVE < allocated.height;
 
-		// The main process keeps this rect on screen, not the window: the window is
-		// mostly transparent reserve, and clamping it would strand the bar at the
-		// bottom of the screen. It is the whole stack, the bar plus any popover or
-		// notice open above it, because those are just as visible as the bar. Rects
-		// are already window-relative (the frameless viewport is the whole window),
-		// and since the stack is centred and pinned HUD_BAR_BOTTOM above the window's
-		// bottom edge (LaunchWindow.module.css), the rect the granted size will
-		// produce is computed exactly rather than measured a frame late.
-		const anchorRect = anchorEl?.getBoundingClientRect();
-		const stackRect = anchorRect?.width && anchorRect.height ? anchorRect : barRect;
-		const expanding = previousTake.current && !takeUiStartedRef.current;
-		const stackHeight = expanding
-			? Math.max(0, stackRect.height - barRect.height) + barHeight
-			: stackRect.height || barHeight;
-		const stackWidth = expanding
-			? Math.max(stackRect.width, barWidth)
-			: stackRect.width || barWidth;
-		// Toasts sit above the stack, and they are just as visible: a toast pushed off the top
-		// of the screen is an error nobody reads.
-		setHudToastBottom(computeHudToastBottom(stackHeight) + below);
-		const visible = addHudToastsToStack(
-			{ width: stackWidth, height: stackHeight },
-			hudToastsHeightRef.current,
-		);
-		if (takeUiStartedRef.current) {
-			visible.width = Math.max(visible.width, idleBarRef.current.width);
-			visible.height = Math.max(visible.height, idleBarRef.current.height);
-		} else if (!expanding && barWidth > 0 && barHeight > 0) {
-			idleBarRef.current = { width: barWidth, height: barHeight };
-		}
-		const contentFor = (size: { width: number; height: number }) => ({
-			x: (size.width - visible.width) / 2,
-			y: size.height - below - HUD_BAR_BOTTOM - visible.height,
-			width: visible.width,
-			height: visible.height,
-		});
-		// Computed from the allocation too, never read off stackRect: right after a
-		// resize the observer fires while the old viewport is still laid out, and a
-		// measured position would hand the main process a rect from a window it has
-		// already replaced — the next flip then anchors on it and walks the bar (#951).
-		const currentContent = contentFor(allocated);
-		const grantedContent = contentFor(granted);
+			// The main process keeps this rect on screen, not the window: the window is
+			// mostly transparent reserve, and clamping it would strand the bar at the
+			// bottom of the screen. It is the whole stack, the bar plus any popover or
+			// notice open above it, because those are just as visible as the bar. Rects
+			// are already window-relative (the frameless viewport is the whole window),
+			// and since the stack is centred and pinned HUD_BAR_BOTTOM above the window's
+			// bottom edge (LaunchWindow.module.css), the rect the granted size will
+			// produce is computed exactly rather than measured a frame late.
+			const anchorRect = anchorEl?.getBoundingClientRect();
+			const stackRect = anchorRect?.width && anchorRect.height ? anchorRect : barRect;
+			const expanding = previousTake.current && !takeUiStartedRef.current;
+			const stackHeight = expanding
+				? Math.max(0, stackRect.height - barRect.height) + barHeight
+				: stackRect.height || barHeight;
+			const stackWidth = expanding
+				? Math.max(stackRect.width, barWidth)
+				: stackRect.width || barWidth;
+			// Toasts sit above the stack, and they are just as visible: a toast pushed off the top
+			// of the screen is an error nobody reads.
+			setHudToastBottom(computeHudToastBottom(stackHeight) + below);
+			const visible = addHudToastsToStack(
+				{ width: stackWidth, height: stackHeight },
+				hudToastsHeightRef.current,
+			);
+			if (takeUiStartedRef.current) {
+				visible.width = Math.max(visible.width, idleBarRef.current.width);
+				visible.height = Math.max(visible.height, idleBarRef.current.height);
+			} else if (!expanding && barWidth > 0 && barHeight > 0) {
+				idleBarRef.current = { width: barWidth, height: barHeight };
+			}
+			const contentFor = (size: { width: number; height: number }) => ({
+				x: (size.width - visible.width) / 2,
+				y: size.height - below - HUD_BAR_BOTTOM - visible.height,
+				width: visible.width,
+				height: visible.height,
+			});
+			// Computed from the allocation too, never read off stackRect: right after a
+			// resize the observer fires while the old viewport is still laid out, and a
+			// measured position would hand the main process a rect from a window it has
+			// already replaced — the next flip then anchors on it and walks the bar (#951).
+			const currentContent = contentFor(allocated);
+			const grantedContent = contentFor(granted);
 
-		if (!needsResize && !settledScreenRect) {
-			const last = lastSentHudContentRef.current;
-			const contentChanged =
-				!last ||
-				last.width !== currentContent.width ||
-				last.height !== currentContent.height ||
-				Math.abs(last.x - currentContent.x) >= 1 ||
-				Math.abs(last.y - currentContent.y) >= 1;
-			if (!contentChanged) return;
-			// No resize, but the stack changed inside the reserve (the bar grew, a
-			// popover opened), and the main process must keep it on screen.
-			lastSentHudContentRef.current = currentContent;
-			window.electronAPI.setHudOverlayContent?.(currentContent);
-			return;
-		}
+			if (!needsResize && !settledScreenRect) {
+				const last = lastSentHudContentRef.current;
+				const contentChanged =
+					!last ||
+					last.width !== currentContent.width ||
+					last.height !== currentContent.height ||
+					Math.abs(last.x - currentContent.x) >= 1 ||
+					Math.abs(last.y - currentContent.y) >= 1;
+				if (!contentChanged) return;
+				// No resize, but the stack changed inside the reserve (the bar grew, a
+				// popover opened), and the main process must keep it on screen.
+				lastSentHudContentRef.current = currentContent;
+				window.electronAPI.setHudOverlayContent?.(currentContent);
+				return;
+			}
 
-		allocated.orientation = trayLayout;
-		allocated.width = granted.width;
-		allocated.height = granted.height;
-		lastSentHudContentRef.current = grantedContent;
-		window.electronAPI.setHudOverlaySize(
-			granted.width,
-			granted.height,
-			grantedContent,
-			settledScreenRect,
-		);
-	}, [below, captureBarDims, isVertical, trayLayout, windowsHud]);
+			allocated.orientation = trayLayout;
+			allocated.width = granted.width;
+			allocated.height = granted.height;
+			lastSentHudContentRef.current = grantedContent;
+			window.electronAPI.setHudOverlaySize(
+				granted.width,
+				granted.height,
+				grantedContent,
+				settledScreenRect,
+			);
+		},
+		[below, captureBarDims, isVertical, trayLayout, windowsHud],
+	);
 
 	const hudResizeObserverRef = useRef<ResizeObserver | null>(null);
 	const latestMeasure = useRef(measureHudSize);
