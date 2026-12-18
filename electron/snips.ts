@@ -470,8 +470,8 @@ export function registerSnips(config: Preferences, main: () => BrowserWindow | n
 			}
 			const pinBounds = win.getBounds();
 			const work = screen.getDisplayMatching(pinBounds).workArea;
-			const width = Math.min(740, work.width);
-			const height = 94;
+			const width = Math.min(680, work.width);
+			const height = Math.min(132, work.height);
 			const bottom = pinBounds.y + pinBounds.height + 4;
 			const top = pinBounds.y - height - 4;
 			const y = bottom + height <= work.y + work.height ? bottom : top;
@@ -485,8 +485,8 @@ export function registerSnips(config: Preferences, main: () => BrowserWindow | n
 		}
 
 		function updateToolbar(state: PinToolbarState) {
-			toolbarState = state;
-			if (!state.visible) {
+			toolbarState = state.crop ? { ...state, visible: false } : state;
+			if (!toolbarState.visible) {
 				if (toolbar?.isFocused() && !win.isDestroyed()) win.focus();
 				toolbar?.hide();
 				return;

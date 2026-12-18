@@ -43,12 +43,13 @@ const initialInk: SnipInkState = {
 	fontSize: 20,
 	font: "system",
 	bold: false,
+	italic: false,
 };
 
 export function useSnipInk(r: Rect, b: Rect, pinned: boolean, shared?: SharedInk) {
 	const [local, setLocal] = useState(initialInk);
 	const state = shared ? (shared.state ?? initialInk) : local;
-	const { tool, color, width, fontSize, font, bold, history, index } = state;
+	const { tool, color, width, fontSize, font, bold, italic, history, index } = state;
 	const update = (patch: Partial<SnipInkState>) =>
 		(shared?.update ?? setLocal)({ ...state, ...patch });
 	const select = (tool: Tool | null) => update({ tool });
@@ -220,7 +221,7 @@ export function useSnipInk(r: Rect, b: Rect, pinned: boolean, shared?: SharedInk
 		if (tool === "text") {
 			// Keep the pointer press from blurring the new input before typing starts.
 			e.preventDefault();
-			setText({ mark: { ...mark, fontSize: fontSize * scale, font, bold } });
+			setText({ mark: { ...mark, fontSize: fontSize * scale, font, bold, italic } });
 			return true;
 		}
 		e.currentTarget.setPointerCapture(e.pointerId);
@@ -363,6 +364,7 @@ export function useSnipInk(r: Rect, b: Rect, pinned: boolean, shared?: SharedInk
 						color: editing.color,
 						fontFamily: annotationFonts[editing.font ?? "system"],
 						fontWeight: editing.bold ? 700 : 400,
+						fontStyle: editing.italic ? "italic" : "normal",
 						fontSize: ((editing.fontSize ?? 20) / source().width) * r.width,
 					}}
 					onPointerDown={(e) => e.stopPropagation()}
@@ -434,7 +436,31 @@ export function useSnipInk(r: Rect, b: Rect, pinned: boolean, shared?: SharedInk
 			font,
 			setFont: (font: AnnotationFont) => update({ font }),
 			bold,
-			setBold: (bold: boolean) => update({ bold }),
+			setBold: (bold: boolean) => {
+				if (text) setText({ ...text, mark: { ...text.mark, bold } });
+				if (selected !== null && selectedMark?.tool === "text" && !text) {
+					const next = [...marks];
+					next[selected] = { ...selectedMark, bold };
+					update({
+						bold,
+						history: [...history.slice(0, index + 1), next],
+						index: index + 1,
+					});
+				} else update({ bold });
+			},
+			italic,
+			setItalic: (italic: boolean) => {
+				if (text) setText({ ...text, mark: { ...text.mark, italic } });
+				if (selected !== null && selectedMark?.tool === "text" && !text) {
+					const next = [...marks];
+					next[selected] = { ...selectedMark, italic };
+					update({
+						italic,
+						history: [...history.slice(0, index + 1), next],
+						index: index + 1,
+					});
+				} else update({ italic });
+			},
 			undo: () => {
 				setSelected(null);
 				update({ index: Math.max(0, index - 1) });

@@ -1,6 +1,7 @@
 import {
 	ArrowLeft,
 	ArrowUpRight,
+	Bold,
 	Brush,
 	Check,
 	Circle,
@@ -12,6 +13,7 @@ import {
 	Eraser,
 	Grid3X3,
 	Highlighter,
+	Italic,
 	Languages,
 	LetterText,
 	type LucideIcon,
@@ -30,6 +32,16 @@ import { ICON_SIZE } from "./HudIcons";
 import styles from "./LaunchWindow.module.css";
 import type { Tool } from "./snipDrawing";
 export type Action = "copy" | "save" | "pin" | "translate" | "ocr" | "done" | "close" | "crop";
+const groups: Tool[][] = [
+	["rectangle", "ellipse"],
+	["arrow", "line"],
+	["brush", "highlight"],
+];
+
+function groupFor(tool: Tool | null) {
+	return tool && groups.find((group) => group.includes(tool));
+}
+
 const tools: [Tool, string, LucideIcon][] = [
 	["rectangle", "矩形", Square],
 	["ellipse", "椭圆", Circle],
@@ -46,10 +58,18 @@ const colors = [
 	["红色", "#ff4949"],
 	["橙色", "#fb923c"],
 	["黄色", "#facc15"],
+	["青柠", "#a3e635"],
 	["绿色", "#22c55e"],
+	["青绿", "#14b8a6"],
+	["天蓝", "#38bdf8"],
 	["蓝色", "#3b82f6"],
+	["靛蓝", "#6366f1"],
 	["紫色", "#a855f7"],
+	["洋红", "#d946ef"],
+	["粉色", "#f472b6"],
 	["白色", "#ffffff"],
+	["浅灰", "#cbd5e1"],
+	["深灰", "#64748b"],
 	["黑色", "#000000"],
 ];
 
@@ -126,6 +146,8 @@ export function SnipToolbar(p: {
 	setFont: (font: AnnotationFont) => void;
 	bold: boolean;
 	setBold: (bold: boolean) => void;
+	italic: boolean;
+	setItalic: (italic: boolean) => void;
 	comparison: boolean;
 	toggle: () => void;
 	back: () => void;
@@ -133,6 +155,21 @@ export function SnipToolbar(p: {
 	translation: boolean;
 	crop: boolean;
 }) {
+	const [palette, setPalette] = useState(false);
+	const [variants, setVariants] = useState<Partial<Record<Tool, Tool>>>({});
+	const group = groupFor(p.tool);
+	const buttons = tools.filter(([id]) => {
+		const pair = groupFor(id);
+		if (!pair) return true;
+		const current = p.tool && pair.includes(p.tool) ? p.tool : variants[pair[0]];
+		return id === (current ?? pair[0]);
+	});
+	function choose(id: Tool) {
+		setPalette(false);
+		const pair = groupFor(id);
+		if (pair) setVariants((previous) => ({ ...previous, [pair[0]]: id }));
+		p.select(!palette && id === p.tool ? null : id);
+	}
 	const [anchor, setAnchor] = useState(0);
 	const toolbar = useRef<HTMLDivElement>(null);
 	useLayoutEffect(() => {
@@ -179,14 +216,22 @@ export function SnipToolbar(p: {
 					<>
 						{!p.crop && (
 							<>
-								{tools.map(([id, title, icon]) => (
+								<button
+									type="button"
+									className="snip-color"
+									aria-label="标注颜色"
+									aria-expanded={palette}
+									style={{ backgroundColor: p.color }}
+									onClick={() => setPalette(!palette)}
+								/>
+								{buttons.map(([id, title, icon]) => (
 									<IconButton
 										key={id}
 										label={title}
 										icon={icon}
 										active={p.tool === id}
 										tool={id}
-										click={() => p.select(p.tool === id ? null : id)}
+										click={() => choose(id)}
 									/>
 								))}
 								{divider}
@@ -210,11 +255,51 @@ export function SnipToolbar(p: {
 					</>
 				)}
 			</div>
-			{p.tool && !p.crop && !p.translation && (
+			{palette && !p.crop && !p.translation && (
+				<div className={styles.hudPopover + " snip-tool-options snip-palette"}>
+					{colors.map(([name, color]) => (
+						<button
+							type="button"
+							key={color}
+							aria-label={name}
+							title={name}
+							aria-pressed={p.color === color}
+							className="snip-swatch"
+							style={{ backgroundColor: color }}
+							onClick={() => {
+								p.setColor(color);
+								setPalette(false);
+							}}
+						/>
+					))}
+					<label>
+						<input
+							type="color"
+							aria-label="自定义颜色"
+							value={p.color}
+							onChange={(event) => p.setColor(event.target.value)}
+						/>
+						{p.color}
+					</label>
+				</div>
+			)}
+			{p.tool && !palette && !p.crop && !p.translation && (
 				<div
 					className={styles.hudPopover + " snip-tool-options"}
 					style={{ left: `clamp(0px, ${anchor}px, 100% - min(100%, 290px))` }}
 				>
+					{group &&
+						tools.map(([id, title, icon]) =>
+							group.includes(id) ? (
+								<IconButton
+									key={id}
+									label={title}
+									icon={icon}
+									active={p.tool === id}
+									click={() => choose(id)}
+								/>
+							) : null,
+						)}
 					{editingText && (
 						<>
 							<select
@@ -226,16 +311,25 @@ export function SnipToolbar(p: {
 								<option value="yahei">微软雅黑</option>
 								<option value="simhei">黑体</option>
 								<option value="simsun">宋体</option>
+								<option value="kaiti">楷体</option>
+								<option value="fangsong">仿宋</option>
 								<option value="mono">等宽</option>
+								<option value="arial">Arial</option>
+								<option value="segoe">Segoe UI</option>
+								<option value="times">Times New Roman</option>
 							</select>
-							<button
-								type="button"
-								aria-label="粗体"
-								aria-pressed={p.bold}
-								onClick={() => p.setBold(!p.bold)}
-							>
-								<strong>B</strong>
-							</button>
+							<IconButton
+								icon={Bold}
+								label="加粗"
+								active={p.bold}
+								click={() => p.setBold(!p.bold)}
+							/>
+							<IconButton
+								icon={Italic}
+								label="倾斜"
+								active={p.italic}
+								click={() => p.setItalic(!p.italic)}
+							/>
 						</>
 					)}
 					<input
@@ -250,20 +344,6 @@ export function SnipToolbar(p: {
 						}
 						onChange={(event) => setSize(+event.target.value)}
 					/>
-					{p.tool !== "mosaic" &&
-						p.tool !== "blur" &&
-						colors.map(([name, color]) => (
-							<button
-								type="button"
-								key={color}
-								aria-label={name}
-								title={name}
-								aria-pressed={p.color === color}
-								className="snip-swatch"
-								style={{ backgroundColor: color }}
-								onClick={() => p.setColor(color)}
-							/>
-						))}
 				</div>
 			)}
 		</div>

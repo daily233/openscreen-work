@@ -51,7 +51,8 @@ export function PinWindow({ image }: { image: string }) {
 				alt="贴图"
 				data-frozen="pin"
 				draggable={false}
-				className="absolute inset-0 h-full w-full"
+				decoding="sync"
+				className="absolute inset-0 h-full w-full object-contain"
 			/>
 			<SnipSelection
 				pin={pin}

@@ -1,8 +1,9 @@
+import { Check, X } from "lucide-react";
 import { type CSSProperties, useEffect, useRef, useState } from "react";
 import type { Engine, OcrLine, PinAction, TargetLang } from "../../../electron/snipCore";
 import { adjust } from "../../../electron/snipGeometry";
 import "../../snip.css";
-import { SnipToolbar, sizeShortcut } from "./SnipToolbar";
+import { IconButton, SnipToolbar, sizeShortcut } from "./SnipToolbar";
 import type { Transform } from "./snipDrawing";
 import { type SharedInk, useSnipInk } from "./useSnipInk";
 export type Rect = { x: number; y: number; width: number; height: number };
@@ -160,7 +161,8 @@ export function SnipSelection({
 	pin?: { replace: (image: string) => void };
 }) {
 	const ink = useSnipInk(r, b, !!pin, shared?.ink);
-	const { tool, select, color, width, fontSize, font, bold, canUndo, canRedo } = ink.controls;
+	const { tool, select, color, width, fontSize, font, bold, italic, canUndo, canRedo } =
+		ink.controls;
 	const [toolbar, setToolbar] = useState(!pin);
 	const [crop, setCrop] = useState<Rect | null>(null);
 	const [ocr, setOcr] = useState<Recognition | null>(null);
@@ -239,11 +241,17 @@ export function SnipSelection({
 	}
 	async function transform(action: Transform) {
 		const image = ink.exportImage(action, action === "crop" ? (crop ?? undefined) : undefined);
-		if (image && pin && (await window.electronAPI.snip({ action: "replace", image })).done) {
-			ink.clear();
-			pin.replace(image);
-			back();
-		}
+		if (!image || !pin) return;
+		const id = request.current;
+		const next = new Image();
+		next.src = image;
+		await next.decode();
+		if (request.current !== id) return;
+		const result = await window.electronAPI.snip({ action: "replace", image });
+		if (!result.done) return;
+		ink.clear();
+		pin.replace(image);
+		back();
 	}
 	async function run(action: PinAction) {
 		if (action === "close") {
@@ -332,13 +340,14 @@ export function SnipSelection({
 		void window.electronAPI.snip({
 			action: "pin-toolbar-state",
 			toolbarState: {
-				visible: showTools && !reading,
+				visible: showTools && !reading && !cropping,
 				tool,
 				color,
 				width,
 				fontSize,
 				font,
 				bold,
+				italic,
 				canUndo,
 				canRedo,
 				crop: cropping,
@@ -356,6 +365,7 @@ export function SnipSelection({
 		fontSize,
 		font,
 		bold,
+		italic,
 		canUndo,
 		canRedo,
 		cropping,
@@ -387,6 +397,9 @@ export function SnipSelection({
 					break;
 				case "bold":
 					ink.controls.setBold(control.value);
+					break;
+				case "italic":
+					ink.controls.setItalic(control.value);
 					break;
 				case "undo":
 					ink.controls.undo();
@@ -480,7 +493,7 @@ export function SnipSelection({
 	});
 	const { x: left, y, width: viewWidth, height: viewHeight } = r;
 	const below = y + viewHeight + 10;
-	const toolbarHeight = reading ? 48 : tool ? 98 : 64;
+	const toolbarHeight = reading ? 48 : 132;
 	const preferredTop =
 		below + toolbarHeight <= b.y + b.height
 			? below
@@ -634,6 +647,19 @@ export function SnipSelection({
 					!tool && <Handles pin={!!pin} />
 				)}
 			</div>
+			{crop && (
+				<div
+					className="snip-crop-pill"
+					style={{
+						left: clamp(crop.x + crop.width - 80, 0, r.width - 80),
+						top: clamp(crop.y + crop.height + 6, 0, r.height - 42),
+						transform: `scale(${Math.min(1, r.width / 80, r.height / 42)})`,
+					}}
+				>
+					<IconButton icon={Check} label="确认裁剪" click={() => void run("done")} />
+					<IconButton icon={X} label="取消裁剪" click={back} />
+				</div>
+			)}
 			<div
 				className="absolute left-0 top-0 z-50 flex cursor-default justify-end"
 				style={{

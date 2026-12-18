@@ -9,6 +9,7 @@ afterEach(cleanup);
 it("applies text styles and hides color swatches for mosaic and blur", () => {
 	const setFont = vi.fn();
 	const setBold = vi.fn();
+	const setItalic = vi.fn();
 	const setFontSize = vi.fn();
 	const setColor = vi.fn();
 	const noop = () => undefined;
@@ -32,6 +33,8 @@ it("applies text styles and hides color swatches for mosaic and blur", () => {
 			setFontSize={setFontSize}
 			bold={false}
 			setBold={setBold}
+			italic={false}
+			setItalic={setItalic}
 			comparison={true}
 			toggle={noop}
 			back={noop}
@@ -42,11 +45,14 @@ it("applies text styles and hides color swatches for mosaic and blur", () => {
 	);
 	const { rerender, container } = render(toolbar);
 	fireEvent.change(screen.getByLabelText("字体"), { target: { value: "simsun" } });
-	fireEvent.click(screen.getByLabelText("粗体"));
+	fireEvent.click(screen.getByRole("button", { name: "加粗", pressed: false }));
+	fireEvent.click(screen.getByRole("button", { name: "倾斜", pressed: false }));
 	fireEvent.change(screen.getByLabelText("字号"), { target: { value: "30" } });
+	fireEvent.click(screen.getByRole("button", { name: "标注颜色" }));
 	fireEvent.click(screen.getByLabelText("蓝色"));
 	expect(setFont).toHaveBeenCalledWith("simsun");
 	expect(setBold).toHaveBeenCalledWith(true);
+	expect(setItalic).toHaveBeenCalledWith(true);
 	expect(setFontSize).toHaveBeenCalledWith(30);
 	expect(setColor).toHaveBeenCalledWith("#3b82f6");
 	for (const tool of ["mosaic", "blur"] as const) {
@@ -58,7 +64,10 @@ it("applies text styles and hides color swatches for mosaic and blur", () => {
 	}
 	for (const tool of ["brush", "rectangle", "ellipse", "text"] as const) {
 		rerender(<SnipToolbar {...toolbar.props} tool={tool} />);
+		const palette = screen.getByRole("button", { name: "标注颜色" });
+		fireEvent.click(palette);
 		expect(screen.getByLabelText("蓝色")).toBeTruthy();
+		fireEvent.click(palette);
 	}
 });
 

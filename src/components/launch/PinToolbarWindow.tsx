@@ -50,6 +50,7 @@ export function PinToolbarWindow() {
 			setColor={(value) => send({ action: "color", value })}
 			setFont={(value) => send({ action: "font", value })}
 			setBold={(value) => send({ action: "bold", value })}
+			setItalic={(value) => send({ action: "italic", value })}
 			run={(value) => send({ action: "run", value })}
 			undo={() => send({ action: "undo" })}
 			redo={() => send({ action: "redo" })}
