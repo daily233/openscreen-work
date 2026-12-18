@@ -737,17 +737,6 @@ export function LaunchWindow() {
 		const popoverMaxHeight = computeHudPopoverMaxHeight(barHeight, availableHeight);
 		const modalMaxHeight = computeHudModalMaxHeight(barHeight, availableHeight);
 		const anchorEl = hudAnchorRef.current;
-		// Windows already reserves space around the bar. Keep notices outside
-		// the measured stack so opening or dismissing one cannot move the bar.
-		if (windowsHud && noticeEl && anchorEl) {
-			const layout = hudPlacement(barRect, hudWorkArea(), isVertical);
-			const origin = anchorEl.getBoundingClientRect();
-			noticeEl.style.maxWidth = `${Math.max(0, layout.width)}px`;
-			noticeEl.style.maxHeight = `${Math.max(0, layout.height)}px`;
-			const point = layout.position(noticeEl.offsetWidth, noticeEl.offsetHeight);
-			noticeEl.style.left = `${point.left - origin.left}px`;
-			noticeEl.style.top = `${point.top - origin.top}px`;
-		}
 		anchorEl?.style.setProperty("--hud-popover-max-h", `${popoverMaxHeight}px`);
 		anchorEl?.style.setProperty("--hud-modal-max-h", `${modalMaxHeight}px`);
 
@@ -1041,6 +1030,36 @@ export function LaunchWindow() {
 		Boolean(systemLocaleSuggestion) ||
 		softwareEncoderFallbackNoticeVisible ||
 		Boolean(lastSavedTake);
+
+	// Keep notices anchored to the bar even while native window resizing is frozen.
+	// biome-ignore lint/correctness/useExhaustiveDependencies: Notice content changes require placement before paint.
+	useLayoutEffect(() => {
+		const noticeEl = hudNoticesRef.current;
+		const bar = hudBarRef.current;
+		const anchor = hudAnchorRef.current;
+		if (!windowsHud || !hasNotices || !noticeEl || !bar || !anchor) return;
+		const placeNotice = () => {
+			const barRect = bar.getBoundingClientRect();
+			const origin = anchor.getBoundingClientRect();
+			const layout = hudPlacement(barRect, hudWorkArea(), isVertical);
+			noticeEl.style.maxWidth = `${Math.max(0, layout.width)}px`;
+			noticeEl.style.maxHeight = `${Math.max(0, layout.height)}px`;
+			const point = layout.position(noticeEl.offsetWidth, noticeEl.offsetHeight);
+			noticeEl.style.left = `${point.left - origin.left}px`;
+			noticeEl.style.top = `${point.top - origin.top}px`;
+		};
+		placeNotice();
+		const observer = new ResizeObserver(placeNotice);
+		observer.observe(noticeEl);
+		observer.observe(bar);
+		observer.observe(anchor);
+		window.addEventListener("resize", placeNotice);
+		return () => {
+			observer.disconnect();
+			window.removeEventListener("resize", placeNotice);
+		};
+	}, [windowsHud, isVertical, hasNotices, lastSavedTake, systemLocaleSuggestion, recording, saving]);
+
 	const { edge, collapsed, setHovered, setDragging } = useHudDock(
 		controlsLocked || isPopoverOpen || hasNotices,
 	);
@@ -1435,11 +1454,13 @@ export function LaunchWindow() {
 			setTrayLayout(nextLayout);
 		};
 		const bar = hudBarRef.current;
+		const anchor = hudAnchorRef.current;
 		const controls = controlsRef.current;
 		const selector = '[data-hud-orient="true"]';
 		const button = bar?.querySelector<HTMLButtonElement>(selector);
 		if (
 			!bar ||
+			!anchor ||
 			!controls ||
 			!button?.offsetWidth ||
 			!button.offsetHeight ||
@@ -1458,18 +1479,20 @@ export function LaunchWindow() {
 		const dy = isVertical ? old.top + old.height / 2 - cy : 0;
 		const angle = isVertical ? -90 : 90;
 		const circle = { w: 52, h: 52 };
+		const heroW = button.offsetWidth;
+		const heroH = button.offsetHeight;
 		const hero = document.createElement("div");
 		hero.className = styles.orientHero;
 		hero.setAttribute("aria-hidden", "true");
 		Object.assign(hero.style, {
-			width: `${button.offsetWidth}px`,
-			height: `${button.offsetHeight}px`,
-			left: `${cx - button.offsetWidth / 2}px`,
-			top: `${cy - button.offsetHeight / 2}px`,
+			width: `${heroW}px`,
+			height: `${heroH}px`,
+			marginLeft: `${-heroW / 2}px`,
+			marginBottom: `${-heroH / 2}px`,
 			color: getComputedStyle(button).color,
 		});
 		for (const child of button.children) hero.append(child.cloneNode(true));
-		document.body.append(hero);
+		anchor.append(hero);
 		const paint = (x: number, y: number, rotation: number, halo: number) => {
 			hero.style.transform = `translate(${x}px, ${y}px) rotate(${rotation}deg)`;
 			hero.style.setProperty("--orient-halo", String(halo));
@@ -1485,10 +1508,16 @@ export function LaunchWindow() {
 		let activeBar = bar;
 		let activeButton = button;
 		let stop: (() => void) | undefined;
+		let midpointFrame: number | undefined;
 		const fades: Animation[] = [];
 		const cleanup = (complete: boolean) => {
 			cancelOrientation.current = undefined;
 			stop?.();
+			if (midpointFrame !== undefined) {
+				cancelAnimationFrame(midpointFrame);
+				activeBar.style.width = "";
+				activeBar.style.height = "";
+			}
 			for (const fade of fades) fade.cancel();
 			activeButton.style.visibility = "";
 			delete activeBar.dataset.orienting;
@@ -1503,9 +1532,7 @@ export function LaunchWindow() {
 		for (const child of controls.children) {
 			if (child.contains(button)) continue;
 			const box = child.getBoundingClientRect();
-			const delta = isVertical
-				? rect.top + rect.height / 2 - box.top - box.height / 2
-				: cx - box.left - box.width / 2;
+			const delta = isVertical ? cy - box.top - box.height / 2 : cx - box.left - box.width / 2;
 			const transform = `translate${isVertical ? "Y" : "X"}(${delta}px)`;
 			fades.push(
 				child.animate([{ opacity: 1 }, { opacity: 0, transform }], {
@@ -1516,8 +1543,10 @@ export function LaunchWindow() {
 			);
 		}
 		const expand = () => {
+			morphFreezeRef.current = false;
 			flushSync(flip);
 			if (!cancelOrientation.current) return;
+			latestMeasure.current();
 			const next = hudBarRef.current;
 			const row = controlsRef.current;
 			const target = next?.querySelector<HTMLButtonElement>(selector);
@@ -1527,21 +1556,38 @@ export function LaunchWindow() {
 			}
 			activeBar = next;
 			activeButton = target;
+			next.style.width = "52px";
+			next.style.height = "52px";
+			morphFreezeRef.current = true;
+			hudResizeObserverRef.current?.unobserve(next);
 			next.dataset.orienting = "";
 			target.style.visibility = "hidden";
-			stop = animateCapsuleSpring(
-				next,
-				circle,
-				{ w: row.offsetWidth, h: row.offsetHeight },
-				() => cleanup(true),
-				(p) => {
-					const box = target.getBoundingClientRect();
-					const x = isVertical ? (box.left + box.width / 2 - cx) * p : 0;
-					const y = isVertical ? 0 : (box.top + box.height / 2 - cy) * p;
-					paint(x, y, angle, 1 - p);
-				},
-				{ k: 540, c: 45, m: 0.9, tol: 0.35, vTol: 2 },
-			);
+			hero.replaceChildren();
+			for (const child of target.children) hero.append(child.cloneNode(true));
+			paint(0, 0, 0, 1);
+
+			midpointFrame = requestAnimationFrame(() => {
+				midpointFrame = undefined;
+				// Resolve the destination once relative to the capsule's bottom-center.
+				const targetW = Math.ceil(row.offsetWidth);
+				const targetH = Math.ceil(row.offsetHeight);
+				const rowRect = row.getBoundingClientRect();
+				const btnRect = target.getBoundingClientRect();
+				const btnCxInBar =
+					(targetW - rowRect.width) / 2 + (btnRect.left - rowRect.left) + btnRect.width / 2;
+				const btnCyInBar =
+					(targetH - rowRect.height) / 2 + (btnRect.top - rowRect.top) + btnRect.height / 2;
+				const targetDx = isVertical ? btnCxInBar - targetW / 2 : 0;
+				const targetDy = isVertical ? 0 : btnCyInBar - (targetH - 26);
+				stop = animateCapsuleSpring(
+					next,
+					circle,
+					{ w: targetW, h: targetH },
+					() => cleanup(true),
+					(p) => paint(targetDx * p, targetDy * p, 0, 1 - p),
+					{ k: 540, c: 45, m: 0.9, tol: 0.35, vTol: 2 },
+				);
+			});
 		};
 		stop = animateCapsuleSpring(
 			bar,
