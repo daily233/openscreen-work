@@ -173,7 +173,9 @@ button:hover .recordDot {
 }
 
 .orientHero {
-	position: fixed;
+	position: absolute;
+	left: 50%;
+	bottom: 26px;
 	z-index: 2147483647;
 	display: grid;
 	place-items: center;
