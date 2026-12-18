@@ -6,6 +6,20 @@ import type { Point } from "./snipDrawing";
 const send = (command: SnipCommand) => window.electronAPI.snip(command);
 const viewport = () => ({ x: 0, y: 0, width: innerWidth, height: innerHeight });
 
+type Segmenter = {
+	segment(value: string): Iterable<{ segment: string }>;
+};
+
+function createSegmenter(granularity: "word" | "grapheme"): Segmenter {
+	const { Segmenter } = Intl as typeof Intl & {
+		Segmenter?: new (locale: undefined, options: { granularity: "word" | "grapheme" }) => Segmenter;
+	};
+	if (Segmenter) return new Segmenter(undefined, { granularity });
+	return {
+		segment: (value) => Array.from(value, (segment) => ({ segment })),
+	};
+}
+
 function textCard(text: string) {
 	const canvas = document.createElement("canvas");
 	const ctx = canvas.getContext("2d");
@@ -17,8 +31,8 @@ function textCard(text: string) {
 	const measure = (value: string) => ctx.measureText(value).width;
 	ctx.font = font;
 	const lines: string[] = [];
-	const words = new Intl.Segmenter(undefined, { granularity: "word" });
-	const chars = new Intl.Segmenter(undefined, { granularity: "grapheme" });
+	const words = createSegmenter("word");
+	const chars = createSegmenter("grapheme");
 	let line = "";
 	function flush() {
 		lines.push(line.trimEnd());
