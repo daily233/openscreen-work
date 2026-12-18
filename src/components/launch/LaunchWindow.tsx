@@ -673,9 +673,9 @@ export function LaunchWindow() {
 			? Math.min(naturalHeight, computeHudBarMaxHeight(availableHeight))
 			: naturalHeight;
 		const noticeEl = hudNoticesRef.current;
-		const noticeHeight = noticeEl
-			? noticeEl.getBoundingClientRect().height || noticeEl.scrollHeight
-			: 0;
+		const noticeHeight = windowsHud
+			? 0
+			: noticeEl?.getBoundingClientRect().height || noticeEl?.scrollHeight || 0;
 
 		// The two floating surfaces get their own CSS caps (a 470px-tall language
 		// list would look absurd), but the *window* always reserves room for the
@@ -688,6 +688,17 @@ export function LaunchWindow() {
 		const popoverMaxHeight = computeHudPopoverMaxHeight(barHeight, availableHeight);
 		const modalMaxHeight = computeHudModalMaxHeight(barHeight, availableHeight);
 		const anchorEl = hudAnchorRef.current;
+		// Windows already reserves space around the bar. Keep notices outside
+		// the measured stack so opening or dismissing one cannot move the bar.
+		if (windowsHud && noticeEl && anchorEl) {
+			const layout = hudPlacement(barRect, hudWorkArea(), isVertical);
+			const origin = anchorEl.getBoundingClientRect();
+			noticeEl.style.maxWidth = `${Math.max(0, layout.width)}px`;
+			noticeEl.style.maxHeight = `${Math.max(0, layout.height)}px`;
+			const point = layout.position(noticeEl.offsetWidth, noticeEl.offsetHeight);
+			noticeEl.style.left = `${point.left - origin.left}px`;
+			noticeEl.style.top = `${point.top - origin.top}px`;
+		}
 		anchorEl?.style.setProperty("--hud-popover-max-h", `${popoverMaxHeight}px`);
 		anchorEl?.style.setProperty("--hud-modal-max-h", `${modalMaxHeight}px`);
 
@@ -872,8 +883,12 @@ export function LaunchWindow() {
 		// Chromium's Screen is an EventTarget; TypeScript's DOM lib does not say so yet.
 		const hudScreen = window.screen as Screen & Partial<EventTarget>;
 		hudScreen.addEventListener?.("change", onScreenChange);
-		return () => hudScreen.removeEventListener?.("change", onScreenChange);
-	}, [measureHudSize]);
+		if (windowsHud) window.addEventListener("resize", onScreenChange);
+		return () => {
+			hudScreen.removeEventListener?.("change", onScreenChange);
+			window.removeEventListener("resize", onScreenChange);
+		};
+	}, [measureHudSize, windowsHud]);
 
 	const observeHudElement = useCallback(
 		<T extends HTMLElement>(el: T | null, ref: React.MutableRefObject<T | null>) => {
@@ -1946,7 +1961,7 @@ export function LaunchWindow() {
 					// column-reverse: first child sits closest to the bar.
 					<div
 						className={styles.hudAbove}
-						style={windowsHud && !hasNotices ? { display: "contents" } : undefined}
+						style={windowsHud ? { display: "contents" } : undefined}
 					>
 						{sourceOpen && (
 							<div
@@ -2026,7 +2041,11 @@ export function LaunchWindow() {
 							<div
 								ref={setHudNoticesEl}
 								data-testid="hud-notice-column"
+								data-hud-interactive="true"
 								className={styles.hudNoticeColumn}
+								style={
+									windowsHud ? { position: "absolute", overflow: "auto", zIndex: 9 } : undefined
+								}
 							>
 								{lastSavedTake && !recording && !saving && (
 									<HudTakeReadyNotice
