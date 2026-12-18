@@ -45,23 +45,25 @@ export function PinToolbarWindow() {
 
 	if (!state) return null;
 	return (
-		<SnipToolbar
-			{...state}
-			pin
-			onHeight={resizeToolbar}
-			select={(value) => send({ action: "select", value })}
-			setWidth={(value) => send({ action: "width", value })}
-			setFontSize={(value) => send({ action: "fontSize", value })}
-			setColor={(value) => send({ action: "color", value })}
-			setFont={(value) => send({ action: "font", value })}
-			setBold={(value) => send({ action: "bold", value })}
-			setItalic={(value) => send({ action: "italic", value })}
-			run={(value) => send({ action: "run", value })}
-			undo={() => send({ action: "undo" })}
-			redo={() => send({ action: "redo" })}
-			back={() => send({ action: "back" })}
-			toggle={() => send({ action: "toggle" })}
-			copyText={() => send({ action: "copyText" })}
-		/>
+		<div className="flex w-full justify-center">
+			<SnipToolbar
+				{...state}
+				pin
+				onHeight={resizeToolbar}
+				select={(value) => send({ action: "select", value })}
+				setWidth={(value) => send({ action: "width", value })}
+				setFontSize={(value) => send({ action: "fontSize", value })}
+				setColor={(value) => send({ action: "color", value })}
+				setFont={(value) => send({ action: "font", value })}
+				setBold={(value) => send({ action: "bold", value })}
+				setItalic={(value) => send({ action: "italic", value })}
+				run={(value) => send({ action: "run", value })}
+				undo={() => send({ action: "undo" })}
+				redo={() => send({ action: "redo" })}
+				back={() => send({ action: "back" })}
+				toggle={() => send({ action: "toggle" })}
+				copyText={() => send({ action: "copyText" })}
+			/>
+		</div>
 	);
 }

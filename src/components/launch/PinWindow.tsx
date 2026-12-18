@@ -8,6 +8,8 @@ const viewport = () => ({ x: 0, y: 0, width: innerWidth, height: innerHeight });
 export function PinWindow({ image }: { image: string }) {
 	const [src, setSrc] = useState(image);
 	const [rect, setRect] = useState(viewport);
+	const imageRef = useRef<HTMLImageElement>(null);
+	const readySent = useRef(false);
 	const pin = useMemo(() => ({ replace: setSrc }), []);
 	const drag = useRef<{ start: Rect; edge: string; point: Point } | null>(null);
 	useEffect(() => {
@@ -47,9 +49,20 @@ export function PinWindow({ image }: { image: string }) {
 			}}
 		>
 			<img
+				ref={imageRef}
 				src={src}
 				alt="贴图"
 				data-frozen="pin"
+				onLoad={async () => {
+					const img = imageRef.current;
+					if (!img || readySent.current) return;
+					await img.decode().catch(() => {});
+					requestAnimationFrame(() => {
+						if (readySent.current || imageRef.current !== img || !img.isConnected) return;
+						readySent.current = true;
+						void send({ action: "pin-ready" });
+					});
+				}}
 				draggable={false}
 				decoding="sync"
 				className="absolute inset-0 h-full w-full object-contain"

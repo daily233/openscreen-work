@@ -209,7 +209,7 @@ export function SnipToolbar(p: {
 	const setSize = editingText ? p.setFontSize : p.setWidth;
 	const divider = <i className="mx-1 h-[22px] w-px shrink-0 bg-white/15" />;
 	return (
-		<div className="relative min-w-0 max-w-full pointer-events-auto">
+		<div className="relative inline-block w-fit max-w-full pointer-events-auto">
 			<motion.div
 				layout
 				transition={{ type: "spring", stiffness: 420, damping: 32, mass: 0.8 }}

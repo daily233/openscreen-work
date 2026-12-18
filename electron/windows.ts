@@ -437,7 +437,13 @@ ipcMain.on("hud-overlay-drag-end", () => {
 // discrete content change (orientation flip, recording controls appearing) that
 // snaps anyway — tweening the window across 10 frames just meant 10 frames of the
 // bar sitting at an offset that didn't match the content it was drawn with.
-ipcMain.on("hud-overlay-set-size", (_event, width: number, height: number, content: unknown) => {
+function setHudOverlaySize(
+	_event: Electron.IpcMainEvent,
+	width: number,
+	height: number,
+	content: unknown,
+	settledScreenRect?: HudContentRect,
+) {
 	// An empty size is refused too: it would be stored as the HUD's own size and re-applied by
 	// every later move.
 	if (
@@ -462,16 +468,37 @@ ipcMain.on("hud-overlay-set-size", (_event, width: number, height: number, conte
 	const nextContent = HUD_CLAMPS_CONTENT ? parseHudContentRect(content) : null;
 	hudBarHome ??= hudBarAnchor(bounds, hudContentRect);
 	const workArea = hudWorkAreaFor(bounds);
-	const clamped = hudResizeBounds({
-		bounds,
-		previousContent: hudContentRect,
-		anchor: hudBarHome,
-		width,
-		height,
-		nextContent,
-		workArea,
-	});
-	const next = dockHudBounds(clamped, nextContent, workArea, hudEdge);
+	const settled = parseHudContentRect(settledScreenRect);
+	let next: Electron.Rectangle;
+	if (settled && nextContent) {
+		next = clampHudBoundsToWorkArea(
+			{
+				x: Math.round(settled.x - nextContent.x),
+				y: Math.round(settled.y - nextContent.y),
+				width: Math.round(width),
+				height: Math.round(height),
+			},
+			nextContent,
+			workArea,
+		);
+		hudBarHome = hudBarAnchor(next, nextContent);
+		const edge = hudDockEdge(hudContentScreenRect(next, nextContent), workArea);
+		if (edge !== hudEdge) {
+			hudEdge = edge;
+			hudOverlayWindow.webContents.send("hud-overlay-dock", hudEdge);
+		}
+	} else {
+		const clamped = hudResizeBounds({
+			bounds,
+			previousContent: hudContentRect,
+			anchor: hudBarHome,
+			width,
+			height,
+			nextContent,
+			workArea,
+		});
+		next = dockHudBounds(clamped, nextContent, workArea, hudEdge);
+	}
 	// A malformed rect must not clobber the last good one: the stored rect is
 	// what every later positioning decision clamps by.
 	if (nextContent) {
@@ -483,7 +510,9 @@ ipcMain.on("hud-overlay-set-size", (_event, width: number, height: number, conte
 		hudOverlayWindow.setBounds(next, false);
 	}
 	reassertAlwaysOnTop(hudOverlayWindow);
-});
+}
+
+ipcMain.on("hud-overlay-set-size", setHudOverlaySize);
 
 // The visible stack changed without a resize: the bar grew into its reserve, or a
 // popover or notice opened above it. Re-clamp so none of it is left off screen.

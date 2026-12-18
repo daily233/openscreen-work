@@ -126,11 +126,13 @@ function HudStrip({
 	taking,
 	canPause,
 	vertical,
+	orientSeq,
 }: {
 	children: ReactNode;
 	taking: boolean;
 	canPause: boolean;
 	vertical: boolean;
+	orientSeq: number;
 }) {
 	const axis = vertical ? "y" : "x";
 	const items = hudItems(children);
@@ -139,21 +141,22 @@ function HudStrip({
 	return (
 		<>
 			{items.map(({ item, key }, index) => {
-				if (index === center) {
+				const orienting = !taking && orientSeq > 0;
+				if (index === center && !orienting) {
 					return (
 						<div key="record" className="flex items-center">
 							{item}
 						</div>
 					);
 				}
-				const distance = Math.abs(index - center);
+				const distance = orienting && vertical ? index : Math.abs(index - center);
 				const transport = item.type === HudRecordingControls;
 				const step = transport ? 0 : index + (canPause ? 1 : 0);
-				const delay = taking ? 0.08 + step * 0.02 : 0.07 + distance * 0.014;
-				const offset = taking || index > center ? -6 : 6;
+				const delay = taking ? 0.08 + step * 0.02 : (orienting ? 0 : 0.07) + distance * 0.014;
+				const offset = taking || (orienting && vertical) || index > center ? -6 : 6;
 				return (
 					<motion.div
-						key={`${taking}-${key}`}
+						key={`${orientSeq}-${taking}-${key}`}
 						className="flex items-center"
 						initial={transport || reduced ? false : { opacity: 0, [axis]: offset }}
 						animate={{ opacity: 1, [axis]: 0 }}
@@ -165,6 +168,34 @@ function HudStrip({
 			})}
 		</>
 	);
+}
+
+type HudScreenRect = { x: number; y: number; width: number; height: number };
+
+function hudScreenRect(rect: DOMRect): HudScreenRect {
+	return {
+		x: Math.round(window.screenX + rect.left),
+		y: Math.round(window.screenY + rect.top),
+		width: Math.round(rect.width),
+		height: Math.round(rect.height),
+	};
+}
+
+function waitForHudResize() {
+	return new Promise<void>((resolve) => {
+		let frame = 0;
+		const done = () => {
+			window.removeEventListener("resize", done);
+			window.clearTimeout(timeout);
+			cancelAnimationFrame(frame);
+			resolve();
+		};
+		const timeout = window.setTimeout(done, 80);
+		window.addEventListener("resize", done, { once: true });
+		frame = requestAnimationFrame(() => {
+			frame = requestAnimationFrame(done);
+		});
+	});
 }
 
 function recordFrame(controls: HTMLElement | null) {
@@ -682,6 +713,7 @@ export function LaunchWindow() {
 	const morphFreezeRef = useRef(false);
 	const idleBarRef = useRef({ width: 0, height: 0 });
 	const cancelOrientation = useRef<(() => void) | undefined>(undefined);
+	const [orientSeq, setOrientSeq] = useState(0);
 	const cancelSpring = useRef<(() => void) | undefined>(undefined);
 	const recordRef = useRef<ReturnType<typeof recordFrame>>(undefined);
 
@@ -703,7 +735,7 @@ export function LaunchWindow() {
 	}, [below]);
 
 	const previousTake = useRef(takeUiStarted);
-	const measureHudSize = useCallback(() => {
+	const measureHudSize = useCallback((settledScreenRect?: HudScreenRect) => {
 		if (morphFreezeRef.current) return;
 		if (previousTake.current === takeUiStartedRef.current) captureBarDims();
 		const barEl = hudBarRef.current;
@@ -821,7 +853,7 @@ export function LaunchWindow() {
 		const currentContent = contentFor(allocated);
 		const grantedContent = contentFor(granted);
 
-		if (!needsResize) {
+		if (!needsResize && !settledScreenRect) {
 			const last = lastSentHudContentRef.current;
 			const contentChanged =
 				!last ||
@@ -841,7 +873,12 @@ export function LaunchWindow() {
 		allocated.width = granted.width;
 		allocated.height = granted.height;
 		lastSentHudContentRef.current = grantedContent;
-		window.electronAPI.setHudOverlaySize(granted.width, granted.height, grantedContent);
+		window.electronAPI.setHudOverlaySize(
+			granted.width,
+			granted.height,
+			grantedContent,
+			settledScreenRect,
+		);
 	}, [below, captureBarDims, isVertical, trayLayout, windowsHud]);
 
 	const hudResizeObserverRef = useRef<ResizeObserver | null>(null);
@@ -1452,9 +1489,8 @@ export function LaunchWindow() {
 	}, [saving]);
 
 	/** Switches the HUD between horizontal and vertical tray layouts. */
-	const toggleTrayLayout = useCallback(() => {
-		if (takeUiStartedRef.current) return;
-		cancelOrientation.current?.();
+	const toggleTrayLayout = useCallback(async () => {
+		if (takeUiStartedRef.current || cancelOrientation.current) return;
 		closePopovers();
 		const nextLayout = isVertical ? "horizontal" : "vertical";
 		const flip = () => {
@@ -1480,15 +1516,60 @@ export function LaunchWindow() {
 		}
 
 		const rect = bar.getBoundingClientRect();
+		const screenRect = hudScreenRect(rect);
+		const heroW = button.offsetWidth;
+		const heroH = button.offsetHeight;
+		const availTop = (window.screen as Screen & { availTop?: number }).availTop ?? 0;
+		const availBottom = availTop + window.screen.availHeight;
+		const topAnchored = isVertical || availBottom - screenRect.y >= 680;
+		const needW = Math.max(window.innerWidth, 760);
+		const needH = topAnchored
+			? Math.max(window.innerHeight, Math.ceil(rect.top + 700))
+			: Math.max(window.innerHeight, 760);
+
+		cancelSpring.current?.();
+		cancelGlide.current?.();
+		cancelGlide.current = undefined;
+		morphFreezeRef.current = true;
+		hudResizeObserverRef.current?.unobserve(bar);
+		let cancelled = false;
+		cancelOrientation.current = () => {
+			cancelled = true;
+			cancelOrientation.current = undefined;
+			anchor.style.bottom = "";
+			anchor.style.top = "";
+			anchor.style.flexDirection = "";
+			morphFreezeRef.current = false;
+			hudResizeObserverRef.current?.observe(bar);
+			latestMeasure.current(screenRect);
+		};
+		if (windowsHud && (needW > window.innerWidth || needH > window.innerHeight)) {
+			const tempContent = {
+				x: (needW - rect.width) / 2,
+				y: topAnchored ? Math.max(40, rect.top) : needH - 40 - rect.height,
+				width: rect.width,
+				height: rect.height,
+			};
+			anchor.style.bottom = "auto";
+			anchor.style.top = `${tempContent.y}px`;
+			anchor.style.flexDirection = "column";
+			const ready = waitForHudResize();
+			window.electronAPI.setHudOverlaySize(needW, needH, tempContent, screenRect);
+			await ready;
+			if (cancelled) return;
+		}
+
+		const curRect = bar.getBoundingClientRect();
+		anchor.style.bottom = topAnchored ? "auto" : `${window.innerHeight - curRect.bottom}px`;
+		anchor.style.top = topAnchored ? `${curRect.top}px` : "auto";
+		anchor.style.flexDirection = topAnchored ? "column" : "column-reverse";
 		const old = button.getBoundingClientRect();
-		const cx = rect.left + rect.width / 2;
-		const cy = rect.bottom - 26;
+		const cx = curRect.left + curRect.width / 2;
+		const cy = topAnchored ? curRect.top + 26 : curRect.bottom - 26;
 		const dx = isVertical ? 0 : old.left + old.width / 2 - cx;
 		const dy = isVertical ? old.top + old.height / 2 - cy : 0;
 		const angle = isVertical ? -90 : 90;
 		const circle = { w: 52, h: 52 };
-		const heroW = button.offsetWidth;
-		const heroH = button.offsetHeight;
 		const hero = document.createElement("div");
 		hero.className = styles.orientHero;
 		hero.setAttribute("aria-hidden", "true");
@@ -1496,7 +1577,10 @@ export function LaunchWindow() {
 			width: `${heroW}px`,
 			height: `${heroH}px`,
 			marginLeft: `${-heroW / 2}px`,
-			marginBottom: `${-heroH / 2}px`,
+			top: topAnchored ? "26px" : "auto",
+			bottom: topAnchored ? "auto" : "26px",
+			marginTop: topAnchored ? `${-heroH / 2}px` : "0",
+			marginBottom: topAnchored ? "0" : `${-heroH / 2}px`,
 			color: getComputedStyle(button).color,
 		});
 		for (const child of button.children) hero.append(child.cloneNode(true));
@@ -1506,35 +1590,41 @@ export function LaunchWindow() {
 			hero.style.setProperty("--orient-halo", String(halo));
 		};
 
-		cancelSpring.current?.();
-		cancelGlide.current?.();
-		cancelGlide.current = undefined;
-		morphFreezeRef.current = true;
-		hudResizeObserverRef.current?.unobserve(bar);
+		const alignBar = (vertical: boolean) => {
+			const alignment = topAnchored ? "flex-start" : "flex-end";
+			bar.style.alignItems = vertical ? alignment : "";
+			bar.style.justifyContent = vertical ? alignment : "";
+		};
 		bar.dataset.orienting = "";
+		alignBar(isVertical);
+		paint(dx, dy, 0, 0);
 		button.style.visibility = "hidden";
-		let activeBar = bar;
 		let activeButton = button;
 		let stop: (() => void) | undefined;
-		let midpointFrame: number | undefined;
 		const fades: Animation[] = [];
 		const cleanup = (complete: boolean) => {
 			cancelOrientation.current = undefined;
 			stop?.();
-			if (midpointFrame !== undefined) {
-				cancelAnimationFrame(midpointFrame);
-				activeBar.style.width = "";
-				activeBar.style.height = "";
-			}
 			for (const fade of fades) fade.cancel();
 			activeButton.style.visibility = "";
-			delete activeBar.dataset.orienting;
+			bar.style.width = "";
+			bar.style.height = "";
+			const settled = bar.getBoundingClientRect();
+			const settledScreen = hudScreenRect(settled);
+			delete bar.dataset.orienting;
+			bar.style.alignItems = "";
+			bar.style.justifyContent = "";
+			anchor.style.bottom = "";
+			anchor.style.top = "";
+			anchor.style.flexDirection = "";
 			if (complete) requestAnimationFrame(() => hero.remove());
 			else hero.remove();
 			morphFreezeRef.current = false;
 			const current = hudBarRef.current;
-			if (current) hudResizeObserverRef.current?.observe(current);
-			if (complete) latestMeasure.current();
+			if (current) {
+				hudResizeObserverRef.current?.observe(current);
+				latestMeasure.current(settledScreen);
+			}
 		};
 		cancelOrientation.current = () => cleanup(false);
 		for (const child of controls.children) {
@@ -1551,61 +1641,58 @@ export function LaunchWindow() {
 			);
 		}
 		const expand = () => {
-			morphFreezeRef.current = false;
-			flushSync(flip);
+			bar.style.width = "52px";
+			bar.style.height = "52px";
+			for (const fade of fades) fade.cancel();
+			fades.length = 0;
+			flushSync(() => {
+				flip();
+				setOrientSeq((s) => s + 1);
+			});
 			if (!cancelOrientation.current) return;
-			latestMeasure.current();
-			const next = hudBarRef.current;
+			alignBar(!isVertical);
 			const row = controlsRef.current;
-			const target = next?.querySelector<HTMLButtonElement>(selector);
-			if (!next || !row || !target) {
+			const target = bar.querySelector<HTMLButtonElement>(selector);
+			if (!row || !target) {
 				cleanup(true);
 				return;
 			}
-			activeBar = next;
 			activeButton = target;
-			next.style.width = "52px";
-			next.style.height = "52px";
-			morphFreezeRef.current = true;
-			hudResizeObserverRef.current?.unobserve(next);
-			next.dataset.orienting = "";
 			target.style.visibility = "hidden";
 			hero.replaceChildren();
 			for (const child of target.children) hero.append(child.cloneNode(true));
 			paint(0, 0, 0, 1);
 
-			midpointFrame = requestAnimationFrame(() => {
-				midpointFrame = undefined;
-				// Resolve the destination once relative to the capsule's bottom-center.
-				const targetW = Math.ceil(row.offsetWidth);
-				const targetH = Math.ceil(row.offsetHeight);
-				const rowRect = row.getBoundingClientRect();
-				const btnRect = target.getBoundingClientRect();
-				const btnCxInBar =
-					(targetW - rowRect.width) / 2 + (btnRect.left - rowRect.left) + btnRect.width / 2;
-				const btnCyInBar =
-					(targetH - rowRect.height) / 2 + (btnRect.top - rowRect.top) + btnRect.height / 2;
-				const targetDx = isVertical ? btnCxInBar - targetW / 2 : 0;
-				const targetDy = isVertical ? 0 : btnCyInBar - (targetH - 26);
-				stop = animateCapsuleSpring(
-					next,
-					circle,
-					{ w: targetW, h: targetH },
-					() => cleanup(true),
-					(p) => paint(targetDx * p, targetDy * p, 0, 1 - p),
-					{ k: 540, c: 45, m: 0.9, tol: 0.35, vTol: 2 },
-				);
-			});
+			const targetW = row.offsetWidth;
+			const targetH = row.offsetHeight;
+			let x = target.offsetWidth / 2;
+			let y = target.offsetHeight / 2;
+			let node: HTMLElement | null = target;
+			while (node && node !== row) {
+				x += node.offsetLeft;
+				y += node.offsetTop;
+				node = node.offsetParent instanceof HTMLElement ? node.offsetParent : null;
+			}
+			const targetDx = isVertical ? x - targetW / 2 : 0;
+			const targetDy = isVertical ? 0 : y - (topAnchored ? 26 : targetH - 26);
+			stop = animateCapsuleSpring(
+				bar,
+				circle,
+				{ w: targetW, h: targetH },
+				() => cleanup(true),
+				(p) => paint(targetDx * p, targetDy * p, 0, 1 - p),
+				{ k: 540, c: 45, m: 0.9, tol: 0.35, vTol: 2 },
+			);
 		};
 		stop = animateCapsuleSpring(
 			bar,
-			{ w: rect.width, h: rect.height },
+			{ w: curRect.width, h: curRect.height },
 			circle,
 			expand,
 			(p) => paint(dx * (1 - p), dy * (1 - p), angle * p, p),
 			{ k: 920, c: 58, m: 0.9, tol: 4, vTol: 45 },
 		);
-	}, [closePopovers, isVertical]);
+	}, [closePopovers, isVertical, windowsHud]);
 
 	/**
 	 * Write a recording preference back to the main-process session store.
@@ -1991,7 +2078,7 @@ export function LaunchWindow() {
 		<>
 			<HudSystemAudioButton
 				enabled={systemAudioEnabled}
-				locked={audioLocked}
+				locked={saving}
 				name={t("audio.systemAudio")}
 				tooltip={t("tooltips.systemAudio")}
 				onClick={toggleSystemAudio}
@@ -1999,7 +2086,7 @@ export function LaunchWindow() {
 			{microphoneOffered && (
 				<HudMicButton
 					enabled={microphoneEnabled}
-					locked={audioLocked}
+					locked={saving}
 					name={t("audio.microphone")}
 					tooltip={t("tooltips.microphone")}
 					onClick={toggleMicrophone}
@@ -2050,7 +2137,6 @@ export function LaunchWindow() {
 				)}
 				<HudLayoutProvider value={hudLayout}>
 					<motion.div
-						key={trayLayout}
 						initial={false}
 						ref={setHudBarEl}
 						data-hud-interactive="true"
@@ -2077,6 +2163,7 @@ export function LaunchWindow() {
 								taking={takeUiStarted}
 								canPause={!recording || canPauseRecording}
 								vertical={isVertical}
+								orientSeq={orientSeq}
 							>
 								{!takeUiStarted && (
 									<>
@@ -2172,7 +2259,7 @@ export function LaunchWindow() {
 										<HudRecordingControls
 											vertical={isVertical}
 											paused={paused}
-											saving={saving || !recording}
+											saving={saving}
 											canPause={!recording || canPauseRecording}
 											leaving={!takeUiStarted}
 											pauseLabel={
@@ -2180,9 +2267,18 @@ export function LaunchWindow() {
 											}
 											restartLabel={t("tooltips.restartRecording")}
 											cancelLabel={t("tooltips.cancelRecording")}
-											onTogglePause={togglePaused}
-											onRestart={restartRecording}
-											onCancel={cancelRecording}
+											onTogglePause={() => {
+												if (!recording) return;
+												void togglePaused();
+											}}
+											onRestart={() => {
+												if (!recording) return;
+												void restartRecording();
+											}}
+											onCancel={() => {
+												if (!recording) return;
+												void cancelRecording();
+											}}
 										/>
 										<HudDivider vertical={isVertical} />
 										{audioButtons}

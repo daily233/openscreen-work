@@ -448,7 +448,8 @@ export function registerSnips(config: Preferences, main: () => BrowserWindow | n
 			skipTaskbar: true,
 			resizable: false,
 			enableLargerThanScreen: pin,
-			backgroundColor: "#17202d",
+			transparent: pin,
+			backgroundColor: pin ? "#00000000" : "#17202d",
 			webPreferences: {
 				preload: path.join(here, "preload.mjs"),
 				contextIsolation: true,
@@ -462,6 +463,16 @@ export function registerSnips(config: Preferences, main: () => BrowserWindow | n
 		let toolbarState: PinToolbarState | undefined;
 		let toolbarLoaded = false;
 		let toolbarHeight = 60;
+		let pinShown = false;
+		let pinTimeout: ReturnType<typeof setTimeout> | undefined;
+
+		function showPin() {
+			if (!pin || pinShown || win.isDestroyed()) return;
+			pinShown = true;
+			clearTimeout(pinTimeout);
+			win.show();
+			positionToolbar();
+		}
 
 		function positionToolbar() {
 			if (!toolbar || toolbar.isDestroyed() || !toolbarLoaded || !toolbarState?.visible) return;
@@ -476,8 +487,9 @@ export function registerSnips(config: Preferences, main: () => BrowserWindow | n
 			const bottom = pinBounds.y + pinBounds.height + 4;
 			const top = pinBounds.y - height - 4;
 			const y = bottom + height <= work.y + work.height ? bottom : top;
+			const centeredX = pinBounds.x + Math.round((pinBounds.width - width) / 2);
 			toolbar.setBounds({
-				x: Math.max(work.x, Math.min(pinBounds.x, work.x + work.width - width)),
+				x: Math.max(work.x, Math.min(centeredX, work.x + work.width - width)),
 				y: Math.max(work.y, Math.min(y, work.y + work.height - height)),
 				width,
 				height,
@@ -502,6 +514,7 @@ export function registerSnips(config: Preferences, main: () => BrowserWindow | n
 				frame: false,
 				show: false,
 				transparent: true,
+				backgroundColor: "#00000000",
 				resizable: false,
 				movable: false,
 				hasShadow: false,
@@ -632,6 +645,9 @@ export function registerSnips(config: Preferences, main: () => BrowserWindow | n
 			if (action === "submit") return submit(win, cmd);
 			if (pin) {
 				switch (action) {
+					case "pin-ready":
+						showPin();
+						return;
 					case "pin-menu":
 						popupPinMenu();
 						return;
@@ -696,11 +712,13 @@ export function registerSnips(config: Preferences, main: () => BrowserWindow | n
 			});
 		}
 		win.on("closed", () => {
+			clearTimeout(pinTimeout);
 			if (toolbar && !toolbar.isDestroyed()) toolbar.destroy();
 			pins.delete(win);
 			handlers.delete(id);
 		});
-		win.once("ready-to-show", () => win.show());
+		if (pin) pinTimeout = setTimeout(showPin, 800);
+		else win.once("ready-to-show", () => win.show());
 		loadSnipWindow(win, "snip");
 	}
 	function popupTextMenu(win: BrowserWindow, reader: NonNullable<SnipCommand["reader"]>) {

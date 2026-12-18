@@ -223,6 +223,7 @@ export interface SnipCommand {
 		| "ink-preview"
 		| "window-at"
 		| "pin-menu"
+		| "pin-ready"
 		| "pin-toolbar-state"
 		| "pin-control"
 		| "pin-toolbar-height"
