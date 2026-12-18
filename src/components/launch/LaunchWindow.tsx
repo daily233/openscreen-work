@@ -287,7 +287,7 @@ function glideRecord(from: ReturnType<typeof recordFrame>, controls: HTMLElement
 
 	const easing = "cubic-bezier(0.22, 1, 0.36, 1)";
 	const options = { duration: 340, easing, fill: "both" } as const;
-	const glide = hero.animate(
+	hero.animate(
 		[
 			{
 				transform: `translate(${from.rect.left - left}px, ${from.rect.top - top}px)`,
@@ -327,15 +327,10 @@ function glideRecord(from: ReturnType<typeof recordFrame>, controls: HTMLElement
 		delay: taking ? 25 : 0,
 	});
 
-	const restore = () => {
-		hero.remove();
-		to.button.style.visibility = "visible";
-	};
-	glide.onfinish = restore;
+	// Keep the hero parked until the capsule spring settles.
 	return () => {
-		glide.onfinish = null;
-		glide.cancel();
-		restore();
+		to.button.style.visibility = "visible";
+		requestAnimationFrame(() => hero.remove());
 	};
 }
 
@@ -763,6 +758,11 @@ export function LaunchWindow() {
 		}
 
 		const allocated = hudAllocatedSizeRef.current;
+		// Keep the transparent margin during recording to avoid a native window shrink.
+		if (takeUiStartedRef.current) {
+			granted.width = Math.max(granted.width, allocated.width);
+			granted.height = Math.max(granted.height, allocated.height);
+		}
 		// A different orientation is a different shape entirely (wide-short vs
 		// narrow-tall), so the previous allocation says nothing useful.
 		const orientationChanged = allocated.orientation !== trayLayout;
@@ -860,6 +860,7 @@ export function LaunchWindow() {
 			morphFreezeRef.current = false;
 			cancelSpring.current?.();
 			cancelGlide.current?.();
+			cancelGlide.current = undefined;
 			if (!takeUiStarted) measureHudSize();
 			previousTake.current = takeUiStarted;
 			if (bar && controls && from) {
@@ -874,12 +875,16 @@ export function LaunchWindow() {
 					window.clearTimeout(timer);
 					if (!morphFreezeRef.current) return;
 					morphFreezeRef.current = false;
+					cancelGlide.current?.();
+					cancelGlide.current = undefined;
 					const current = hudBarRef.current;
 					if (current) hudResizeObserverRef.current?.observe(current);
 					latestMeasure.current();
 					recordRef.current = recordFrame(controlsRef.current);
 				});
-				cancelGlide.current = glideRecord(recordRef.current, controls, takeUiStarted);
+				if (morphFreezeRef.current) {
+					cancelGlide.current = glideRecord(recordRef.current, controls, takeUiStarted);
+				}
 			}
 		}
 		if (!morphFreezeRef.current) {
