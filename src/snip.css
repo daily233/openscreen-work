@@ -138,6 +138,7 @@
 }
 
 .snip-tool-options select {
+	max-width: 96px;
 	background: #17202d;
 }
 
@@ -176,11 +177,13 @@
 	outline: 2px solid white;
 }
 
-.snip-tool-options.snip-palette {
+.snip-palette {
+	flex: 0 0 100%;
+	justify-content: center;
 	display: grid;
 	grid-template-columns: repeat(8, 20px) auto;
 	gap: 7px;
-	padding: 9px;
+	padding: 4px 0;
 }
 
 .snip-palette label {
