@@ -44,6 +44,9 @@ it("applies text styles and hides color swatches for mosaic and blur", () => {
 		/>
 	);
 	const { rerender, container } = render(toolbar);
+	const bar = screen.getByRole("toolbar");
+	expect(bar.firstElementChild?.getAttribute("data-tool")).toBe("rectangle");
+	expect(bar.querySelector(".snip-color")).toBeNull();
 	fireEvent.change(screen.getByLabelText("字体"), { target: { value: "simsun" } });
 	fireEvent.click(screen.getByRole("button", { name: "加粗", pressed: false }));
 	fireEvent.click(screen.getByRole("button", { name: "倾斜", pressed: false }));
@@ -55,19 +58,25 @@ it("applies text styles and hides color swatches for mosaic and blur", () => {
 	expect(setItalic).toHaveBeenCalledWith(true);
 	expect(setFontSize).toHaveBeenCalledWith(30);
 	expect(setColor).toHaveBeenCalledWith("#3b82f6");
-	for (const tool of ["mosaic", "blur"] as const) {
+	for (const tool of ["mosaic", "blur", "erase"] as const) {
 		rerender(<SnipToolbar {...toolbar.props} tool={tool} />);
-		expect(container.querySelector(".snip-swatch")).toBeNull();
+		expect(container.querySelector('.snip-color, .snip-swatch, input[type="color"]')).toBeNull();
 		expect(screen.getByRole("slider", { name: "粗细" })).toBeTruthy();
 		expect(sizeShortcut(new KeyboardEvent("keydown", { key: "1" }), tool, 4, 20)).toBe(3);
 		expect(sizeShortcut(new KeyboardEvent("keydown", { key: "2" }), tool, 4, 20)).toBe(5);
 	}
-	for (const tool of ["brush", "rectangle", "ellipse", "text"] as const) {
+	const tools = ["brush", "rectangle", "ellipse", "arrow", "line", "highlight", "text"] as const;
+	for (const tool of tools) {
 		rerender(<SnipToolbar {...toolbar.props} tool={tool} />);
 		const palette = screen.getByRole("button", { name: "标注颜色" });
+		const options = container.querySelector(".snip-tool-options");
+		expect(options?.firstElementChild).toBe(palette);
+		expect(palette.classList.contains("snip-color")).toBe(true);
 		fireEvent.click(palette);
-		expect(screen.getByLabelText("蓝色")).toBeTruthy();
+		expect(options?.querySelectorAll(".snip-swatch")).toHaveLength(16);
+		expect(options?.querySelector('input[type="color"]')).toBeTruthy();
 		fireEvent.click(palette);
+		expect(options?.querySelector(".snip-palette")).toBeNull();
 	}
 });
 

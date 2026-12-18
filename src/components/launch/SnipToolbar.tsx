@@ -168,7 +168,7 @@ export function SnipToolbar(p: {
 		setPalette(false);
 		const pair = groupFor(id);
 		if (pair) setVariants((previous) => ({ ...previous, [pair[0]]: id }));
-		p.select(!palette && id === p.tool ? null : id);
+		p.select(id === p.tool ? null : id);
 	}
 	const [anchor, setAnchor] = useState(0);
 	const toolbar = useRef<HTMLDivElement>(null);
@@ -177,6 +177,7 @@ export function SnipToolbar(p: {
 		const active = bar?.querySelector<HTMLElement>("[data-tool][aria-pressed=true]");
 		if (bar && active) setAnchor(active.offsetLeft - bar.scrollLeft);
 	}, [p.tool]);
+	const canColor = p.tool !== "mosaic" && p.tool !== "blur" && p.tool !== "erase";
 	const editingText = p.tool === "text";
 	const min = editingText ? 10 : 1;
 	const max = editingText ? 72 : 12;
@@ -216,14 +217,6 @@ export function SnipToolbar(p: {
 					<>
 						{!p.crop && (
 							<>
-								<button
-									type="button"
-									className="snip-color"
-									aria-label="标注颜色"
-									aria-expanded={palette}
-									style={{ backgroundColor: p.color }}
-									onClick={() => setPalette(!palette)}
-								/>
 								{buttons.map(([id, title, icon]) => (
 									<IconButton
 										key={id}
@@ -255,39 +248,21 @@ export function SnipToolbar(p: {
 					</>
 				)}
 			</div>
-			{palette && !p.crop && !p.translation && (
-				<div className={styles.hudPopover + " snip-tool-options snip-palette"}>
-					{colors.map(([name, color]) => (
-						<button
-							type="button"
-							key={color}
-							aria-label={name}
-							title={name}
-							aria-pressed={p.color === color}
-							className="snip-swatch"
-							style={{ backgroundColor: color }}
-							onClick={() => {
-								p.setColor(color);
-								setPalette(false);
-							}}
-						/>
-					))}
-					<label>
-						<input
-							type="color"
-							aria-label="自定义颜色"
-							value={p.color}
-							onChange={(event) => p.setColor(event.target.value)}
-						/>
-						{p.color}
-					</label>
-				</div>
-			)}
-			{p.tool && !palette && !p.crop && !p.translation && (
+			{p.tool && !p.crop && !p.translation && (
 				<div
 					className={styles.hudPopover + " snip-tool-options"}
 					style={{ left: `clamp(0px, ${anchor}px, 100% - min(100%, 290px))` }}
 				>
+					{canColor && (
+						<button
+							type="button"
+							className="snip-color"
+							aria-label="标注颜色"
+							aria-expanded={palette}
+							style={{ backgroundColor: p.color }}
+							onClick={() => setPalette(!palette)}
+						/>
+					)}
 					{group &&
 						tools.map(([id, title, icon]) =>
 							group.includes(id) ? (
@@ -344,6 +319,34 @@ export function SnipToolbar(p: {
 						}
 						onChange={(event) => setSize(+event.target.value)}
 					/>
+					{canColor && palette && (
+						<div className="snip-palette">
+							{colors.map(([name, color]) => (
+								<button
+									type="button"
+									key={color}
+									aria-label={name}
+									title={name}
+									aria-pressed={p.color === color}
+									className="snip-swatch"
+									style={{ backgroundColor: color }}
+									onClick={() => {
+										p.setColor(color);
+										setPalette(false);
+									}}
+								/>
+							))}
+							<label>
+								<input
+									type="color"
+									aria-label="自定义颜色"
+									value={p.color}
+									onChange={(event) => p.setColor(event.target.value)}
+								/>
+								{p.color}
+							</label>
+						</div>
+					)}
 				</div>
 			)}
 		</div>

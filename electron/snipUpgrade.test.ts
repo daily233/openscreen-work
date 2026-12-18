@@ -201,7 +201,10 @@ it("groups drawing variants and exposes color and text formatting controls", () 
 	expect(bar).toContain('["rectangle", "ellipse"]');
 	expect(bar).toContain('["arrow", "line"]');
 	expect(bar).toContain('["brush", "highlight"]');
-	expect(bar).toMatch(/className="snip-color"[\s\S]*buttons\.map/);
+	expect(bar).not.toMatch(/className="snip-color"[\s\S]*buttons\.map/);
+	expect(bar).toMatch(/buttons\.map[\s\S]*snip-tool-options[\s\S]*className="snip-color"/);
+	expect(bar).toContain("canColor && palette");
+	expect(bar).toContain('className="snip-swatch"');
 	expect(bar).toContain('type="color"');
 	expect(bar).toContain("active={p.italic}");
 	expect(bar).toContain("active={p.bold}");
