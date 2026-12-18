@@ -167,6 +167,32 @@ button:hover .recordDot {
 	padding: 10px 8px;
 }
 
+.hudBar[data-orienting] {
+	overflow: hidden;
+	justify-content: center;
+}
+
+.orientHero {
+	position: fixed;
+	z-index: 2147483647;
+	display: grid;
+	place-items: center;
+	pointer-events: none;
+	border-radius: 9999px;
+	transform-origin: center;
+	will-change: transform;
+}
+
+.orientHero::before {
+	position: absolute;
+	inset: 0;
+	content: "";
+	border-radius: inherit;
+	background: rgba(52, 211, 153, 0.18);
+	box-shadow: inset 0 0 0 1px rgba(110, 231, 183, 0.38);
+	opacity: var(--orient-halo, 0);
+}
+
 /* One surface for everything that floats above the bar (menus, the settings
    panel, notices), so they all read as one design. */
 .hudPopover,
