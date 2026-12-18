@@ -44,19 +44,30 @@ async function parallel(
 
 async function fast(lines: string[], to: string, request: typeof fetch) {
 	if (to !== "zh-CN" && to !== "zh-TW") return fastGroup(lines, to, "auto", request);
-	const sources = lines.map((line) =>
-		/\p{Script=Han}/u.test(line) && /[A-Za-z]{2,}/.test(line) ? "en" : "auto",
-	);
-	const results = lines.slice();
-	for (const source of ["en", "auto"] as const) {
-		const indices = lines.map((_, i) => i).filter((i) => sources[i] === source);
-		const group = indices.map((i) => lines[i]);
-		const translated = await fastGroup(group, to, source, request);
-		indices.forEach((index, i) => {
-			results[index] = translated[i];
-		});
-	}
-	return results;
+	const english: string[] = [];
+	const whole: string[] = [];
+	const runs = /[A-Za-z]+(?:['’-][A-Za-z]+)*(?: [A-Za-z]+(?:['’-][A-Za-z]+)*)*/g;
+	const plans = lines.map((line) => {
+		if (!/\p{Script=Han}/u.test(line) || !/[A-Za-z]{2,}/.test(line)) {
+			const index = whole.push(line) - 1;
+			return (_parts: string[], full: string[]) => full[index];
+		}
+		const chunks: (string | number)[] = [];
+		let offset = 0;
+		for (const match of line.matchAll(runs)) {
+			const word = match[0];
+			if (word.length === 1 && !/^[AaI]$/.test(word)) continue;
+			const start = match.index ?? 0;
+			chunks.push(line.slice(offset, start), english.push(word) - 1);
+			offset = start + word.length;
+		}
+		chunks.push(line.slice(offset));
+		return (parts: string[]) =>
+			chunks.map((chunk) => (typeof chunk === "number" ? parts[chunk] : chunk)).join("");
+	});
+	const parts = await fastGroup(english, to, "en", request);
+	const full = await fastGroup(whole, to, "auto", request);
+	return plans.map((render) => render(parts, full));
 }
 
 async function fastGroup(

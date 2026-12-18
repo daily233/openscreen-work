@@ -21,6 +21,7 @@ export type Mark = {
 	fontSize?: number;
 	font?: AnnotationFont;
 	bold?: boolean;
+	italic?: boolean;
 };
 export type Transform = "flipX" | "flipY" | "rotate" | "crop";
 export function canvas(w: number, h: number) {
@@ -35,7 +36,9 @@ export function context(el: HTMLCanvasElement) {
 	return ctx;
 }
 function textFont(mark: Mark) {
-	return `${mark.bold ? 700 : 400} ${mark.fontSize ?? 20}px ${annotationFonts[mark.font ?? "system"]}`;
+	const style = mark.italic ? "italic " : "";
+	const family = annotationFonts[mark.font ?? "system"];
+	return `${style}${mark.bold ? 700 : 400} ${mark.fontSize ?? 20}px ${family}`;
 }
 
 export function textBounds(ctx: CanvasRenderingContext2D, mark: Mark): Rect {

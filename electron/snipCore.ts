@@ -105,7 +105,12 @@ export const annotationFonts = {
 	yahei: '"Microsoft YaHei", sans-serif',
 	simhei: "SimHei, sans-serif",
 	simsun: "SimSun, serif",
-	mono: "monospace",
+	kaiti: "KaiTi, serif",
+	fangsong: "FangSong, serif",
+	mono: 'Consolas, "Cascadia Mono", monospace',
+	arial: "Arial, sans-serif",
+	segoe: '"Segoe UI", sans-serif',
+	times: '"Times New Roman", serif',
 };
 
 export type AnnotationFont = keyof typeof annotationFonts;
@@ -132,6 +137,7 @@ export interface PinToolbarState {
 	fontSize: number;
 	font: AnnotationFont;
 	bold: boolean;
+	italic: boolean;
 	canUndo: boolean;
 	canRedo: boolean;
 	crop: boolean;
@@ -145,7 +151,7 @@ export type PinControl =
 	| { action: "color"; value: string }
 	| { action: "width" | "fontSize"; value: number }
 	| { action: "font"; value: AnnotationFont }
-	| { action: "bold"; value: boolean }
+	| { action: "bold" | "italic"; value: boolean }
 	| { action: "copyText" | "back" | "toggle" | "undo" | "redo" };
 
 export type SnipMode = "pin" | "settings" | "pin-toolbar";
@@ -163,6 +169,7 @@ export type SnipInkState = {
 	fontSize: number;
 	font: AnnotationFont;
 	bold: boolean;
+	italic: boolean;
 };
 export type SnipOverlayEvent =
 	| {

@@ -3,8 +3,9 @@ import { EventEmitter } from "node:events";
 import { readFileSync } from "node:fs";
 import { PassThrough } from "node:stream";
 import { expect, it, vi } from "vitest";
+import { paint, textBounds } from "../src/components/launch/snipDrawing";
 import { captureFrames, decodeFrames } from "./gdi";
-import { defaults } from "./snipCore";
+import { annotationFonts, defaults } from "./snipCore";
 import { engineFor, translateBatch } from "./snipTranslation";
 import { cleanLines, worker } from "./winOcr";
 
@@ -134,22 +135,87 @@ it("posts plain lines once and keeps literal markers, numbers and symbols", asyn
 });
 
 it.each(["zh-CN", "zh-TW"] as const)("groups Google sources for %s", async (targetLang) => {
-	const lines = ["点击 Settings", "日本語です", "打开 Export", "Hello"];
+	const lines = ["点击 Settings 打开 Export Video 按钮", "日本語です", "第 2 页：Save！", "Hello"];
 	const request = vi.fn<typeof fetch>(async (url, options) => {
 		const params = new URL(String(url)).searchParams;
 		expect(params.get("tl")).toBe(targetLang);
 		const input = new URLSearchParams(String(options?.body)).get("q");
 		if (params.get("sl") === "en") {
-			expect(input).toBe("点击 Settings\n打开 Export");
-			return Response.json([[["设置\n导出"]]]);
+			expect(input).toBe("Settings\nExport Video\nSave");
+			return Response.json([[["设置\n导出视频\n保存"]]]);
 		}
 		expect(params.get("sl")).toBe("auto");
 		expect(input).toBe("日本語です\nHello");
 		return Response.json([[["日语\n你好"]]]);
 	});
 	const result = await translateBatch(lines, { ...defaults, targetLang }, vi.fn(), request);
-	expect(result).toEqual(["设置", "日语", "导出", "你好"]);
+	expect(result).toEqual(["点击 设置 打开 导出视频 按钮", "日语", "第 2 页：保存！", "你好"]);
 	expect(request).toHaveBeenCalledTimes(2);
+});
+
+it("preserves repeated Chinese text, punctuation, numbers and spacing around English runs", async () => {
+	const request = vi.fn<typeof fetch>(async (url, options) => {
+		expect(new URL(String(url)).searchParams.get("sl")).toBe("en");
+		expect(new URLSearchParams(String(options?.body)).get("q")).toBe("Save\nSave\nExport Video");
+		return Response.json([[["保存\n保存\n导出视频"]]]);
+	});
+	const lines = ["点击 Save，点击 Save！", "第 12 页：\tExport Video  按钮 X"];
+	const result = await translateBatch(lines, defaults, vi.fn(), request);
+	expect(result).toEqual(["点击 保存，点击 保存！", "第 12 页：\t导出视频  按钮 X"]);
+	expect(request).toHaveBeenCalledOnce();
+});
+
+it("draws a straight segment without arrowheads and measures italic text as painted", () => {
+	const ctx = {
+		save: vi.fn(),
+		restore: vi.fn(),
+		beginPath: vi.fn(),
+		moveTo: vi.fn(),
+		lineTo: vi.fn(),
+		stroke: vi.fn(),
+		fillText: vi.fn(),
+		measureText: () => ({ width: 42 }),
+		font: "",
+	};
+	const canvas = ctx as unknown as CanvasRenderingContext2D;
+	const base = {} as HTMLCanvasElement;
+	const points = [
+		{ x: 1, y: 2 },
+		{ x: 10, y: 20 },
+	];
+	const mark = { points, width: 2, color: "#fff" };
+	paint(canvas, { ...mark, tool: "line" }, base);
+	expect(ctx.lineTo).toHaveBeenCalledOnce();
+	expect(ctx.lineTo).toHaveBeenCalledWith(10, 20);
+	const label = { ...mark, tool: "text" as const, italic: true, bold: true, text: "Hi" };
+	expect(textBounds(canvas, label).width).toBe(42);
+	expect(ctx.font).toMatch(/^italic 700 20px /);
+	ctx.font = "";
+	paint(canvas, label, base);
+	expect(ctx.font).toMatch(/^italic 700 20px /);
+	expect(ctx.fillText).toHaveBeenCalledWith("Hi", 1, 2);
+});
+
+it("groups drawing variants and exposes color and text formatting controls", () => {
+	const bar = readFileSync("src/components/launch/SnipToolbar.tsx", "utf8");
+	expect(bar).toContain('["rectangle", "ellipse"]');
+	expect(bar).toContain('["arrow", "line"]');
+	expect(bar).toContain('["brush", "highlight"]');
+	expect(bar).toMatch(/className="snip-color"[\s\S]*buttons\.map/);
+	expect(bar).toContain('type="color"');
+	expect(bar).toContain("active={p.italic}");
+	expect(bar).toContain("active={p.bold}");
+	for (const font of Object.keys(annotationFonts)) expect(bar).toContain(`value="${font}"`);
+});
+
+it("keeps crop actions inside the pin and decodes before replacement", () => {
+	const selection = readFileSync("src/components/launch/SnipSelection.tsx", "utf8");
+	expect(selection).toContain("visible: showTools && !reading && !cropping");
+	const pill = selection.split('className="snip-crop-pill"')[1].split("</div>")[0];
+	expect(pill.match(/<IconButton/g)).toHaveLength(2);
+	expect(pill).toContain("确认裁剪");
+	expect(pill).toContain("取消裁剪");
+	expect(selection).toMatch(/await next\.decode\(\)[\s\S]*action: "replace"/);
 });
 
 it.each([6, 4])("limits parallel translations to %i and preserves alignment", async (limit) => {
