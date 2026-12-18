@@ -106,12 +106,16 @@ function hudBarMaxHeightCss(): string {
 	return `${computeHudBarMaxHeight(getAvailableScreenHeight())}px`;
 }
 
-function hudItems(children: ReactNode): ReactElement[] {
-	const items: ReactElement[] = [];
-	Children.forEach(children, (child) => {
+type HudItem = { item: ReactElement; key: string };
+
+// Preserve each control's JSX slot when optional buttons appear after platform detection.
+function hudItems(children: ReactNode, prefix = ""): HudItem[] {
+	const items: HudItem[] = [];
+	Children.forEach(children, (child, index) => {
 		if (!isValidElement<{ children?: ReactNode }>(child)) return;
-		if (child.type === Fragment) items.push(...hudItems(child.props.children));
-		else items.push(child);
+		const key = `${prefix}${child.key ?? index}`;
+		if (child.type === Fragment) items.push(...hudItems(child.props.children, `${key}/`));
+		else items.push({ item: child, key });
 	});
 	return items;
 }
@@ -126,10 +130,10 @@ function HudStrip({
 	canPause: boolean;
 }) {
 	const items = hudItems(children);
-	const center = items.findIndex((item) => item.type === HudRecordButton);
+	const center = items.findIndex(({ item }) => item.type === HudRecordButton);
 	return (
 		<AnimatePresence initial={false} mode="popLayout">
-			{items.map((item, index) => {
+			{items.map(({ item, key }, index) => {
 				if (index === center) {
 					return (
 						<div key="record" className="flex items-center">
@@ -143,7 +147,7 @@ function HudStrip({
 				const delay = taking ? 0.13 + step * 0.02 : 0.095 + distance * 0.016;
 				return (
 					<motion.div
-						key={`${taking}-${index}`}
+						key={`${taking}-${key}`}
 						className="flex items-center"
 						initial={transport ? false : { opacity: 0, x: index < center ? 7 : -7 }}
 						animate={{ opacity: 1, x: 0, scale: 1 }}
@@ -1683,10 +1687,7 @@ export function LaunchWindow() {
 								onPointerMove={handleHudDragPointerMove}
 								onPointerEnd={handleHudDragPointerEnd}
 							/>
-							<HudStrip
-								taking={takeUiStarted}
-								canPause={!recording || canPauseRecording}
-							>
+							<HudStrip taking={takeUiStarted} canPause={!recording || canPauseRecording}>
 								{!takeUiStarted && (
 									<>
 										<HudTrayLayoutButton
