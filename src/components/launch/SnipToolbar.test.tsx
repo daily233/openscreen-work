@@ -47,7 +47,10 @@ it("applies text styles and hides color swatches for mosaic and blur", () => {
 	const bar = screen.getByRole("toolbar");
 	expect(bar.firstElementChild?.getAttribute("data-tool")).toBe("rectangle");
 	expect(bar.querySelector(".snip-color")).toBeNull();
-	fireEvent.change(screen.getByLabelText("字体"), { target: { value: "simsun" } });
+	fireEvent.click(screen.getByLabelText("字体"));
+	expect(container.querySelectorAll(".snip-menu button")).toHaveLength(14);
+	fireEvent.click(screen.getByRole("button", { name: "SimSun" }));
+	expect(container.querySelector(".snip-menu")).toBeNull();
 	fireEvent.click(screen.getByRole("button", { name: "加粗", pressed: false }));
 	fireEvent.click(screen.getByRole("button", { name: "倾斜", pressed: false }));
 	fireEvent.change(screen.getByLabelText("字号"), { target: { value: "30" } });
@@ -61,6 +64,10 @@ it("applies text styles and hides color swatches for mosaic and blur", () => {
 	for (const tool of ["mosaic", "blur", "erase"] as const) {
 		rerender(<SnipToolbar {...toolbar.props} tool={tool} />);
 		expect(container.querySelector('.snip-color, .snip-swatch, input[type="color"]')).toBeNull();
+		if (tool !== "erase") {
+			expect(container.querySelectorAll(".snip-variant")).toHaveLength(2);
+			expect(screen.getByText("高斯模糊")).toBeTruthy();
+		}
 		expect(screen.getByRole("slider", { name: "粗细" })).toBeTruthy();
 		expect(sizeShortcut(new KeyboardEvent("keydown", { key: "1" }), tool, 4, 20)).toBe(3);
 		expect(sizeShortcut(new KeyboardEvent("keydown", { key: "2" }), tool, 4, 20)).toBe(5);
@@ -74,7 +81,12 @@ it("applies text styles and hides color swatches for mosaic and blur", () => {
 		expect(palette.classList.contains("snip-color")).toBe(true);
 		fireEvent.click(palette);
 		expect(options?.querySelectorAll(".snip-swatch")).toHaveLength(16);
-		expect(options?.querySelector('input[type="color"]')).toBeTruthy();
+		expect(options?.querySelector('input[type="color"]')).toBeNull();
+		fireEvent.click(screen.getByLabelText("自定义颜色"));
+		expect(screen.getByLabelText("饱和度与明度")).toBeTruthy();
+		expect(screen.getByRole("slider", { name: "色相" })).toBeTruthy();
+		fireEvent.change(screen.getByLabelText("HEX"), { target: { value: "#123abc" } });
+		expect(setColor).toHaveBeenCalledWith("#123abc");
 		fireEvent.click(palette);
 		expect(options?.querySelector(".snip-palette")).toBeNull();
 	}

@@ -1,5 +1,7 @@
 .glassContainer {
-	background: #14171c;
+	background: linear-gradient(180deg, rgba(20, 25, 38, 0.78), rgba(10, 12, 18, 0.86));
+	backdrop-filter: blur(28px) saturate(190%);
+	color: #f5f7fa;
 	border-radius: 20px;
 	corner-shape: squircle;
 	/*
@@ -7,7 +9,8 @@
 		transparent frameless window, leaving a square shadow that clashes with
 		the rounded card. Border + surface contrast carries the elevation instead.
 	*/
-	border: 1px solid #333a45;
+	border: 1px solid rgba(255, 255, 255, 0.14);
+	border-top-color: rgba(255, 255, 255, 0.28);
 }
 
 .sourceCard {

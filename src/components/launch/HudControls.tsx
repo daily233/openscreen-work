@@ -1,4 +1,13 @@
-import { Check, Crop, FolderOpen, Languages, NotepadText, Scissors, Settings } from "lucide-react";
+import {
+	Check,
+	Crop,
+	FolderOpen,
+	Languages,
+	NotepadText,
+	Scissors,
+	Settings,
+	Trash2,
+} from "lucide-react";
 import {
 	createContext,
 	memo,
@@ -91,13 +100,13 @@ const hudFocusClasses =
 // reads purely from proximity + the divider spans between logical sections.
 // Hover is a white wash rather than a darker grey: #1a1e25 on the #14171c bar
 // was all but invisible.
-const hudIconBtnClasses = `flex h-[34px] w-[34px] shrink-0 items-center justify-center rounded-[10px] border-0 bg-transparent cursor-pointer text-[#828c99] transition-all duration-150 hover:bg-white/[0.08] hover:text-[#f5f7fa] active:scale-95 ${hudDisabledClasses} ${hudFocusClasses} ${styles.electronNoDrag}`;
+const hudIconBtnClasses = `flex size-[34px] shrink-0 whitespace-nowrap items-center justify-center rounded-full border-0 bg-transparent cursor-pointer text-[#b4becd] transition-[background-color,color,transform] duration-150 hover:bg-white/[0.08] hover:text-[#f5f7fa] active:scale-95 ${hudDisabledClasses} ${hudFocusClasses} ${styles.electronNoDrag}`;
 
 const hudAuxIconBtnClasses = `flex h-8 w-8 shrink-0 items-center justify-center rounded-[10px] border-0 bg-transparent cursor-pointer text-[#9aa3ae] transition-colors duration-150 hover:bg-white/[0.08] hover:text-[#f5f7fa] ${hudDisabledClasses} ${hudFocusClasses}`;
 
-const windowBtnClasses = `flex h-8 w-8 shrink-0 items-center justify-center rounded-[10px] border-0 bg-transparent cursor-pointer text-[#828c99] transition-all duration-150 hover:bg-white/[0.08] hover:text-[#e9edf3] ${hudDisabledClasses} ${hudFocusClasses}`;
+const windowBtnClasses = `flex size-8 shrink-0 whitespace-nowrap items-center justify-center rounded-full border-0 bg-transparent cursor-pointer text-[#b4becd] transition-colors duration-150 hover:bg-white/[0.08] hover:text-[#e9edf3] ${hudDisabledClasses} ${hudFocusClasses}`;
 
-const closeBtnClasses = `flex h-8 w-8 shrink-0 items-center justify-center rounded-[10px] border-0 bg-transparent cursor-pointer text-[#828c99] transition-all duration-150 hover:bg-[rgba(248,113,113,0.16)] hover:text-[#f87171] ${hudDisabledClasses} ${hudFocusClasses}`;
+const closeBtnClasses = `flex size-8 shrink-0 whitespace-nowrap items-center justify-center rounded-full border-0 bg-transparent cursor-pointer text-[#b4becd] transition-colors duration-150 hover:bg-[rgba(248,113,113,0.16)] hover:text-[#f87171] ${hudDisabledClasses} ${hudFocusClasses}`;
 
 export const HudDivider = memo(function HudDivider({ vertical }: { vertical: boolean }) {
 	return (
@@ -207,7 +216,7 @@ export const HudSourceButton = memo(function HudSourceButton({
 				data-remembered={remembered || undefined}
 				className={`flex h-[34px] shrink-0 items-center gap-[7px] rounded-[10px] border-0 bg-transparent ${
 					remembered ? "text-[#828c99] hover:text-[#f5f7fa]" : "text-[#f5f7fa]"
-				} transition-all duration-150 hover:bg-white/[0.08] active:scale-[0.97] ${hudDisabledClasses} ${hudFocusClasses} ${
+				} transition-[background-color,color,transform] duration-150 hover:bg-white/[0.08] active:scale-[0.97] ${hudDisabledClasses} ${hudFocusClasses} ${
 					vertical ? "w-[34px] justify-center px-0" : "pr-3 pl-2.5"
 				} ${styles.electronNoDrag}`}
 				onClick={onClick}
@@ -375,7 +384,7 @@ export const HudCursorButton = memo(function HudCursorButton({
 				aria-label={name}
 				aria-pressed={editableOverlay}
 				aria-disabled={locked || undefined}
-				className={`flex h-[34px] w-[34px] shrink-0 items-center justify-center rounded-[10px] border-0 cursor-pointer transition-all duration-150 active:scale-95 aria-disabled:cursor-not-allowed aria-disabled:opacity-50 aria-disabled:active:scale-100 ${hudFocusClasses} ${styles.electronNoDrag} ${
+				className={`flex size-[34px] shrink-0 whitespace-nowrap items-center justify-center rounded-full border-0 cursor-pointer transition-[background-color,color,transform,opacity] duration-150 active:scale-95 aria-disabled:cursor-not-allowed aria-disabled:opacity-50 aria-disabled:active:scale-100 ${hudFocusClasses} ${styles.electronNoDrag} ${
 					editableOverlay
 						? "bg-[#10b981] text-[#08090d] hover:bg-[#0e9e6e] aria-disabled:hover:bg-[#10b981]"
 						: "bg-transparent text-[#828c99] hover:bg-white/[0.08] hover:text-[#f5f7fa] aria-disabled:hover:bg-transparent"
@@ -433,7 +442,7 @@ export const HudRecordButton = memo(function HudRecordButton({
 				type="button"
 				data-testid="launch-record-button"
 				disabled={saving}
-				className={`relative flex shrink-0 items-center justify-center overflow-hidden rounded-[17px] border-0 transition-[width,height,background-color,box-shadow,opacity] duration-200 ease-out motion-reduce:transition-none ${showLabel ? (vertical ? "h-[58px] w-[38px] flex-col" : "h-[34px] w-[78px]") : "size-[34px]"} ${hudFocusClasses} ${styles.electronNoDrag} ${
+				className={`relative flex shrink-0 whitespace-nowrap items-center justify-center overflow-hidden rounded-full border-0 transition-[background-color,box-shadow,opacity] duration-200 ease-out motion-reduce:transition-none ${showLabel ? (vertical ? "h-[58px] w-[38px] flex-col" : "h-[34px] w-[78px]") : "size-[34px]"} ${hudFocusClasses} ${styles.electronNoDrag} ${
 					busy
 						? "bg-[rgba(248,113,113,0.30)] ring-2 ring-[#f87171] shadow-[0_0_0_4px_rgba(248,113,113,0.18)]"
 						: "bg-[rgba(248,113,113,0.12)] hover:bg-[rgba(248,113,113,0.22)]"
@@ -448,10 +457,14 @@ export const HudRecordButton = memo(function HudRecordButton({
 						transform: showLabel ? (vertical ? "translateY(-10px)" : "translateX(-20px)") : "",
 					}}
 				>
-					<RecordGlyph
-						recording={timerShown}
-						className={`transition-opacity duration-150 ${counting || saving ? "opacity-0" : ""}`}
-					/>
+					{timerShown ? (
+						<span className={styles.recordDot} data-paused={paused || undefined} />
+					) : (
+						<RecordGlyph
+							recording={false}
+							className={`transition-opacity duration-150 ${counting || saving ? "opacity-0" : ""}`}
+						/>
+					)}
 					<span
 						data-testid={counting ? "launch-record-countdown" : undefined}
 						className={`absolute text-[13px] font-bold tabular-nums ${counting ? "animate-in fade-in-0 duration-150" : ""}`}
@@ -652,7 +665,7 @@ export const HudRecordingControls = memo(function HudRecordingControls({
 						onClick={onCancel}
 						disabled={saving || leaving}
 					>
-						{getIcon("cancel")}
+						<Trash2 size={ICON_SIZE} strokeWidth={1.75} />
 					</button>
 				</HudTooltip>
 			</div>
@@ -687,7 +700,7 @@ export const HudLanguageButton = memo(function HudLanguageButton({
 				aria-haspopup="menu"
 				disabled={disabled}
 				onClick={onClick}
-				className={`flex h-[34px] items-center rounded-[10px] border-0 bg-transparent text-[#828c99] transition-all duration-150 hover:bg-white/[0.08] hover:text-[#e9edf3] ${
+				className={`flex h-[34px] shrink-0 whitespace-nowrap items-center rounded-full border-0 bg-white/5 text-[#b4becd] transition-colors duration-150 hover:bg-white/[0.08] hover:text-[#e9edf3] ${
 					vertical ? "w-[34px] justify-center px-0" : "gap-1.5 px-2.5"
 				} ${hudDisabledClasses} ${hudFocusClasses} ${styles.electronNoDrag}`}
 			>

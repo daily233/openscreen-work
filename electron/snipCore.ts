@@ -107,6 +107,12 @@ export const annotationFonts = {
 	simsun: "SimSun, serif",
 	kaiti: "KaiTi, serif",
 	fangsong: "FangSong, serif",
+	dengxian: "DengXian, sans-serif",
+	youyuan: "YouYuan, sans-serif",
+	lisu: "LiSu, serif",
+	georgia: "Georgia, serif",
+	impact: "Impact, sans-serif",
+	comic: '"Comic Sans MS", cursive',
 	mono: 'Consolas, "Cascadia Mono", monospace',
 	arial: "Arial, sans-serif",
 	segoe: '"Segoe UI", sans-serif',
@@ -219,6 +225,7 @@ export interface SnipCommand {
 		| "pin-menu"
 		| "pin-toolbar-state"
 		| "pin-control"
+		| "pin-toolbar-height"
 		| "text-menu"
 		| "models"
 		| "shadow"
@@ -240,6 +247,7 @@ export interface SnipCommand {
 		| "reset";
 	x?: number;
 	y?: number;
+	toolbarHeight?: number;
 	text?: string;
 	config?: Preferences;
 }

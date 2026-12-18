@@ -3,6 +3,7 @@ import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { TooltipProvider } from "../ui/tooltip";
 import { HudRecordButton } from "./HudControls";
+import styles from "./LaunchWindow.module.css";
 
 function renderButton(props: Partial<Parameters<typeof HudRecordButton>[0]> = {}) {
 	return render(
@@ -73,7 +74,7 @@ describe("HudRecordButton countdown", () => {
 	it("keeps the same ring and halo from the countdown into the take, so nothing jumps", () => {
 		const { rerender } = renderButton({ starting: true, countdown: 1 });
 		const button = screen.getByTestId("launch-record-button");
-		const glyph = button.querySelector("rect");
+		expect(screen.getByTestId("launch-record-countdown").textContent).toBe("1");
 		const armed = button.className;
 		rerender(
 			<TooltipProvider>
@@ -92,7 +93,9 @@ describe("HudRecordButton countdown", () => {
 			</TooltipProvider>,
 		);
 		expect(screen.getByTestId("launch-record-button")).toBe(button);
-		expect(button.querySelector("rect")).toBe(glyph);
+		expect(screen.queryByTestId("launch-record-countdown")).toBeNull();
+		expect(button.getElementsByClassName(styles.recordDot)).toHaveLength(1);
+		expect(button.textContent).toBe("00:00");
 		const live = button.className;
 		for (const token of [
 			"ring-2",

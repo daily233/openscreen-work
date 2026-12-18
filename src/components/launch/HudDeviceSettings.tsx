@@ -6,7 +6,7 @@ import type { CameraDevice } from "../../hooks/useCameraDevices";
 import { useCameraPreviewStream } from "../../hooks/useCameraPreviewStream";
 import type { MicrophoneDevice } from "../../hooks/useMicrophoneDevices";
 import { WEBCAM_QUALITY_IDS, type WebcamQualityId } from "../../hooks/webcamCaptureTarget";
-import { RECORDING_AUDIO_FORMATS, type RecordingAudioFormat } from "../../lib/recordingAudioFormat";
+import type { RecordingAudioFormat } from "../../lib/recordingAudioFormat";
 import { CAPTURE_FRAME_RATES, type CaptureFps } from "../../lib/recordingFps";
 import { formatBytes } from "../../utils/formatBytes";
 import { Tooltip } from "../ui/tooltip";
@@ -108,6 +108,9 @@ function CameraPreview({
  * the panel and are entirely separate from the recorder's capture streams.
  */
 export const HudDeviceSettings = memo(function HudDeviceSettings({
+	cameraToggle,
+	language,
+	onOpenFolder,
 	showMicrophone,
 	micDevices,
 	cameraDevices,
@@ -128,6 +131,9 @@ export const HudDeviceSettings = memo(function HudDeviceSettings({
 	onClose,
 	panelRef,
 }: {
+	cameraToggle?: React.ReactNode;
+	language?: React.ReactNode;
+	onOpenFolder?: () => void;
 	/** False where a take cannot record the microphone (see `canRecordMicrophone`). */
 	showMicrophone: boolean;
 	micDevices: MicrophoneDevice[];
@@ -163,6 +169,20 @@ export const HudDeviceSettings = memo(function HudDeviceSettings({
 		deviceId: activeCameraId,
 	});
 
+	const [lastSidecar, setLastSidecar] = useState<"wav" | "mp3">(
+		recordingAudioFormat === "mp3" ? "mp3" : "wav",
+	);
+	const sidecar = recordingAudioFormat === "none" ? lastSidecar : recordingAudioFormat;
+	function selectSidecar() {
+		const next =
+			recordingAudioFormat === "none"
+				? lastSidecar
+				: recordingAudioFormat === "wav"
+					? "mp3"
+					: "wav";
+		setLastSidecar(next);
+		onSelectRecordingAudioFormat(next);
+	}
 	const [folder, setFolder] = useState("");
 	const [error, setError] = useState("");
 	const [choosingFolder, setChoosingFolder] = useState(false);
@@ -279,6 +299,7 @@ export const HudDeviceSettings = memo(function HudDeviceSettings({
 			>
 				<Scissors size={14} />
 				{labels.screenshot ?? "Screenshot Settings"}
+				<kbd className="ml-auto text-[10px] text-white/60">F1 / F3</kbd>
 			</button>
 			<button
 				type="button"
@@ -290,6 +311,15 @@ export const HudDeviceSettings = memo(function HudDeviceSettings({
 				<FolderOpen className="shrink-0" size={14} />
 				{labels.folder}
 			</button>
+			{folder && onOpenFolder && (
+				<button
+					type="button"
+					className="block w-full truncate px-3 pb-2 text-left text-xs text-emerald-200"
+					onClick={onOpenFolder}
+				>
+					{folder}
+				</button>
+			)}
 			{labels.update && (
 				<>
 					<button
@@ -301,6 +331,7 @@ export const HudDeviceSettings = memo(function HudDeviceSettings({
 					>
 						<RefreshCw size={14} className={busy ? "motion-safe:animate-spin" : undefined} />
 						{retry ? (status?.retry ?? labels.update) : labels.update}
+						{versionLabel && <span className={styles.hudModalVersion}>{versionLabel}</span>}
 					</button>
 					{statusLabel && (
 						<div className="px-[10px] pb-1 text-xs text-white/65" role={retry ? "alert" : "status"}>
@@ -332,80 +363,100 @@ export const HudDeviceSettings = memo(function HudDeviceSettings({
 					{error}
 				</div>
 			)}
-			{showMicrophone ? (
-				<>
-					<div className={styles.hudMenuSectionLabel}>{labels.microphone}</div>
-					{micDevices.length === 0 ? (
-						<div className={styles.hudModalEmpty}>{labels.noMicrophones}</div>
-					) : (
-						micDevices.map((device) => {
-							const isActive = device.deviceId === activeMicId;
+			<div className="flex flex-col">
+				<div className="order-2">
+					{showMicrophone ? (
+						<>
+							<div className={styles.hudMenuSectionLabel}>{labels.microphone}</div>
+							{micDevices.length === 0 ? (
+								<div className={styles.hudModalEmpty}>{labels.noMicrophones}</div>
+							) : (
+								micDevices.map((device) => {
+									const isActive = device.deviceId === activeMicId;
+									return (
+										<button
+											key={device.deviceId}
+											type="button"
+											role="menuitemradio"
+											aria-checked={isActive}
+											onClick={() => onSelectMic(device)}
+											className={`${styles.languageMenuItem} ${isActive ? styles.languageMenuItemActive : ""}`}
+										>
+											<span className="truncate">{device.label}</span>
+											{isActive ? <Check size={14} className="text-white/85" /> : null}
+										</button>
+									);
+								})
+							)}
+							<div className={styles.hudModalMeterRow}>
+								<span className={styles.hudModalMeterLabel}>{labels.micLevel}</span>
+								<LevelMeter level={level} />
+							</div>
+							<div className={styles.hudModalHint}>{labels.micHint}</div>
+						</>
+					) : null}
+				</div>
+				<div className="order-1">
+					{/* Recording-wide, not camera-wide: it sits above the camera section so it reads
+			    as a property of the take rather than of the webcam. */}
+					<div className={styles.hudMenuSectionLabel}>{labels.captureFps}</div>
+					<div className={styles.segments}>
+						{CAPTURE_FRAME_RATES.map((rate) => {
+							const isActive = rate === captureFps;
 							return (
 								<button
-									key={device.deviceId}
+									key={rate}
 									type="button"
 									role="menuitemradio"
 									aria-checked={isActive}
-									onClick={() => onSelectMic(device)}
+									data-testid={`capture-fps-${rate}`}
+									onClick={() => onSelectCaptureFps(rate)}
 									className={`${styles.languageMenuItem} ${isActive ? styles.languageMenuItemActive : ""}`}
 								>
-									<span className="truncate">{device.label}</span>
-									{isActive ? <Check size={14} className="text-white/85" /> : null}
+									<span className="truncate">{labels.captureFpsOptions[rate]}</span>
+									{isActive ? <Check size={11} className="text-white/85" /> : null}
 								</button>
 							);
-						})
-					)}
-					<div className={styles.hudModalMeterRow}>
-						<span className={styles.hudModalMeterLabel}>{labels.micLevel}</span>
-						<LevelMeter level={level} />
+						})}
 					</div>
-					<div className={styles.hudModalHint}>{labels.micHint}</div>
-				</>
-			) : null}
 
-			{/* Recording-wide, not camera-wide: it sits above the camera section so it reads
-			    as a property of the take rather than of the webcam. */}
-			<div className={styles.hudMenuSectionLabel}>{labels.captureFps}</div>
-			{CAPTURE_FRAME_RATES.map((rate) => {
-				const isActive = rate === captureFps;
-				return (
-					<button
-						key={rate}
-						type="button"
-						role="menuitemradio"
-						aria-checked={isActive}
-						data-testid={`capture-fps-${rate}`}
-						onClick={() => onSelectCaptureFps(rate)}
-						className={`${styles.languageMenuItem} ${isActive ? styles.languageMenuItemActive : ""}`}
-					>
-						<span className="truncate">{labels.captureFpsOptions[rate]}</span>
-						{isActive ? <Check size={11} className="text-white/85" /> : null}
-					</button>
-				);
-			})}
-
-			{/* A property of the take, like the frame rate above it: the WAV is written when the
+					{/* A property of the take, like the frame rate above it: the WAV is written when the
 			    take stops, so choosing it here is what "record me a WAV" means. */}
-			<div className={styles.hudMenuSectionLabel}>{labels.recordingAudioFormat}</div>
-			{RECORDING_AUDIO_FORMATS.map((format) => {
-				const isActive = format === recordingAudioFormat;
-				return (
-					<button
-						key={format}
-						type="button"
-						role="menuitemradio"
-						aria-checked={isActive}
-						data-testid={`recording-audio-${format}`}
-						onClick={() => onSelectRecordingAudioFormat(format)}
-						className={`${styles.languageMenuItem} ${isActive ? styles.languageMenuItemActive : ""}`}
-					>
-						<span className="truncate">{labels.recordingAudioFormatOptions[format]}</span>
-						{isActive ? <Check size={11} className="text-white/85" /> : null}
-					</button>
-				);
-			})}
+					<div className={styles.hudMenuSectionLabel}>{labels.recordingAudioFormat}</div>
+					<div className={styles.segments}>
+						<button
+							type="button"
+							role="menuitemradio"
+							aria-checked={recordingAudioFormat === "none"}
+							data-testid="recording-audio-none"
+							className={styles.languageMenuItem}
+							onClick={() => {
+								if (recordingAudioFormat !== "none") setLastSidecar(recordingAudioFormat);
+								onSelectRecordingAudioFormat("none");
+							}}
+						>
+							{labels.recordingAudioFormatOptions.none}
+						</button>
+						<button
+							type="button"
+							role="menuitemradio"
+							aria-checked={recordingAudioFormat !== "none"}
+							data-testid={`recording-audio-${sidecar}`}
+							className={styles.languageMenuItem}
+							onClick={selectSidecar}
+						>
+							<span className="truncate">{labels.recordingAudioFormatOptions[sidecar]}</span>
+							<span aria-hidden="true">⇄</span>
+						</button>
+					</div>
+					{language && <div className="mt-2 flex items-center justify-between">{language}</div>}
+				</div>
+			</div>
 
-			<div className={styles.hudMenuSectionLabel}>{labels.camera}</div>
+			<div className="flex items-center justify-between">
+				<div className={styles.hudMenuSectionLabel}>{labels.camera}</div>
+				{cameraToggle}
+			</div>
 			{cameraLoading ? (
 				<div className={styles.hudModalEmpty}>{labels.searching}</div>
 			) : cameraError ? (
@@ -438,23 +489,25 @@ export const HudDeviceSettings = memo(function HudDeviceSettings({
 					<div className={styles.hudModalMeterRow}>
 						<span className={styles.hudModalMeterLabel}>{labels.cameraQuality}</span>
 					</div>
-					{WEBCAM_QUALITY_IDS.map((quality) => {
-						const isActive = quality === cameraQuality;
-						return (
-							<button
-								key={quality}
-								type="button"
-								role="menuitemradio"
-								aria-checked={isActive}
-								data-testid={`camera-quality-${quality}`}
-								onClick={() => onSelectCameraQuality(quality)}
-								className={`${styles.languageMenuItem} ${isActive ? styles.languageMenuItemActive : ""}`}
-							>
-								<span className="truncate">{labels.cameraQualityOptions[quality]}</span>
-								{isActive ? <Check size={11} className="text-white/85" /> : null}
-							</button>
-						);
-					})}
+					<div className={styles.segments}>
+						{WEBCAM_QUALITY_IDS.map((quality) => {
+							const isActive = quality === cameraQuality;
+							return (
+								<button
+									key={quality}
+									type="button"
+									role="menuitemradio"
+									aria-checked={isActive}
+									data-testid={`camera-quality-${quality}`}
+									onClick={() => onSelectCameraQuality(quality)}
+									className={`${styles.languageMenuItem} ${isActive ? styles.languageMenuItemActive : ""}`}
+								>
+									<span className="truncate">{labels.cameraQualityOptions[quality]}</span>
+									{isActive ? <Check size={11} className="text-white/85" /> : null}
+								</button>
+							);
+						})}
+					</div>
 					<div className={styles.hudModalMeterRow}>
 						<span className={styles.hudModalMeterLabel}>{labels.preview}</span>
 					</div>
@@ -466,7 +519,7 @@ export const HudDeviceSettings = memo(function HudDeviceSettings({
 				</>
 			) : null}
 
-			{versionLabel ? (
+			{versionLabel && !labels.update ? (
 				<>
 					<div className={styles.hudMenuSectionLabel}>{labels.about}</div>
 					<div className={styles.hudModalAboutRow}>

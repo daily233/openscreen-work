@@ -41,7 +41,7 @@ const initialInk: SnipInkState = {
 	color: "#ff4949",
 	width: 4,
 	fontSize: 20,
-	font: "system",
+	font: "yahei",
 	bold: false,
 	italic: false,
 };

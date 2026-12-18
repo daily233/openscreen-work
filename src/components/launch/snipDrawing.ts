@@ -1,5 +1,23 @@
 import { type AnnotationFont, annotationFonts } from "../../../electron/snipCore";
 import type { Rect } from "./SnipSelection";
+
+export const fontChoices: readonly [AnnotationFont, string][] = [
+	["yahei", "Microsoft YaHei"],
+	["simhei", "SimHei"],
+	["simsun", "SimSun"],
+	["kaiti", "KaiTi"],
+	["fangsong", "FangSong"],
+	["dengxian", "DengXian"],
+	["youyuan", "YouYuan"],
+	["lisu", "LiSu"],
+	["segoe", "Segoe UI"],
+	["arial", "Arial"],
+	["georgia", "Georgia"],
+	["mono", "Consolas"],
+	["impact", "Impact"],
+	["comic", "Comic Sans MS"],
+];
+
 export type Tool =
 	| "brush"
 	| "rectangle"

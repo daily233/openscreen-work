@@ -461,6 +461,7 @@ export function registerSnips(config: Preferences, main: () => BrowserWindow | n
 		let toolbar: BrowserWindow | undefined;
 		let toolbarState: PinToolbarState | undefined;
 		let toolbarLoaded = false;
+		let toolbarHeight = 60;
 
 		function positionToolbar() {
 			if (!toolbar || toolbar.isDestroyed() || !toolbarLoaded || !toolbarState?.visible) return;
@@ -471,7 +472,7 @@ export function registerSnips(config: Preferences, main: () => BrowserWindow | n
 			const pinBounds = win.getBounds();
 			const work = screen.getDisplayMatching(pinBounds).workArea;
 			const width = Math.min(680, work.width);
-			const height = Math.min(132, work.height);
+			const height = Math.min(toolbarHeight, work.height);
 			const bottom = pinBounds.y + pinBounds.height + 4;
 			const top = pinBounds.y - height - 4;
 			const y = bottom + height <= work.y + work.height ? bottom : top;
@@ -515,6 +516,14 @@ export function registerSnips(config: Preferences, main: () => BrowserWindow | n
 			const id = child.webContents.id;
 			handlers.set(id, async (cmd) => {
 				if (cmd.action === "init") return { toolbarState };
+				if (cmd.action === "pin-toolbar-height") {
+					const height = cmd.toolbarHeight;
+					if (typeof height === "number" && Number.isFinite(height)) {
+						toolbarHeight = Math.max(60, Math.min(600, Math.ceil(height)));
+						positionToolbar();
+					}
+					return;
+				}
 				if (cmd.action === "pin-control" && cmd.control && !win.isDestroyed())
 					win.webContents.send("pin-control", cmd.control);
 			});

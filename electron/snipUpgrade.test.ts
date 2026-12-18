@@ -3,7 +3,7 @@ import { EventEmitter } from "node:events";
 import { readFileSync } from "node:fs";
 import { PassThrough } from "node:stream";
 import { expect, it, vi } from "vitest";
-import { paint, textBounds } from "../src/components/launch/snipDrawing";
+import { fontChoices, paint, textBounds } from "../src/components/launch/snipDrawing";
 import { captureFrames, decodeFrames } from "./gdi";
 import { annotationFonts, defaults } from "./snipCore";
 import { engineFor, translateBatch } from "./snipTranslation";
@@ -198,6 +198,7 @@ it("draws a straight segment without arrowheads and measures italic text as pain
 
 it("groups drawing variants and exposes color and text formatting controls", () => {
 	const bar = readFileSync("src/components/launch/SnipToolbar.tsx", "utf8");
+	const picker = readFileSync("src/components/launch/SnipPicker.tsx", "utf8");
 	expect(bar).toContain('["rectangle", "ellipse"]');
 	expect(bar).toContain('["arrow", "line"]');
 	expect(bar).toContain('["brush", "highlight"]');
@@ -205,10 +206,17 @@ it("groups drawing variants and exposes color and text formatting controls", () 
 	expect(bar).toMatch(/buttons\.map[\s\S]*snip-tool-options[\s\S]*className="snip-color"/);
 	expect(bar).toContain("canColor && palette");
 	expect(bar).toContain('className="snip-swatch"');
-	expect(bar).toContain('type="color"');
+	expect(bar).toContain("<Spectrum color={p.color} setColor={p.setColor}");
+	expect(bar).not.toContain('type="color"');
+	expect(picker).toContain("export function Spectrum");
+	expect(picker).toMatch(/<canvas\s+aria-label="饱和度与明度"/);
+	expect(picker).toMatch(/type="range"\s+aria-label="色相"/);
+	expect(picker).toContain('aria-label="HEX"');
 	expect(bar).toContain("active={p.italic}");
 	expect(bar).toContain("active={p.bold}");
-	for (const font of Object.keys(annotationFonts)) expect(bar).toContain(`value="${font}"`);
+	expect(bar).toContain("items={fontChoices}");
+	for (const [id] of fontChoices) expect(annotationFonts[id]).toBeTruthy();
+	expect(fontChoices).toHaveLength(14);
 });
 
 it("keeps crop actions inside the pin and decodes before replacement", () => {
@@ -260,9 +268,10 @@ it("reads plain AI JSON and reports streaming and HTTP errors", async () => {
 
 it("highlights the collapsed grip on both axes", () => {
 	const css = readFileSync("src/components/launch/LaunchWindow.module.css", "utf8");
-	expect(css).toContain(".hudGrip {\n\twidth: 116px;\n\theight: 8px;");
-	expect(css).toContain(".hudGrip {\n\theight: 116px;\n\twidth: 8px;");
-	expect(css).toContain("inset 0 0 0 1px #ddfff0cc, 0 0 6px #34d39966");
+	expect(css).toMatch(/\.hudGrip\s*\{\s*width: 152px;\s*height: 16px;/);
+	expect(css).toMatch(/\.hudGrip\s*\{\s*height: 152px;\s*width: 16px;/);
+	expect(css).toMatch(/\.hudGrip\s*\{[^}]*backdrop-filter: blur\(24px\) saturate\(185%\);/);
+	expect(css).toMatch(/\.hudGrip\s*\{[^}]*box-shadow: 0 0 16px #34d39955;/);
 });
 
 it.each([

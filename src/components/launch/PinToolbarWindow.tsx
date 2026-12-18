@@ -6,6 +6,10 @@ function send(control: PinControl) {
 	void window.electronAPI.snip({ action: "pin-control", control });
 }
 
+function resizeToolbar(toolbarHeight: number) {
+	void window.electronAPI.snip({ action: "pin-toolbar-height", toolbarHeight });
+}
+
 export function PinToolbarWindow() {
 	const [state, setState] = useState<PinToolbarState>();
 	useEffect(() => {
@@ -44,6 +48,7 @@ export function PinToolbarWindow() {
 		<SnipToolbar
 			{...state}
 			pin
+			onHeight={resizeToolbar}
 			select={(value) => send({ action: "select", value })}
 			setWidth={(value) => send({ action: "width", value })}
 			setFontSize={(value) => send({ action: "fontSize", value })}
