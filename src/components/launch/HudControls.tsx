@@ -99,6 +99,7 @@ function HudTooltip({ content, children }: { content: string; children: ReactEle
 			sideOffset={placement?.sideOffset}
 			collisionPadding={placement?.collisionPadding}
 			open={!layout.collapsed && openedFor === layout}
+			onPointerOverCapture={arm}
 			onPointerMoveCapture={arm}
 			onFocusCapture={arm}
 			onOpenChange={(open) => {

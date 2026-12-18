@@ -181,11 +181,7 @@ function recordFrame(controls: HTMLElement | null) {
 	};
 }
 
-function glideRecord(
-	from: ReturnType<typeof recordFrame>,
-	controls: HTMLElement,
-	taking: boolean,
-) {
+function glideRecord(from: ReturnType<typeof recordFrame>, controls: HTMLElement, taking: boolean) {
 	const to = recordFrame(controls);
 	const bar = controls.parentElement;
 	if (!from || !to || !bar || typeof Element.prototype.animate !== "function") return;
@@ -652,7 +648,8 @@ export function LaunchWindow() {
 		anchor.style.setProperty("--hud-bar-max-h", hudBarMaxHeightCss());
 	}, [below]);
 
-	const measureHudSize = useCallback((expanding = false) => {
+	const previousTake = useRef(takeUiStarted);
+	const measureHudSize = useCallback(() => {
 		if (morphFreezeRef.current) return;
 		const barEl = hudBarRef.current;
 		if (!barEl || !window.electronAPI?.setHudOverlaySize) return;
@@ -742,10 +739,13 @@ export function LaunchWindow() {
 		// produce is computed exactly rather than measured a frame late.
 		const anchorRect = anchorEl?.getBoundingClientRect();
 		const stackRect = anchorRect?.width && anchorRect.height ? anchorRect : barRect;
+		const expanding = previousTake.current && !takeUiStarted;
 		const stackHeight = expanding
 			? Math.max(0, stackRect.height - barRect.height) + barHeight
 			: stackRect.height || barHeight;
-		const stackWidth = expanding ? Math.max(stackRect.width, barWidth) : stackRect.width || barWidth;
+		const stackWidth = expanding
+			? Math.max(stackRect.width, barWidth)
+			: stackRect.width || barWidth;
 		// Toasts sit above the stack, and they are just as visible: a toast pushed off the top
 		// of the screen is an error nobody reads.
 		setHudToastBottom(computeHudToastBottom(stackHeight) + below);
@@ -787,10 +787,9 @@ export function LaunchWindow() {
 		allocated.height = granted.height;
 		lastSentHudContentRef.current = grantedContent;
 		window.electronAPI.setHudOverlaySize(granted.width, granted.height, grantedContent);
-	}, [below, isVertical, trayLayout, windowsHud]);
+	}, [below, isVertical, takeUiStarted, trayLayout, windowsHud]);
 
 	const hudResizeObserverRef = useRef<ResizeObserver | null>(null);
-	const previousTake = useRef(takeUiStarted);
 	const latestMeasure = useRef(measureHudSize);
 	const cancelGlide = useRef<(() => void) | undefined>(undefined);
 
@@ -798,11 +797,10 @@ export function LaunchWindow() {
 		latestMeasure.current = measureHudSize;
 		const controls = controlsRef.current;
 		if (previousTake.current !== takeUiStarted) {
-			previousTake.current = takeUiStarted;
 			window.clearTimeout(morphTimerRef.current);
 			cancelGlide.current?.();
-			shrinkLocked.current = false;
-			if (!takeUiStarted) measureHudSize(true);
+			if (!takeUiStarted) measureHudSize();
+			previousTake.current = takeUiStarted;
 			morphFreezeRef.current = true;
 			const bar = hudBarRef.current;
 			if (bar) hudResizeObserverRef.current?.unobserve(bar);
@@ -1960,10 +1958,7 @@ export function LaunchWindow() {
 
 				{(isPopoverOpen || hasNotices) && (
 					// column-reverse: first child sits closest to the bar.
-					<div
-						className={styles.hudAbove}
-						style={windowsHud ? { display: "contents" } : undefined}
-					>
+					<div className={styles.hudAbove} style={windowsHud ? { display: "contents" } : undefined}>
 						{sourceOpen && (
 							<div
 								ref={setPopoverEl}
