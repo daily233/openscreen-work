@@ -542,14 +542,18 @@ button:hover .recordDot {
 /* Animate only paint and hit testing. The measured stack retains its expanded
    dimensions, even at a shared monitor edge where sliding offscreen would leak. */
 .hudAnchor[data-edge] .hudBar {
-	transition: translate 180ms ease-out, clip-path 180ms ease-out, opacity 160ms, visibility 0s;
-	clip-path: inset(-10px);
+	transition:
+		translate 220ms cubic-bezier(0.22, 1, 0.36, 1),
+		scale 220ms cubic-bezier(0.22, 1, 0.36, 1),
+		opacity 220ms cubic-bezier(0.22, 1, 0.36, 1),
+		visibility 0s;
 }
 .hudAnchor[data-tucked] .hudBar {
 	visibility: hidden;
 	pointer-events: none;
+	scale: 0.96;
 	opacity: 0;
-	transition-delay: 0s, 0s, 0s, 180ms;
+	transition-delay: 0s, 0s, 0s, 220ms;
 }
 .hudGrip {
 	position: absolute;
@@ -567,8 +571,12 @@ button:hover .recordDot {
 		0 4px 18px -4px rgba(16, 185, 129, 0.28);
 	visibility: hidden;
 	opacity: 0;
+	transform: scale(0.92);
 	pointer-events: auto;
-	transition: opacity 140ms, visibility 0s 180ms;
+	transition:
+		opacity 200ms cubic-bezier(0.22, 1, 0.36, 1),
+		transform 220ms cubic-bezier(0.22, 1, 0.36, 1),
+		visibility 0s 220ms;
 }
 
 .hudGripBar {
@@ -589,6 +597,7 @@ button:hover .recordDot {
 .hudAnchor[data-tucked] .hudGrip {
 	visibility: visible;
 	opacity: 1;
+	transform: scale(1);
 	transition-delay: 0s;
 }
 .hudAnchor:is([data-edge="top"], [data-edge="bottom"]) .hudGrip {
@@ -616,19 +625,15 @@ button:hover .recordDot {
 
 .hudAnchor[data-tucked][data-edge="left"] .hudBar {
 	translate: -18px 0;
-	clip-path: inset(0 100% 0 18px);
 }
 .hudAnchor[data-tucked][data-edge="right"] .hudBar {
 	translate: 18px 0;
-	clip-path: inset(0 18px 0 100%);
 }
 .hudAnchor[data-tucked][data-edge="top"] .hudBar {
 	translate: 0 -18px;
-	clip-path: inset(18px 0 100%);
 }
 .hudAnchor[data-tucked][data-edge="bottom"] .hudBar {
 	translate: 0 18px;
-	clip-path: inset(100% 0 18px);
 }
 @media (prefers-reduced-motion: reduce) {
 	.hudAnchor[data-edge] .hudBar, .hudAnchor[data-edge] .hudGrip {
