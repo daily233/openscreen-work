@@ -2209,7 +2209,8 @@ export function registerIpcHandlers(
 			return;
 		}
 		if (appRecording || isWatchingWindowBounds(Number(handle))) return;
-		selectWindowHighlight();
+		// Hand the live frame back to the watcher without hiding it between samples.
+		if (highlightMode() !== "window") selectWindowHighlight();
 		watchWindowBounds(Number(handle));
 	}
 
@@ -3849,9 +3850,8 @@ export function registerIpcHandlers(
 	});
 
 	ipcMain.handle("stop-native-windows-recording", async (_, discard?: boolean) => {
-		// The take is ending, so the frame around the recorded window goes with it — before the
-		// stop handshake, which can take a second on a wedged helper.
-		hideWindowHighlight();
+		// Discard returns to the same selection, so keep its frame through the handshake.
+		if (!discard) hideWindowHighlight();
 		// The cursor goes back to normalising against the display, but an armed region stays armed:
 		// the frame is the only mark on screen of where the take was, and recording that same area
 		// again must not need a redrag. In region mode hideWindowHighlight() keeps the frame.
@@ -3889,6 +3889,7 @@ export function registerIpcHandlers(
 				// with "already running" against a process nobody can stop.
 				resetNativeWindowsCaptureState();
 				setAppRecording(false, (selectedSource || { name: "Screen" }).name);
+				syncHighlightToSelectedSource();
 			}
 		}
 
@@ -4050,6 +4051,7 @@ export function registerIpcHandlers(
 			resetNativeWindowsCaptureState();
 			const source = selectedSource || { name: "Screen" };
 			setAppRecording(false, source.name);
+			syncHighlightToSelectedSource();
 		}
 	});
 
@@ -4593,6 +4595,7 @@ export function registerIpcHandlers(
 			}
 
 			setAppRecording(recording, source.name);
+			if (!recording) syncHighlightToSelectedSource();
 			return { success: true };
 		},
 	);

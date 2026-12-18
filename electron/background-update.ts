@@ -1,6 +1,19 @@
 import type { UpdateOutcome } from "./auto-updater";
 import { UPDATES_DISABLED } from "./updates-disabled";
 
+export interface UpdateProgressState {
+	phase: "checking" | "downloading" | "verifying" | "installing" | "error";
+	mode: "hot" | "full";
+	currentVersion: string;
+	targetVersion: string;
+	percent: number;
+	transferred: number;
+	total: number;
+	bytesPerSecond: number;
+	message?: string;
+	error?: string;
+}
+
 // One behaviour, the one Codex and VS Code have: check in the background, download in the
 // background, then show an update button. Nothing installs until the user clicks it, so no update
 // ever interrupts a take, an export or an agent's `openscreen mcp` session on its own, and no

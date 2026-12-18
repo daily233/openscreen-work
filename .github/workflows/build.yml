@@ -84,6 +84,13 @@ jobs:
           $feed = Join-Path $installers[0].DirectoryName "latest.yml"
           if (!(Test-Path $feed)) { throw "Missing electron-builder update feed" }
           $assets = @($assets) + $feed
+          foreach ($name in @("hot-update-win-x64.json", "app-win-x64.asar.gz")) {
+            $asset = Join-Path $installers[0].DirectoryName $name
+            if (!(Test-Path -LiteralPath $asset -PathType Leaf)) {
+              throw "Missing Windows hot-update artifact: $name"
+            }
+            $assets += $asset
+          }
 
           if ($env:GITHUB_REF_TYPE -eq 'tag') {
             $tag = $env:GITHUB_REF_NAME

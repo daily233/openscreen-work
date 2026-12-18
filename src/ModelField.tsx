@@ -46,11 +46,9 @@ export function ModelField({
 		};
 	}, [base, key, refresh]);
 	return (
-		<div>
-			<div className="flex items-center gap-2">
-				<label htmlFor="model" className="mr-auto">
-					Model
-				</label>
+		<div className="snip-field">
+			<label htmlFor="model">Model</label>
+			<div className="snip-value">
 				<input
 					id="model"
 					placeholder="gpt-4o-mini"
@@ -61,7 +59,6 @@ export function ModelField({
 					<select
 						aria-label="可用模型"
 						title="选择模型"
-						className="w-8 rounded-md border border-slate-600 bg-slate-800 py-2"
 						value={models.includes(model) ? model : ""}
 						onChange={(e) => change(e.target.value)}
 					>

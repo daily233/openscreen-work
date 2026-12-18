@@ -756,6 +756,37 @@ describe("LaunchWindow record button", () => {
 		);
 	});
 
+	it("keeps the vertical record button centered through a take and clears the lift", async () => {
+		const view = renderLaunchWindow();
+		fireEvent.click(await screen.findByTestId("launch-tray-layout-button"));
+		const button = screen.getByTestId("launch-record-button");
+		const bar = button.closest("[data-tray-layout]") as HTMLElement;
+		const row = bar.firstElementChild as HTMLElement;
+		vi.stubGlobal("matchMedia", () => ({ matches: true }));
+		vi.spyOn(row, "offsetWidth", "get").mockReturnValue(60);
+		vi.spyOn(row, "offsetHeight", "get").mockImplementation(() =>
+			recorderState.value.recording ? 240 : 540,
+		);
+		vi.spyOn(bar, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 60, 60, 540));
+		vi.spyOn(row, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 360, 60, 240));
+		vi.spyOn(button, "getBoundingClientRect").mockImplementation(
+			() => new DOMRect(12, recorderState.value.recording ? 422 : 312, 36, 36),
+		);
+		fireEvent.pointerDown(button);
+		const setRecording = (recording: boolean) => {
+			recorderState.value.recording = recording;
+			view.rerender(
+				<TooltipProvider>
+					<LaunchWindow />
+				</TooltipProvider>,
+			);
+		};
+		setRecording(true);
+		expect(bar.style.marginBottom).toBe("110px");
+		setRecording(false);
+		expect(bar.style.marginBottom).toBe("");
+	});
+
 	// Radix measures from the small trigger, but the bar is what the eye sees: while recording, a
 	// vertical bar widens to fit the timer and the Pause button sits well inside its edge. The
 	// tooltip has to clear the bar, or it overlaps it.

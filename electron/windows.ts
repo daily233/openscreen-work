@@ -1,6 +1,7 @@
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { app, BrowserWindow, ipcMain, screen } from "electron";
+import type { UpdateProgressState } from "./background-update";
 import {
 	fitEditorRect,
 	loadEditorWindowState,
@@ -1041,6 +1042,65 @@ export function createNotesWindow(): BrowserWindow {
 	}
 
 	return win;
+}
+
+let progressWindow: BrowserWindow | null = null;
+let progressState: UpdateProgressState | null = null;
+
+export function getUpdateProgressState() {
+	return progressState;
+}
+
+export function sendUpdateProgressState(state: UpdateProgressState) {
+	progressState = state;
+	if (progressWindow && !progressWindow.isDestroyed())
+		progressWindow.webContents.send("update-progress-state", state);
+}
+
+export function closeUpdateProgressWindow() {
+	progressWindow?.close();
+}
+
+export function openUpdateProgressWindow(initialState: UpdateProgressState) {
+	sendUpdateProgressState(initialState);
+	if (progressWindow && !progressWindow.isDestroyed()) {
+		progressWindow.show();
+		return;
+	}
+	const { workArea } = screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
+	const width = 424;
+	const height = 212;
+	const win = new BrowserWindow({
+		width,
+		height,
+		x: workArea.x + Math.round((workArea.width - width) / 2),
+		y: workArea.y + Math.round((workArea.height - height) / 2),
+		frame: false,
+		transparent: true,
+		resizable: false,
+		maximizable: false,
+		minimizable: true,
+		alwaysOnTop: true,
+		hasShadow: false,
+		backgroundColor: "#00000000",
+		show: false,
+		webPreferences: {
+			preload: path.join(__dirname, "preload.mjs"),
+			additionalArguments: [ASSET_BASE_URL_ARG],
+		},
+	});
+	progressWindow = win;
+	win.once("closed", () => {
+		if (progressWindow === win) progressWindow = null;
+	});
+	win.once("ready-to-show", () => {
+		if (progressWindow !== win) return;
+		win.show();
+		if (progressState) sendUpdateProgressState(progressState);
+	});
+	const windowType = "update-progress";
+	if (VITE_DEV_SERVER_URL) win.loadURL(`${VITE_DEV_SERVER_URL}?windowType=${windowType}`);
+	else win.loadFile(path.join(RENDERER_DIST, "index.html"), { query: { windowType } });
 }
 
 /** A hidden window running one of the CLI runners (src/cli/): `openscreen <command>`, or a

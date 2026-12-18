@@ -164,6 +164,7 @@ export type SnipMode = "pin" | "settings" | "pin-toolbar";
 export interface SnipState {
 	mode: SnipMode;
 	image?: string;
+	pinText?: string;
 	config?: Preferences;
 }
 export type SnipInkState = {

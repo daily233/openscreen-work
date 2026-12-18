@@ -1,5 +1,20 @@
+import { spawnSync } from "node:child_process";
+import type { ProgressInfo } from "builder-util-runtime";
+import { app } from "electron";
+import type { HotUpdateManifest, StagedHotUpdate } from "./hot-updater";
+import { type InstallChannel, ownsItsUpdates } from "./install-channel";
 import { defaults, type Preferences, releaseMirrors } from "./snipCore";
 import { compareVersions } from "./update-checker";
+
+let pendingHotUpdate: { manifest: HotUpdateManifest; mirrorIndex: number } | null = null;
+let stagedHotUpdate: StagedHotUpdate | null = null;
+let generation = 0;
+
+export function getActiveUpdateMode(): "hot" | "full" {
+	return pendingHotUpdate || stagedHotUpdate ? "hot" : "full";
+}
+
+export const activeUpdateMode = getActiveUpdateMode;
 
 let installerSource: number | undefined;
 export const rollingWindows = process.platform === "win32" && process.arch === "x64";
@@ -14,11 +29,6 @@ export const updatePreferences: Preferences = { ...defaults };
 // the Rust compositor addon, the ffmpeg libraries and the whisper binaries all ship inside the
 // bundle and come along. What does NOT come along is anything under userData — recordings,
 // projects, and the ~500 MB STT model — which is exactly what we want.
-
-import { spawnSync } from "node:child_process";
-import type { ProgressInfo } from "builder-util-runtime";
-import { app } from "electron";
-import { type InstallChannel, ownsItsUpdates } from "./install-channel";
 
 export type UpdateOutcome =
 	| { kind: "unsupported" }
@@ -68,6 +78,8 @@ async function getUpdater() {
 /** Is an update available, and can this install apply it itself? */
 export async function checkForSelfUpdate(channel: InstallChannel): Promise<UpdateOutcome> {
 	if (!ownsItsUpdates(channel) || !app.isPackaged) return { kind: "unsupported" };
+	const check = ++generation;
+	pendingHotUpdate = null;
 	try {
 		const autoUpdater = await getUpdater();
 		if (rollingWindows) {
@@ -87,6 +99,20 @@ export async function checkForSelfUpdate(channel: InstallChannel): Promise<Updat
 			compareVersions(version, app.getVersion()) <= 0
 		)
 			return { kind: "current" };
+		if (rollingWindows && stagedHotUpdate?.version !== version) {
+			let candidate = null;
+			try {
+				const { probeHotUpdate } = await import("./hot-updater");
+				const result = await probeHotUpdate(updatePreferences, app.getVersion());
+				if (result.eligible && result.manifest.version === version) candidate = result;
+			} catch (error) {
+				console.warn("[updates] hot update unavailable", error);
+			}
+			if (check === generation) {
+				stagedHotUpdate = null;
+				pendingHotUpdate = candidate;
+			}
+		}
 		return { kind: "downloaded", version };
 	} catch (error) {
 		// A missing or malformed feed is the expected failure on any release published before
@@ -120,12 +146,39 @@ async function downloadInstaller(autoUpdater: Awaited<ReturnType<typeof getUpdat
 /** Download the pending update. Separate from the check so the user approves the transfer. */
 export async function downloadSelfUpdate(
 	onProgress?: (progress: ProgressInfo) => void,
+	onPhase?: (phase: "downloading" | "verifying") => void,
 ): Promise<UpdateOutcome> {
 	try {
+		const pending = pendingHotUpdate;
+		if (stagedHotUpdate) return { kind: "downloaded", version: stagedHotUpdate.version };
+		if (pending) {
+			try {
+				const { downloadHotUpdate } = await import("./hot-updater");
+				let previous = 0;
+				stagedHotUpdate = await downloadHotUpdate(
+					pending.manifest,
+					updatePreferences,
+					pending.mirrorIndex,
+					(progress) => {
+						const delta = progress.transferred - previous;
+						previous = progress.transferred;
+						onProgress?.({ ...progress, delta });
+					},
+					onPhase,
+				);
+				return { kind: "downloaded", version: stagedHotUpdate.version };
+			} catch (error) {
+				console.warn("[updates] falling back to installer", error);
+				pendingHotUpdate = null;
+				stagedHotUpdate = null;
+			}
+		}
+		onPhase?.("downloading");
 		const updater = await getUpdater();
 		if (onProgress) updater.on("download-progress", onProgress);
 		try {
 			await downloadInstaller(updater);
+			onPhase?.("verifying");
 		} finally {
 			if (onProgress) updater.removeListener("download-progress", onProgress);
 		}
@@ -178,6 +231,18 @@ export function installsSilently(
 
 /** Hand over to the installer. Callers MUST have checked `blockedFromInstalling`. */
 export async function installSelfUpdate(canInstall: () => boolean = () => true): Promise<void> {
+	if (stagedHotUpdate) {
+		try {
+			const { applyStagedHotUpdate } = await import("./hot-updater");
+			await applyStagedHotUpdate(stagedHotUpdate, canInstall);
+			return;
+		} catch (error) {
+			console.warn("[updates] hot install failed", error);
+			stagedHotUpdate = null;
+			pendingHotUpdate = null;
+			throw error;
+		}
+	}
 	const autoUpdater = await getUpdater();
 	let silent = true;
 	if (process.platform === "win32") {

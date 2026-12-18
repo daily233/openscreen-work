@@ -26,6 +26,7 @@ import {
 	blockedFromInstalling,
 	checkForSelfUpdate,
 	downloadSelfUpdate,
+	getActiveUpdateMode,
 	installSelfUpdate,
 	rollingWindows,
 	type UpdateOutcome,
@@ -38,6 +39,7 @@ import {
 	runUnblockedDownloadAndInstall,
 	shouldStartBackgroundUpdateTimer,
 	type UpdateBadge,
+	type UpdateProgressState,
 } from "./background-update";
 import { parseCliArgs } from "./cli/args";
 import { runCli } from "./cli/cliMain";
@@ -84,11 +86,15 @@ import { checkLatestRelease } from "./update-checker";
 import { configureWaylandSupport } from "./wayland";
 import { loadArmedRegion, prewarmWindowHighlight } from "./windowHighlight";
 import {
+	closeUpdateProgressWindow,
 	createCountdownOverlayWindow,
 	createEditorWindow,
 	createHudOverlayWindow,
 	createNotesWindow,
 	createSourceSelectorWindow,
+	getUpdateProgressState,
+	openUpdateProgressWindow,
+	sendUpdateProgressState,
 } from "./windows";
 import { isWindowsUpdatePending } from "./windows-update";
 
@@ -719,50 +725,80 @@ async function installWhenReady() {
 	if (blocked) await showBlockedInstall(blocked);
 }
 
-async function downloadAndInstall(latestVersion: string) {
-	const result = await runUnblockedDownloadAndInstall({
-		download: downloadSelfUpdate,
-		blocked: installBlock,
-		confirmRestart: async () => {
-			const restart = await showMessageBox({
-				type: "info",
-				title: PRODUCT_NAME,
-				message: mainT("common", "updates.readyToInstall", { latestVersion }),
-				buttons: [
-					mainT("common", "actions.restartNow") || "Restart Now",
-					mainT("common", "actions.cancel") || "Cancel",
-				],
-				defaultId: 0,
-				cancelId: 1,
-			});
-			return restart.response;
-		},
-		install: installWhenReady,
-	});
-	if (result.status === "failed") {
-		const answer = await showMessageBox({
-			buttons: ["打开 Release 页面", "取消"],
-			cancelId: 1,
-			type: "error",
-			title: PRODUCT_NAME,
-			// Not `updates.failed`: the CHECK succeeded — that is how we got here — and telling
-			// the user we could not check for updates sends them looking in the wrong place.
-			message: mainT("common", "updates.downloadFailed"),
-			detail: result.error.message,
+async function downloadAndInstall(latestVersion: string, ready = false) {
+	let state: UpdateProgressState = {
+		currentVersion: app.getVersion(),
+		targetVersion: latestVersion,
+		mode: getActiveUpdateMode(),
+		phase: ready ? "installing" : "checking",
+		percent: ready ? 100 : -1,
+		transferred: 0,
+		total: 0,
+		bytesPerSecond: 0,
+	};
+	function report(change: Partial<UpdateProgressState>) {
+		state = { ...state, ...change, mode: getActiveUpdateMode() };
+		sendUpdateProgressState(state);
+	}
+	async function install() {
+		openUpdateProgressWindow({ ...state, phase: "installing", percent: 100 });
+		await new Promise((resolve) => setTimeout(resolve, 350));
+		await installWhenReady();
+		closeUpdateProgressWindow();
+	}
+	try {
+		if (ready) {
+			await install();
+			return;
+		}
+		openUpdateProgressWindow(state);
+		const result = await runUnblockedDownloadAndInstall({
+			download: () =>
+				downloadSelfUpdate(
+					({ percent, transferred, total, bytesPerSecond }) =>
+						report({ percent, transferred, total, bytesPerSecond }),
+					(phase) => {
+						if (phase === "downloading") {
+							report({ phase, percent: -1, transferred: 0, total: 0, bytesPerSecond: 0 });
+						} else {
+							report({ phase, percent: 100, bytesPerSecond: 0 });
+						}
+					},
+				),
+			blocked: installBlock,
+			confirmRestart: async () => {
+				closeUpdateProgressWindow();
+				setUpdateBadge({ state: "ready", version: latestVersion });
+				const restart = await showMessageBox({
+					type: "info",
+					title: PRODUCT_NAME,
+					message: mainT("common", "updates.readyToInstall", { latestVersion }),
+					buttons: [
+						mainT("common", "actions.restartNow") || "Restart Now",
+						mainT("common", "actions.cancel") || "Cancel",
+					],
+					defaultId: 0,
+					cancelId: 1,
+				});
+				return restart.response;
+			},
+			install,
 		});
-		if (answer.response === 0)
-			await shell.openExternal(
-				rollingWindows ? rollingRelease : "https://github.com/daily233/openscreen-work/releases",
-			);
-		return;
-	}
-	// Downloaded, then left for later: the button now restarts straight into it.
-	if (result.status === "blocked" || result.status === "cancelled") {
-		setUpdateBadge({ state: "ready", version: latestVersion });
-	}
-	if (result.status === "blocked") {
-		const blocked = installBlock();
-		if (blocked) await showBlockedInstall(blocked);
+		if (result.status === "failed") throw result.error;
+		if (result.status !== "installed") closeUpdateProgressWindow();
+		if (result.status === "blocked") {
+			setUpdateBadge({ state: "ready", version: latestVersion });
+			const blocked = installBlock();
+			if (blocked) await showBlockedInstall(blocked);
+		}
+	} catch (error) {
+		setUpdateBadge({ state: "available", version: latestVersion });
+		openUpdateProgressWindow({
+			...state,
+			mode: getActiveUpdateMode(),
+			phase: "error",
+			error: error instanceof Error ? error.message : String(error),
+		});
 	}
 }
 
@@ -842,7 +878,7 @@ async function runBackgroundUpdateCheck() {
  *  live CLI run does not stop it; a take or a translocated Mac does, with the dialog that says why. */
 async function applyUpdate() {
 	const badge = updateBadge;
-	if (!badge || applyUpdateInFlight) return;
+	if (!badge || applyUpdateInFlight || updateCheckInFlight || isWindowsUpdatePending()) return;
 	applyUpdateInFlight = true;
 	try {
 		if (updateReleasePage) {
@@ -853,8 +889,7 @@ async function applyUpdate() {
 		// only be refused once it had finished.
 		const blocked = installBlock();
 		if (blocked) await showBlockedInstall(blocked);
-		else if (badge.state === "available") await downloadAndInstall(badge.version);
-		else await installWhenReady();
+		else await downloadAndInstall(badge.version, badge.state === "ready");
 	} finally {
 		applyUpdateInFlight = false;
 	}
@@ -904,7 +939,7 @@ async function probeSelfUpdate(): Promise<UpdateOutcome> {
 }
 
 async function checkForUpdates(onVerdict?: () => void) {
-	if (updateCheckInFlight) {
+	if (updateCheckInFlight || applyUpdateInFlight || isWindowsUpdatePending()) {
 		// Another check owns the dialogs; this caller has nothing left to wait for.
 		onVerdict?.();
 		return;
@@ -1445,6 +1480,11 @@ appReady?.then(async () => {
 	// The update button. Pushed as `update-badge-changed`; this is for a window that mounts later.
 	ipcMain.handle("get-update-badge", () => updateBadge);
 	ipcMain.handle("get-hud-update-status", () => hudUpdateStatus);
+	ipcMain.handle("get-update-progress-state", () => getUpdateProgressState());
+	ipcMain.handle("close-update-progress-window", () => closeUpdateProgressWindow());
+	ipcMain.handle("retry-update-from-progress", () => {
+		if (getUpdateProgressState()?.phase === "error") runApplyUpdate();
+	});
 	ipcMain.handle("check-for-hud-update", () => runBackgroundUpdateCheck());
 	// Returns at once: whatever follows the click is a native dialog or a quit, owned by this side.
 	ipcMain.handle("apply-update", () => {

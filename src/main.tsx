@@ -26,6 +26,7 @@ if (
 	windowType === "countdown-overlay" ||
 	windowType === "window-highlight" ||
 	windowType === "region-picker" ||
+	windowType === "update-progress" ||
 	windowType === "pin-toolbar"
 ) {
 	document.body.style.background = "transparent";
