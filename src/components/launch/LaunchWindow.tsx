@@ -142,9 +142,10 @@ function HudStrip({
 		<>
 			{items.map(({ item, key }, index) => {
 				const orienting = !taking && orientSeq > 0;
-				if (index === center) {
+				const orient = orienting && item.type === HudTrayLayoutButton;
+				if (index === center || orient) {
 					return (
-						<div key="record" className="flex items-center">
+						<div key={orient ? "orient" : "record"} className="flex items-center">
 							{item}
 						</div>
 					);
@@ -203,12 +204,11 @@ function recordFrame(controls: HTMLElement | null) {
 	if (!button) return;
 	const rect = button.getBoundingClientRect();
 	if (!rect.width || !rect.height) return;
-	const { backgroundColor, boxShadow } = getComputedStyle(button);
+	const { backgroundColor } = getComputedStyle(button);
 	return {
 		button,
 		rect,
 		backgroundColor,
-		boxShadow,
 		timer: button.querySelector("[data-hud-timer]")?.textContent ?? "",
 	};
 }
@@ -292,8 +292,13 @@ function animateCapsuleSpring(
 	return clear;
 }
 
-function glideRecord(from: ReturnType<typeof recordFrame>, controls: HTMLElement, taking: boolean) {
-	const to = recordFrame(controls);
+function glideRecord(
+	from: ReturnType<typeof recordFrame>,
+	to: ReturnType<typeof recordFrame>,
+	controls: HTMLElement,
+	taking: boolean,
+	verticalBottomShift: number,
+) {
 	const bar = controls.parentElement;
 	if (!from || !to || !bar) return;
 	if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
@@ -307,7 +312,7 @@ function glideRecord(from: ReturnType<typeof recordFrame>, controls: HTMLElement
 	const left = vertical
 		? cap.left + (cap.width - to.rect.width) / 2
 		: cap.left + (cap.width - targetWidth) / 2 + to.rect.left - row.left;
-	const top = cap.bottom - targetHeight + to.rect.top - row.top;
+	const top = cap.bottom - verticalBottomShift - targetHeight + to.rect.top - row.top;
 	const hero = document.createElement("div");
 	hero.setAttribute("aria-hidden", "true");
 	hero.className = "fixed pointer-events-none overflow-hidden rounded-full text-white";
@@ -317,7 +322,6 @@ function glideRecord(from: ReturnType<typeof recordFrame>, controls: HTMLElement
 		top: `calc(100% + ${top - window.innerHeight}px)`,
 		borderRadius: "9999px",
 		backgroundColor: to.backgroundColor,
-		boxShadow: to.boxShadow,
 	});
 	const dot = document.createElement("span");
 	dot.className = "absolute rounded-full bg-[#f43f5e]";
@@ -344,31 +348,36 @@ function glideRecord(from: ReturnType<typeof recordFrame>, controls: HTMLElement
 		const active = taking ? p : 1 - p;
 		const width = from.rect.width + (to.rect.width - from.rect.width) * p;
 		const height = from.rect.height + (to.rect.height - from.rect.height) * p;
-		const size = 14 - 4 * active;
+		const size = 12.5 - 2.5 * active;
+		const idleOffset = (36 - 12.5) / 2;
+		const ringT = Math.min(1, Math.max(0, active));
+		const haloAlpha = (0.18 * ringT).toFixed(3);
 		hero.style.width = `${width}px`;
 		hero.style.height = `${height}px`;
 		hero.style.transform = `translate(${dx * (1 - p)}px, ${dy * (1 - p)}px)`;
 		hero.style.backgroundColor = `color-mix(in srgb, ${from.backgroundColor}, ${to.backgroundColor} ${p * 100}%)`;
-		hero.style.boxShadow = p < 0.5 ? from.boxShadow : to.boxShadow;
+		hero.style.boxShadow =
+			ringT <= 0.001
+				? "none"
+				: `0 0 0 ${(2 * ringT).toFixed(2)}px rgba(248, 113, 113, ${ringT.toFixed(3)}), ` +
+					`0 0 0 ${(4 * ringT).toFixed(2)}px rgba(248, 113, 113, ${haloAlpha})`;
 		dot.style.width = `${size}px`;
 		dot.style.height = `${size}px`;
-		dot.style.left = vertical ? `${(width - size) / 2}px` : `${11 + active}px`;
-		dot.style.top = vertical ? `${11 - 5 * active}px` : `${(height - size) / 2}px`;
+		dot.style.left = vertical
+			? `${(width - size) / 2}px`
+			: `${idleOffset + (12 - idleOffset) * active}px`;
+		dot.style.top = vertical
+			? `${idleOffset + (6 - idleOffset) * active}px`
+			: `${(height - size) / 2}px`;
 		timer.style.opacity = String(active);
 		timer.style.transform = `translate${vertical ? "Y" : "X"}(${-4 * (1 - active)}px)`;
 	};
 	paint(0);
-	return {
-		paint,
-		finish: () => {
-			to.button.style.visibility = "";
-			requestAnimationFrame(() => hero.remove());
-		},
-		cancel: () => {
-			to.button.style.visibility = "";
-			hero.remove();
-		},
+	const finish = () => {
+		to.button.style.visibility = "";
+		hero.remove();
 	};
+	return { paint, finish, cancel: finish };
 }
 
 /** Launches the floating recording HUD and its recorder controls. */
@@ -716,6 +725,7 @@ export function LaunchWindow() {
 	const [orientSeq, setOrientSeq] = useState(0);
 	const cancelSpring = useRef<(() => void) | undefined>(undefined);
 	const recordRef = useRef<ReturnType<typeof recordFrame>>(undefined);
+	const verticalRecLiftRef = useRef(0);
 
 	const captureBarDims = useCallback(() => {
 		const controls = controlsRef.current;
@@ -822,9 +832,14 @@ export function LaunchWindow() {
 			const anchorRect = anchorEl?.getBoundingClientRect();
 			const stackRect = anchorRect?.width && anchorRect.height ? anchorRect : barRect;
 			const expanding = previousTake.current && !takeUiStartedRef.current;
+			// The flex anchor includes the bottom margin. Count it once in the idle footprint
+			// and exclude it when predicting the expanded bar before the return spring.
+			const lift = isVertical ? verticalRecLiftRef.current : 0;
 			const stackHeight = expanding
-				? Math.max(0, stackRect.height - barRect.height) + barHeight
-				: stackRect.height || barHeight;
+				? Math.max(0, stackRect.height - barRect.height - lift) + barHeight
+				: stackRect === barRect
+					? barHeight + lift
+					: stackRect.height;
 			const stackWidth = expanding
 				? Math.max(stackRect.width, barWidth)
 				: stackRect.width || barWidth;
@@ -892,6 +907,8 @@ export function LaunchWindow() {
 		takeUiStartedRef.current = takeUiStarted;
 		if (prevTrayLayoutRef.current !== trayLayout) {
 			cancelSpring.current?.();
+			verticalRecLiftRef.current = 0;
+			if (hudBarRef.current) hudBarRef.current.style.marginBottom = "";
 			prevTrayLayoutRef.current = trayLayout;
 		}
 		latestMeasure.current = measureHudSize;
@@ -914,9 +931,23 @@ export function LaunchWindow() {
 					w: Math.ceil(controls.offsetWidth),
 					h: Math.ceil(controls.offsetHeight),
 				};
+				const fromRecord = recordRef.current;
+				const toRecord = recordFrame(controls);
+				const startLift = verticalRecLiftRef.current;
+				let lift = 0;
+				if (isVertical && takeUiStarted && fromRecord && toRecord) {
+					const cap = bar.getBoundingClientRect();
+					const row = controls.getBoundingClientRect();
+					const idleCenter = fromRecord.rect.top + fromRecord.rect.height / 2;
+					const recCenter = toRecord.rect.top - row.top + toRecord.rect.height / 2;
+					const rawLift = Math.round(cap.bottom - (idleCenter + to.h - recCenter));
+					lift = Math.max(0, Math.min(rawLift, Math.max(0, Math.round(from.h - to.h))));
+				}
+				const shift = lift - startLift;
+				verticalRecLiftRef.current = lift;
 				morphFreezeRef.current = true;
 				hudResizeObserverRef.current?.unobserve(bar);
-				const glide = glideRecord(recordRef.current, controls, takeUiStarted);
+				const glide = glideRecord(fromRecord, toRecord, controls, takeUiStarted, shift);
 				cancelGlide.current = glide?.cancel;
 				cancelSpring.current = animateCapsuleSpring(
 					bar,
@@ -925,6 +956,7 @@ export function LaunchWindow() {
 					() => {
 						if (!morphFreezeRef.current) return;
 						morphFreezeRef.current = false;
+						bar.style.marginBottom = lift > 0 ? `${lift}px` : "";
 						glide?.finish();
 						cancelGlide.current = undefined;
 						const current = hudBarRef.current;
@@ -932,7 +964,12 @@ export function LaunchWindow() {
 						latestMeasure.current();
 						recordRef.current = recordFrame(controlsRef.current);
 					},
-					glide?.paint,
+					(p) => {
+						if (isVertical) {
+							bar.style.marginBottom = `${(startLift + shift * p).toFixed(2)}px`;
+						}
+						glide?.paint(p);
+					},
 				);
 			}
 		}
@@ -943,11 +980,14 @@ export function LaunchWindow() {
 	});
 
 	useLayoutEffect(() => {
+		const bar = hudBarRef.current;
 		return () => {
 			cancelOrientation.current?.();
 			morphFreezeRef.current = false;
 			cancelSpring.current?.();
 			cancelGlide.current?.();
+			verticalRecLiftRef.current = 0;
+			if (bar) bar.style.marginBottom = "";
 		};
 	}, []);
 
@@ -1568,9 +1608,10 @@ export function LaunchWindow() {
 		anchor.style.flexDirection = topAnchored ? "column" : "column-reverse";
 		const old = button.getBoundingClientRect();
 		const cx = curRect.left + curRect.width / 2;
-		const cy = topAnchored ? curRect.top + 26 : curRect.bottom - 26;
-		const dx = isVertical ? 0 : old.left + old.width / 2 - cx;
-		const dy = isVertical ? old.top + old.height / 2 - cy : 0;
+		const circleHalf = 26;
+		const cy = topAnchored ? curRect.top + circleHalf : curRect.bottom - circleHalf;
+		const dx = old.left + old.width / 2 - cx;
+		const dy = old.top + old.height / 2 - cy;
 		const angle = isVertical ? -90 : 90;
 		const circle = { w: 52, h: 52 };
 		const hero = document.createElement("div");
@@ -1580,8 +1621,8 @@ export function LaunchWindow() {
 			width: `${heroW}px`,
 			height: `${heroH}px`,
 			marginLeft: `${-heroW / 2}px`,
-			top: topAnchored ? "26px" : "auto",
-			bottom: topAnchored ? "auto" : "26px",
+			top: topAnchored ? `${circleHalf}px` : "auto",
+			bottom: topAnchored ? "auto" : `${circleHalf}px`,
 			marginTop: topAnchored ? `${-heroH / 2}px` : "0",
 			marginBottom: topAnchored ? "0" : `${-heroH / 2}px`,
 			color: getComputedStyle(button).color,
@@ -1609,6 +1650,7 @@ export function LaunchWindow() {
 			stop?.();
 			for (const fade of fades) fade.cancel();
 			activeButton.style.visibility = "";
+			hero.remove();
 			bar.style.width = "";
 			bar.style.height = "";
 			const settled = bar.getBoundingClientRect();
@@ -1620,8 +1662,6 @@ export function LaunchWindow() {
 				anchor.style.top = "";
 				anchor.style.flexDirection = "";
 			};
-			if (complete) requestAnimationFrame(() => hero.remove());
-			else hero.remove();
 			morphFreezeRef.current = false;
 			const current = hudBarRef.current;
 			if (!complete || !current) unpin();
@@ -1668,6 +1708,7 @@ export function LaunchWindow() {
 			}
 			activeButton = target;
 			target.style.visibility = "hidden";
+			hero.style.color = getComputedStyle(target).color;
 			hero.replaceChildren();
 			for (const child of target.children) hero.append(child.cloneNode(true));
 			paint(0, 0, 0, 1);
@@ -1682,14 +1723,17 @@ export function LaunchWindow() {
 				y += node.offsetTop;
 				node = node.offsetParent instanceof HTMLElement ? node.offsetParent : null;
 			}
-			const targetDx = isVertical ? x - targetW / 2 : 0;
-			const targetDy = isVertical ? 0 : y - (topAnchored ? 26 : targetH - 26);
+			const targetDx = x - targetW / 2;
+			const targetDy = topAnchored ? y - circleHalf : y - targetH + circleHalf;
 			stop = animateCapsuleSpring(
 				bar,
 				circle,
 				{ w: targetW, h: targetH },
 				() => cleanup(true),
-				(p) => paint(targetDx * p, targetDy * p, 0, 1 - p),
+				(p) => {
+					if (p === 1) paint(targetDx, targetDy, 0, 0);
+					else paint(targetDx * p, targetDy * p, 0, 1 - p);
+				},
 				{ k: 540, c: 45, m: 0.9, tol: 0.35, vTol: 2 },
 			);
 		};

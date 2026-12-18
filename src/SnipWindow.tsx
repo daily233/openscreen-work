@@ -1,4 +1,4 @@
-import { Eye, EyeOff } from "lucide-react";
+import { Eye, EyeOff, X } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import type { Preferences, SnipCommand, SnipState } from "../electron/snipCore";
 import "./snip.css";
@@ -6,14 +6,13 @@ import { PinWindow } from "./components/launch/PinWindow";
 import { ModelField } from "./ModelField";
 
 const send = (command: SnipCommand) => window.electronAPI.snip(command);
-const fields: [keyof Preferences, string, string][] = [
-	["shortcut", "截屏快捷键", "F1 或 Alt+Shift+A"],
-	["pinShortcut", "贴图快捷键", "F3"],
-	["base", "Base URL", "https://api.openai.com/v1"],
-	["key", "API Key", "可选"],
-	["model", "Model", "gpt-4o-mini"],
-	["token", "GitHub Token", "私有仓库只读 Token（直连）"],
-];
+const fields = {
+	shortcut: ["截屏快捷键", "F1 或 Alt+Shift+A"],
+	pinShortcut: ["贴图快捷键", "F3"],
+	base: ["Base URL", "https://api.openai.com/v1"],
+	key: ["API Key", "可选"],
+	token: ["GitHub Token", "私有仓库只读 Token（直连）"],
+} as const;
 export function SnipWindow() {
 	const [state, setState] = useState<SnipState>();
 	const [config, setConfig] = useState<Preferences>();
@@ -36,71 +35,101 @@ export function SnipWindow() {
 		window.addEventListener("keydown", handleEscape);
 		return () => window.removeEventListener("keydown", handleEscape);
 	}, [state?.mode]);
-	if (state?.mode === "pin" && state.image) return <PinWindow image={state.image} />;
+	if (state?.mode === "pin" && (state.image || state.pinText)) {
+		return <PinWindow image={state.image ?? ""} text={state.pinText} />;
+	}
 	if (!config) return status ? <p role="alert">{status}</p> : null;
-	return (
-		<main className="snip">
-			<header>
-				截屏设置
-				<button type="button" onClick={() => void send({ action: "close" })}>
-					关闭
-				</button>
-			</header>
-
-			{fields.map(([key, label, placeholder]) =>
-				key === "model" ? (
-					<ModelField
-						key={key}
-						config={config}
-						change={(model) => setConfig({ ...config, model })}
+	const close = () => void send({ action: "close" });
+	const field = (key: keyof typeof fields) => {
+		const [label, placeholder] = fields[key];
+		const secret = key === "key" || key === "token";
+		return (
+			<div className="snip-field">
+				<label htmlFor={key}>{label}</label>
+				<div className="snip-value">
+					<input
+						id={key}
+						type={secret && !visible[key] ? "password" : "text"}
+						value={config[key]}
+						placeholder={placeholder}
+						onChange={(e) =>
+							setConfig({
+								...config,
+								[key]: key === "key" ? e.target.value : e.target.value.trim(),
+							})
+						}
 					/>
-				) : (
-					<div key={key} className="snip-field">
-						<label htmlFor={key}>{label}</label>
-						<div className="snip-value">
-							<input
-								id={key}
-								type={(key === "key" || key === "token") && !visible[key] ? "password" : "text"}
-								value={config[key]}
-								placeholder={placeholder}
+					{secret && (
+						<button
+							type="button"
+							aria-label={`${visible[key] ? "隐藏" : "显示"} ${label}`}
+							onClick={() => setVisible((old) => ({ ...old, [key]: !old[key] }))}
+						>
+							{visible[key] ? <EyeOff size={16} /> : <Eye size={16} />}
+						</button>
+					)}
+				</div>
+			</div>
+		);
+	};
+	return (
+		<div className="snip-shell">
+			<main className="snip">
+				<header className="snip-header">
+					截屏设置
+					<button type="button" aria-label="关闭" title="关闭" onClick={close}>
+						<X size={16} />
+					</button>
+				</header>
+				<div className="snip-body">
+					<section className="snip-card">
+						<h2>快捷键</h2>
+						{field("shortcut")}
+						{field("pinShortcut")}
+					</section>
+					<section className="snip-card">
+						<h2>翻译与 AI 接口</h2>
+						<div className="snip-field">
+							<label htmlFor="engine">翻译引擎</label>
+							<select
+								id="engine"
+								aria-label="翻译引擎"
+								value={config.engine ?? (config.base && config.model ? "ai" : "fast")}
 								onChange={(e) =>
-									setConfig({
-										...config,
-										[key]: key === "key" ? e.target.value : e.target.value.trim(),
-									})
+									setConfig({ ...config, engine: e.target.value === "ai" ? "ai" : "fast" })
 								}
-							/>
-							{(key === "key" || key === "token") && (
-								<button
-									type="button"
-									aria-label={`${visible[key] ? "隐藏" : "显示"} ${label}`}
-									onClick={() => setVisible((old) => ({ ...old, [key]: !old[key] }))}
-								>
-									{visible[key] ? <EyeOff size={16} /> : <Eye size={16} />}
-								</button>
-							)}
+							>
+								<option value="fast">极速翻译</option>
+								<option value="ai">AI 精翻</option>
+							</select>
 						</div>
-					</div>
-				),
-			)}
-			<p>
-				OCR 在 Windows 本机运行。极速翻译优先使用微软，失败时依次尝试 Google 和 MyMemory。AI
-				精翻使用自定义接口。
-				<select
-					aria-label="翻译引擎"
-					value={config.engine ?? (config.base && config.model ? "ai" : "fast")}
-					onChange={(e) =>
-						setConfig({ ...config, engine: e.target.value === "ai" ? "ai" : "fast" })
-					}
-				>
-					<option value="fast">极速翻译</option>
-					<option value="ai">AI 精翻</option>
-				</select>
-			</p>
-			<button type="button" onClick={() => void send({ action: "configure", config }).catch(fail)}>
-				保存设置
-			</button>
-			{status && <p role="status">{status}</p>}
-		</main>
+						{field("base")}
+						{field("key")}
+						<ModelField config={config} change={(model) => setConfig({ ...config, model })} />
+						<p>
+							OCR 在 Windows 本机运行。极速翻译优先使用微软，失败时依次尝试 Google 和 MyMemory。AI
+							精翻使用自定义接口。
+						</p>
+					</section>
+					<section className="snip-card">
+						<h2>更新与同步</h2>
+						{field("token")}
+					</section>
+				</div>
+				<footer className="snip-footer">
+					{status && <p role="status">{status}</p>}
+					<button type="button" onClick={close}>
+						取消
+					</button>
+					<button
+						className="snip-save"
+						type="button"
+						onClick={() => void send({ action: "configure", config }).catch(fail)}
+					>
+						保存设置
+					</button>
+				</footer>
+			</main>
+		</div>
 	);
 }

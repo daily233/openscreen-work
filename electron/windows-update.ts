@@ -30,14 +30,28 @@ export async function installWindowsUpdate(
 		if (!installerPath) throw new Error("No downloaded Windows update installer");
 		// No await between this late readiness check and disabling the current windows.
 		if (!canInstall()) return;
-		handedOver = await elevateInstaller(installerPath);
+		// Pin the confirmed machine copy even if an HKCU install appears during UAC.
+		const args = [installerPath, "--updated", "/S", "--force-run", "/allusers"];
+		handedOver = await elevateInstaller(args);
 	} finally {
 		// An accepted handoff remains pending through asynchronous before-quit cleanup.
 		if (!handedOver) updatePending = false;
 	}
 }
 
-async function elevateInstaller(installerPath: string): Promise<boolean> {
+export async function runWindowsHandoff(args: string[]): Promise<boolean> {
+	assertWindowsUpdateIdle();
+	updatePending = true;
+	let handedOver = false;
+	try {
+		handedOver = await elevateInstaller(args);
+		return handedOver;
+	} finally {
+		if (!handedOver) updatePending = false;
+	}
+}
+
+async function elevateInstaller(args: string[]): Promise<boolean> {
 	const windows = BrowserWindow.getAllWindows().map((window) => ({
 		window,
 		enabled: window.isEnabled(),
@@ -50,12 +64,11 @@ async function elevateInstaller(installerPath: string): Promise<boolean> {
 			exitCode: number | null;
 			stderr: string;
 		}>((resolve, reject) => {
-			const child = spawn(
-				path.join(process.resourcesPath, "elevate.exe"),
-				// Pin the confirmed machine copy even if an HKCU install appears during UAC.
-				[installerPath, "--updated", "/S", "--force-run", "/allusers"],
-				{ detached: true, stdio: ["ignore", "ignore", "pipe"], windowsHide: true },
-			);
+			const child = spawn(path.join(process.resourcesPath, "elevate.exe"), args, {
+				detached: true,
+				stdio: ["ignore", "ignore", "pipe"],
+				windowsHide: true,
+			});
 			let stderr = "";
 			child.stderr.setEncoding("utf8");
 			child.stderr.on("data", (chunk: string) => {

@@ -483,6 +483,12 @@ interface Window {
 		showAbout: () => Promise<void>;
 		canCheckForUpdatesNow: () => Promise<boolean>;
 		getUpdateBadge: () => Promise<import("./background-update").UpdateBadge | null>;
+		getUpdateProgressState: () => Promise<import("./background-update").UpdateProgressState | null>;
+		onUpdateProgressState: (
+			callback: (state: import("./background-update").UpdateProgressState) => void,
+		) => () => void;
+		closeUpdateProgressWindow: () => Promise<void>;
+		retryUpdateFromProgress: () => Promise<void>;
 		onUpdateBadgeChanged: (
 			callback: (badge: import("./background-update").UpdateBadge | null) => void,
 		) => () => void;

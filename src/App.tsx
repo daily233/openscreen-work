@@ -10,6 +10,7 @@ import { LaunchWindow } from "./components/launch/LaunchWindow";
 import { NotesWindow } from "./components/launch/NotesWindow.tsx";
 import { RegionPicker } from "./components/launch/RegionPicker.tsx";
 import { SourceSelector } from "./components/launch/SourceSelector";
+import { UpdateProgressWindow } from "./components/launch/UpdateProgressWindow";
 import { WindowHighlight } from "./components/launch/WindowHighlight.tsx";
 import { PermissionsWindow } from "./components/permissions/PermissionsWindow";
 import { Toaster } from "./components/ui/sonner";
@@ -56,6 +57,7 @@ export default function App() {
 
 		if (
 			type === "hud-overlay" ||
+			type === "update-progress" ||
 			type === "source-selector" ||
 			type === "countdown-overlay" ||
 			type === "window-highlight" ||
@@ -93,6 +95,8 @@ export default function App() {
 		switch (windowType) {
 			case "hud-overlay":
 				return <LaunchWindow />;
+			case "update-progress":
+				return <UpdateProgressWindow />;
 			case "source-selector":
 				return <SourceSelector />;
 			case "countdown-overlay":

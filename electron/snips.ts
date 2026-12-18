@@ -207,8 +207,44 @@ export function registerSnips(config: Preferences, main: () => BrowserWindow | n
 		return overlay;
 	}
 
+	function cursorRect(w: number, h: number, pixels = false): Rectangle {
+		const cursor = screen.getCursorScreenPoint();
+		const display = screen.getDisplayNearestPoint(cursor);
+		const work = display.workArea;
+		const factor = pixels ? display.scaleFactor : 1;
+		const rawW = w / factor;
+		const rawH = h / factor;
+		const scale = Math.min(
+			1,
+			Math.floor(work.width * 0.85) / rawW,
+			Math.floor(work.height * 0.85) / rawH,
+		);
+		const width = Math.max(32, Math.round(rawW * scale));
+		const height = Math.max(32, Math.round(rawH * scale));
+		const x = Math.round(cursor.x - width / 2);
+		const y = Math.round(cursor.y - height / 2);
+		return {
+			x: Math.max(work.x, Math.min(x, work.x + work.width - width)),
+			y: Math.max(work.y, Math.min(y, work.y + work.height - height)),
+			width,
+			height,
+		};
+	}
+
 	function pinShortcut() {
-		if (session?.rect && !session.gesture) session.overlay.win.webContents.send("pin-selection");
+		if (finishing) return;
+		if (session) {
+			if (session.rect && !session.gesture) session.overlay.win.webContents.send("pin-selection");
+			return;
+		}
+		const clipImage = clipboard.readImage();
+		if (!clipImage.isEmpty()) {
+			const { width, height } = clipImage.getSize();
+			open("pin", { image: clipImage, rect: cursorRect(width, height, true) });
+			return;
+		}
+		const clipText = clipboard.readText().trim();
+		if (clipText) open("pin", undefined, clipText);
 		else start(true);
 	}
 
@@ -431,11 +467,11 @@ export function registerSnips(config: Preferences, main: () => BrowserWindow | n
 			if (!win.isDestroyed()) win.destroy();
 		});
 	}
-	function open(mode: SnipMode, shot?: Shot) {
+	function open(mode: SnipMode, shot?: Shot, pinText?: string) {
 		const pin = mode === "pin";
-		const rect = shot?.rect;
-		const width = pin && rect ? rect.width : 480;
-		const height = pin && rect ? rect.height : 620;
+		const rect = shot?.rect ?? (pin && pinText ? cursorRect(420, 180) : undefined);
+		const width = pin ? (rect?.width ?? 480) : 524;
+		const height = pin ? (rect?.height ?? 620) : 668;
 		const position = pin && rect ? { x: rect.x, y: rect.y } : {};
 		const win = new BrowserWindow({
 			width,
@@ -444,12 +480,12 @@ export function registerSnips(config: Preferences, main: () => BrowserWindow | n
 			frame: false,
 			show: false,
 			alwaysOnTop: true,
-			hasShadow: true,
+			hasShadow: pin,
 			skipTaskbar: true,
 			resizable: false,
 			enableLargerThanScreen: pin,
-			transparent: pin,
-			backgroundColor: pin ? "#00000000" : "#17202d",
+			transparent: !pin,
+			backgroundColor: pin ? "#10131d" : "#00000000",
 			webPreferences: {
 				preload: path.join(here, "preload.mjs"),
 				contextIsolation: true,
@@ -464,12 +500,11 @@ export function registerSnips(config: Preferences, main: () => BrowserWindow | n
 		let toolbarLoaded = false;
 		let toolbarHeight = 60;
 		let pinShown = false;
-		let pinTimeout: ReturnType<typeof setTimeout> | undefined;
+		let textSize: { width: number; height: number } | undefined;
 
 		function showPin() {
 			if (!pin || pinShown || win.isDestroyed()) return;
 			pinShown = true;
-			clearTimeout(pinTimeout);
 			win.show();
 			positionToolbar();
 		}
@@ -626,6 +661,7 @@ export function registerSnips(config: Preferences, main: () => BrowserWindow | n
 					state: {
 						mode,
 						image: pin ? shot?.image.toDataURL() : undefined,
+						pinText: pin ? pinText : undefined,
 						config: mode === "settings" ? config : undefined,
 					},
 				};
@@ -639,6 +675,24 @@ export function registerSnips(config: Preferences, main: () => BrowserWindow | n
 				configure(cmd.config);
 				win.close();
 				return;
+			}
+			if (pin && action === "replace" && cmd.image) {
+				const image = decode(cmd.image);
+				if (!shot && pinText) {
+					const { width, height } = cmd.rect ?? original(image);
+					const bounds = cursorRect(width, height);
+					shot = { image, rect: bounds };
+					pinText = undefined;
+					textSize = { width, height };
+					size = { width: bounds.width, height: bounds.height };
+					win.setBounds(bounds, false);
+				} else if (shot) {
+					shot.image = image;
+					textSize = undefined;
+					const base = original(image);
+					resize(base.width, base.height);
+				}
+				return { done: true };
 			}
 			if (!shot) return;
 			if (action === "text-menu" && cmd.reader) return popupTextMenu(win, cmd.reader);
@@ -678,20 +732,13 @@ export function registerSnips(config: Preferences, main: () => BrowserWindow | n
 						return;
 					case "reset":
 					case "scale": {
-						const base = original(shot.image);
+						const base = textSize ?? original(shot.image);
 						const scale =
 							action === "reset"
 								? 1
 								: pinScale(cmd.zoom ?? (size.width / base.width) * 1.1 ** (cmd.y ?? 0));
 						resize(base.width * scale, base.height * scale);
 						return;
-					}
-					case "replace": {
-						if (!cmd.image) return;
-						shot.image = decode(cmd.image);
-						const base = original(shot.image);
-						resize(base.width, base.height);
-						return { done: true };
 					}
 				}
 			}
@@ -712,13 +759,11 @@ export function registerSnips(config: Preferences, main: () => BrowserWindow | n
 			});
 		}
 		win.on("closed", () => {
-			clearTimeout(pinTimeout);
 			if (toolbar && !toolbar.isDestroyed()) toolbar.destroy();
 			pins.delete(win);
 			handlers.delete(id);
 		});
-		if (pin) pinTimeout = setTimeout(showPin, 800);
-		else win.once("ready-to-show", () => win.show());
+		if (!pin) win.once("ready-to-show", () => win.show());
 		loadSnipWindow(win, "snip");
 	}
 	function popupTextMenu(win: BrowserWindow, reader: NonNullable<SnipCommand["reader"]>) {

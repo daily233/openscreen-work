@@ -1,0 +1,163 @@
+.update-progress {
+	position: fixed;
+	inset: 0;
+	padding: 16px;
+	color: #f1f5f9;
+	font: 13px/1.4 system-ui, sans-serif;
+	font-variant-numeric: tabular-nums;
+	user-select: none;
+}
+
+.update-progress section {
+	position: relative;
+	isolation: isolate;
+	overflow: hidden;
+	height: 100%;
+	box-sizing: border-box;
+	padding: 20px;
+	border-radius: 20px;
+	background: linear-gradient(180deg, rgba(20, 25, 38, 0.88) 0%, rgba(10, 12, 18, 0.94) 100%);
+	backdrop-filter: blur(36px) saturate(190%);
+	box-shadow:
+		inset 0 0 0 1px rgba(255, 255, 255, 0.14),
+		inset 0 1px 0 rgba(255, 255, 255, 0.22),
+		0 22px 48px -12px rgba(0, 0, 0, 0.72),
+		0 0 28px -10px rgba(52, 211, 153, 0.22);
+}
+
+.update-progress section::before {
+	content: "";
+	position: absolute;
+	inset: 0;
+	z-index: -1;
+	pointer-events: none;
+	background: radial-gradient(circle at 88% 75%, rgba(16, 185, 129, 0.14), transparent 46%);
+}
+
+.up-watermark {
+	position: absolute;
+	z-index: -1;
+	pointer-events: none;
+	width: 148px;
+	height: 148px;
+	right: -22px;
+	bottom: -26px;
+	opacity: 0.085;
+	transform: rotate(-12deg);
+}
+
+.update-progress :is(header, footer, [role="status"]) {
+	display: flex;
+	align-items: center;
+	gap: 9px;
+}
+
+.update-progress header {
+	-webkit-app-region: drag;
+}
+
+.update-progress header img {
+	border-radius: 10px;
+}
+
+.update-progress :is(header div, footer span, [role="status"] span) {
+	margin-right: auto;
+	min-width: 0;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.update-progress :is(small, footer) {
+	color: #aab6ca;
+	font-size: 11px;
+}
+
+.update-progress small {
+	display: block;
+	margin-top: 2px;
+}
+
+.update-progress :is(header span, button) {
+	border-radius: 999px;
+	background: #94a3b824;
+	border: 1px solid #cbd5e123;
+	padding: 4px 9px;
+	color: #dae3ef;
+	font-size: 11px;
+}
+
+.update-progress button {
+	-webkit-app-region: no-drag;
+	cursor: pointer;
+}
+
+.update-progress header button {
+	padding: 5px;
+}
+
+.update-progress button:hover {
+	filter: brightness(1.3);
+}
+
+.update-progress .up-hot {
+	background: #10b98126;
+	border-color: #34d39940;
+	color: #6ee7b7;
+}
+
+.update-progress [role="status"] {
+	margin: 20px 0 10px;
+}
+
+.update-progress b {
+	color: #6ee7b7;
+	font-size: 15px;
+}
+
+.update-progress[data-indeterminate="true"] :is(b, .up-track div) {
+	animation: up-pulse 1.4s ease-in-out infinite alternate;
+}
+
+@keyframes up-pulse {
+	to {
+		opacity: 0.38;
+	}
+}
+
+.up-track {
+	height: 7px;
+	background: #ffffff1c;
+	border-radius: 8px;
+	overflow: hidden;
+}
+
+.up-track div {
+	height: 100%;
+	border-radius: inherit;
+	background: linear-gradient(90deg, #10b981 0%, #34d399 100%);
+	transition: width 140ms ease-out;
+	overflow: hidden;
+}
+
+.up-track div::after {
+	content: "";
+	display: block;
+	height: 100%;
+	background: linear-gradient(100deg, transparent 32%, #ffffff59, transparent 68%);
+	animation: up-shimmer 1.8s infinite;
+}
+
+.update-progress footer {
+	justify-content: flex-end;
+	margin-top: 13px;
+}
+
+@keyframes up-shimmer {
+	from {
+		transform: translateX(-100%);
+	}
+	to {
+		transform: translateX(100%);
+	}
+}

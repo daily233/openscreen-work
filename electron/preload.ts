@@ -18,7 +18,7 @@ import {
 	NATIVE_BRIDGE_CHANNEL,
 	type NativeBridgeRequest,
 } from "../src/native/contracts";
-import type { HudUpdateStatus, UpdateBadge } from "./background-update";
+import type { HudUpdateStatus, UpdateBadge, UpdateProgressState } from "./background-update";
 import type { RecordingPrefs } from "./ipc/handlers";
 import type {
 	SttStatusEvent,
@@ -530,6 +530,16 @@ contextBridge.exposeInMainWorld("electronAPI", {
 	canCheckForUpdatesNow: () => ipcRenderer.invoke("can-check-for-updates-now") as Promise<boolean>,
 	/** The update button's state: null hides it. Found by the main process's background check. */
 	getUpdateBadge: () => ipcRenderer.invoke("get-update-badge") as Promise<UpdateBadge | null>,
+	getUpdateProgressState: () =>
+		ipcRenderer.invoke("get-update-progress-state") as Promise<UpdateProgressState | null>,
+	onUpdateProgressState: (callback: (state: UpdateProgressState) => void) => {
+		const listener = (_event: unknown, state: UpdateProgressState) => callback(state);
+		ipcRenderer.on("update-progress-state", listener);
+		return () => ipcRenderer.removeListener("update-progress-state", listener);
+	},
+	closeUpdateProgressWindow: () =>
+		ipcRenderer.invoke("close-update-progress-window") as Promise<void>,
+	retryUpdateFromProgress: () => ipcRenderer.invoke("retry-update-from-progress") as Promise<void>,
 	/** Attach the highlight frame to the currently selected window source. */
 	syncWindowHighlight: () => ipcRenderer.invoke("highlight-sync"),
 	clearHudSelection: (kind: "window" | "region") => ipcRenderer.invoke("clear-hud-selection", kind),
