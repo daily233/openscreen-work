@@ -1,4 +1,4 @@
-import { AnimatePresence, motion } from "motion/react";
+import { motion } from "motion/react";
 import {
 	Children,
 	Fragment,
@@ -131,8 +131,9 @@ function HudStrip({
 }) {
 	const items = hudItems(children);
 	const center = items.findIndex(({ item }) => item.type === HudRecordButton);
+	const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 	return (
-		<AnimatePresence initial={false} mode="popLayout">
+		<>
 			{items.map(({ item, key }, index) => {
 				if (index === center) {
 					return (
@@ -144,22 +145,126 @@ function HudStrip({
 				const distance = Math.abs(index - center);
 				const transport = item.type === HudRecordingControls;
 				const step = transport ? 0 : index + (canPause ? 1 : 0);
-				const delay = taking ? 0.13 + step * 0.02 : 0.095 + distance * 0.016;
+				const delay = taking ? 0.08 + step * 0.02 : 0.07 + distance * 0.014;
+				const x = taking || index > center ? -6 : 6;
 				return (
 					<motion.div
 						key={`${taking}-${key}`}
 						className="flex items-center"
-						initial={transport ? false : { opacity: 0, x: index < center ? 7 : -7 }}
-						animate={{ opacity: 1, x: 0, scale: 1 }}
-						transition={{ duration: 0.18, delay }}
-						exit={{ opacity: 0, scale: 0.88, transition: { duration: 0.13 } }}
+						initial={transport || reduced ? false : { opacity: 0, x }}
+						animate={{ opacity: 1, x: 0 }}
+						transition={{ duration: 0.22, delay, ease: [0.22, 1, 0.36, 1] }}
 					>
 						{item}
 					</motion.div>
 				);
 			})}
-		</AnimatePresence>
+		</>
 	);
+}
+
+function recordFrame(controls: HTMLElement | null) {
+	const button = controls?.querySelector<HTMLElement>('[data-testid="launch-record-button"]');
+	if (!button) return;
+	const rect = button.getBoundingClientRect();
+	if (!rect.width || !rect.height) return;
+	const { backgroundColor, boxShadow } = getComputedStyle(button);
+	return {
+		button,
+		rect,
+		backgroundColor,
+		boxShadow,
+		timer: button.querySelector("[data-hud-timer]")?.textContent ?? "",
+	};
+}
+
+function glideRecord(
+	from: ReturnType<typeof recordFrame>,
+	controls: HTMLElement,
+	taking: boolean,
+) {
+	const to = recordFrame(controls);
+	const bar = controls.parentElement;
+	if (!from || !to || !bar || typeof Element.prototype.animate !== "function") return;
+	if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
+
+	const cap = bar.getBoundingClientRect();
+	const row = controls.getBoundingClientRect();
+	if (!cap.width || !cap.height || !row.width || !row.height) return;
+	const vertical = getComputedStyle(controls).flexDirection === "column";
+	const targetWidth = controls.offsetWidth;
+	const targetHeight = controls.offsetHeight;
+	const left = cap.left + (cap.width - targetWidth) / 2 + to.rect.left - row.left;
+	const top = cap.bottom - targetHeight + to.rect.top - row.top;
+	const hero = document.createElement("div");
+	hero.setAttribute("aria-hidden", "true");
+	hero.className =
+		"fixed pointer-events-none flex items-center overflow-hidden rounded-full text-white";
+	Object.assign(hero.style, {
+		zIndex: "2147483647",
+		left: `calc(50% + ${left - window.innerWidth / 2}px)`,
+		top: `calc(100% + ${top - window.innerHeight}px)`,
+		width: `${to.rect.width}px`,
+		height: `${to.rect.height}px`,
+		borderRadius: "9999px",
+		backgroundColor: to.backgroundColor,
+		boxShadow: to.boxShadow,
+	});
+	const dot = document.createElement("span");
+	dot.className = "absolute rounded-full bg-[#f43f5e]";
+	const timer = document.createElement("span");
+	timer.className = "absolute whitespace-nowrap text-xs font-semibold tabular-nums";
+	timer.textContent = taking ? to.timer : from.timer;
+	timer.style.left = vertical ? "50%" : "30px";
+	if (vertical) {
+		timer.style.translate = "-50%";
+		timer.style.bottom = "6px";
+	}
+	hero.append(dot, timer);
+	document.body.append(hero);
+	to.button.style.visibility = "hidden";
+
+	const easing = "cubic-bezier(0.22, 1, 0.36, 1)";
+	const options = { duration: 340, easing, fill: "both" } as const;
+	const glide = hero.animate(
+		[
+			{
+				transform: `translate(${from.rect.left - left}px, ${from.rect.top - top}px)`,
+				width: `${from.rect.width}px`,
+				height: `${from.rect.height}px`,
+				backgroundColor: from.backgroundColor,
+				boxShadow: from.boxShadow,
+			},
+			{ transform: "none" },
+		],
+		options,
+	);
+	const idle = { width: "14px", height: "14px", left: "11px", top: "11px" };
+	const active = {
+		width: "10px",
+		height: "10px",
+		left: vertical ? "calc(50% - 5px)" : "12px",
+		top: vertical ? "6px" : "12px",
+	};
+	dot.animate(taking ? [idle, active] : [active, idle], options);
+	const hidden = { opacity: 0, transform: "translateX(-4px)" };
+	const shown = { opacity: 1, transform: "translateX(0)" };
+	timer.animate(taking ? [hidden, shown] : [shown, hidden], {
+		...options,
+		duration: taking ? 220 : 85,
+		delay: taking ? 25 : 0,
+	});
+
+	const restore = () => {
+		hero.remove();
+		to.button.style.visibility = "visible";
+	};
+	glide.onfinish = restore;
+	return () => {
+		glide.onfinish = null;
+		glide.cancel();
+		restore();
+	};
 }
 
 /** Launches the floating recording HUD and its recorder controls. */
@@ -516,18 +621,24 @@ export function LaunchWindow() {
 
 	const controlsRef = useRef<HTMLDivElement>(null);
 	const [barSize, setBarSize] = useState<{ width: number; height: number }>();
-	const shrinkLocked = useRef(false);
+	const morphFreezeRef = useRef(false);
+	const morphTimerRef = useRef<number | undefined>(undefined);
+	const recordRef = useRef<ReturnType<typeof recordFrame>>(undefined);
 
 	useLayoutEffect(() => {
 		const controls = controlsRef.current;
 		if (!controls) return;
 		const measure = () => {
 			if (getComputedStyle(controls).display !== "flex") return;
-			const { width, height } = controls.getBoundingClientRect();
+			const width = Math.ceil(controls.offsetWidth);
+			const height = Math.ceil(controls.offsetHeight);
 			if (width <= 0 || height <= 0) return;
-			setBarSize((prev) =>
-				prev?.width === width && prev.height === height ? prev : { width, height },
-			);
+			setBarSize((prev) => {
+				if (!prev || Math.abs(prev.width - width) >= 1 || Math.abs(prev.height - height) >= 1) {
+					return { width, height };
+				}
+				return prev;
+			});
 		};
 		const observer = new ResizeObserver(measure);
 		observer.observe(controls);
@@ -544,7 +655,8 @@ export function LaunchWindow() {
 		anchor.style.setProperty("--hud-bar-max-h", hudBarMaxHeightCss());
 	}, [below]);
 
-	const measureHudSize = useCallback(() => {
+	const measureHudSize = useCallback((expanding = false) => {
+		if (morphFreezeRef.current) return;
 		const barEl = hudBarRef.current;
 		if (!barEl || !window.electronAPI?.setHudOverlaySize) return;
 		// While the user is dragging, a resize would re-anchor the window from its
@@ -554,9 +666,9 @@ export function LaunchWindow() {
 
 		const availableHeight = getAvailableScreenHeight();
 		const barRect = barEl.getBoundingClientRect();
-		const natural = controlsRef.current?.getBoundingClientRect();
-		const barWidth = natural?.width || barRect.width || barEl.scrollWidth;
-		const naturalHeight = natural?.height || barRect.height || barEl.scrollHeight;
+		const natural = controlsRef.current;
+		const barWidth = natural?.offsetWidth || barRect.width || barEl.scrollWidth;
+		const naturalHeight = natural?.offsetHeight || barRect.height || barEl.scrollHeight;
 		const barHeight = isVertical
 			? Math.min(naturalHeight, computeHudBarMaxHeight(availableHeight))
 			: naturalHeight;
@@ -612,16 +724,6 @@ export function LaunchWindow() {
 			granted.width + HUD_GROWTH_RESERVE < allocated.width ||
 			granted.height + HUD_GROWTH_RESERVE < allocated.height;
 
-		if (
-			shrinkLocked.current &&
-			!orientationChanged &&
-			required.width <= allocated.width &&
-			required.height <= allocated.height &&
-			(granted.width < allocated.width || granted.height < allocated.height)
-		) {
-			return;
-		}
-
 		// The main process keeps this rect on screen, not the window: the window is
 		// mostly transparent reserve, and clamping it would strand the bar at the
 		// bottom of the screen. It is the whole stack, the bar plus any popover or
@@ -632,12 +734,15 @@ export function LaunchWindow() {
 		// produce is computed exactly rather than measured a frame late.
 		const anchorRect = anchorEl?.getBoundingClientRect();
 		const stackRect = anchorRect?.width && anchorRect.height ? anchorRect : barRect;
-		const stackHeight = stackRect.height || barHeight;
+		const stackHeight = expanding
+			? Math.max(0, stackRect.height - barRect.height) + barHeight
+			: stackRect.height || barHeight;
+		const stackWidth = expanding ? Math.max(stackRect.width, barWidth) : stackRect.width || barWidth;
 		// Toasts sit above the stack, and they are just as visible: a toast pushed off the top
 		// of the screen is an error nobody reads.
 		setHudToastBottom(computeHudToastBottom(stackHeight) + below);
 		const visible = addHudToastsToStack(
-			{ width: stackRect.width || barWidth, height: stackHeight },
+			{ width: stackWidth, height: stackHeight },
 			hudToastsHeightRef.current,
 		);
 		const contentFor = (size: { width: number; height: number }) => ({
@@ -676,50 +781,52 @@ export function LaunchWindow() {
 		window.electronAPI.setHudOverlaySize(granted.width, granted.height, grantedContent);
 	}, [below, isVertical, trayLayout, windowsHud]);
 
-	useLayoutEffect(() => {
-		shrinkLocked.current = takeUiStarted;
-		measureHudSize();
-		if (!takeUiStarted) return;
-
-		// Keep the native surface stable while the glass capsule contracts.
-		// A reversal cancels the pending shrink and measures the wide strip immediately.
-		const timeout = window.setTimeout(() => {
-			shrinkLocked.current = false;
-			measureHudSize();
-		}, 420);
-		return () => {
-			window.clearTimeout(timeout);
-			shrinkLocked.current = false;
-		};
-	}, [measureHudSize, takeUiStarted]);
-
-	// One persistent observer; elements wire themselves up via callback refs as
-	// they mount/unmount. The bar and the notice column size the window; the anchor
-	// (the whole stack) only feeds the content rect, so a popover opening costs a
-	// re-clamp but never a native resize.
 	const hudResizeObserverRef = useRef<ResizeObserver | null>(null);
-	useEffect(() => {
-		// The window already reserves room for the transport. Clamp it once after the
-		// size transition instead of feeding intermediate widths back to Electron.
-		const bar = hudBarRef.current;
-		let resizing = 0;
-		function track(event: TransitionEvent) {
-			if (event.propertyName !== "width" && event.propertyName !== "height") return;
-			if (event.type === "transitionrun") resizing++;
-			else if (resizing && --resizing === 0) measureHudSize();
+	const previousTake = useRef(takeUiStarted);
+	const latestMeasure = useRef(measureHudSize);
+	const cancelGlide = useRef<(() => void) | undefined>(undefined);
+
+	useLayoutEffect(() => {
+		latestMeasure.current = measureHudSize;
+		const controls = controlsRef.current;
+		if (previousTake.current !== takeUiStarted) {
+			previousTake.current = takeUiStarted;
+			window.clearTimeout(morphTimerRef.current);
+			cancelGlide.current?.();
+			shrinkLocked.current = false;
+			if (!takeUiStarted) measureHudSize(true);
+			morphFreezeRef.current = true;
+			const bar = hudBarRef.current;
+			if (bar) hudResizeObserverRef.current?.unobserve(bar);
+			if (controls) {
+				cancelGlide.current = glideRecord(recordRef.current, controls, takeUiStarted);
+			}
+			morphTimerRef.current = window.setTimeout(() => {
+				morphFreezeRef.current = false;
+				latestMeasure.current();
+				const current = hudBarRef.current;
+				if (current) hudResizeObserverRef.current?.observe(current);
+				recordRef.current = recordFrame(controlsRef.current);
+			}, 460);
 		}
-		const transitions = ["transitionrun", "transitionend", "transitioncancel"] as const;
-		for (const type of transitions) bar?.addEventListener(type, track);
-		const observer = new ResizeObserver(() => {
-			if (!resizing) measureHudSize();
-		});
+		recordRef.current = recordFrame(controls);
+	});
+
+	useLayoutEffect(() => {
+		return () => {
+			window.clearTimeout(morphTimerRef.current);
+			cancelGlide.current?.();
+		};
+	}, []);
+
+	useEffect(() => {
+		const observer = new ResizeObserver(() => measureHudSize());
 		hudResizeObserverRef.current = observer;
-		if (hudBarRef.current) observer.observe(hudBarRef.current);
+		if (hudBarRef.current && !morphFreezeRef.current) observer.observe(hudBarRef.current);
 		if (hudNoticesRef.current) observer.observe(hudNoticesRef.current);
 		if (hudAnchorRef.current) observer.observe(hudAnchorRef.current);
 		measureHudSize();
 		return () => {
-			for (const type of transitions) bar?.removeEventListener(type, track);
 			observer.disconnect();
 			hudResizeObserverRef.current = null;
 		};
@@ -773,7 +880,9 @@ export function LaunchWindow() {
 			const observer = hudResizeObserverRef.current;
 			if (ref.current && observer) observer.unobserve(ref.current);
 			ref.current = el;
-			if (el && observer) observer.observe(el);
+			if (el && observer && (ref !== hudBarRef || !morphFreezeRef.current)) {
+				observer.observe(el);
+			}
 			measureHudSize();
 		},
 		[measureHudSize],
@@ -1675,6 +1784,9 @@ export function LaunchWindow() {
 						data-tray-layout={trayLayout}
 						className={`${styles.hudBar} ${isVertical ? styles.hudBarVertical : styles.hudBarHorizontal}`}
 						onPointerEnter={enableHudMouseEvents}
+						onPointerDownCapture={() => {
+							recordRef.current = recordFrame(controlsRef.current);
+						}}
 						onPointerDown={enableHudMouseEvents}
 						onMouseEnter={enableHudMouseEvents}
 						onMouseLeave={handlePointerLeave}

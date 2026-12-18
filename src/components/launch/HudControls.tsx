@@ -447,10 +447,7 @@ export const HudRecordButton = memo(function HudRecordButton({
 		: "size-[36px] justify-center";
 	return (
 		<HudTooltip content={label}>
-			<motion.button
-				layoutId="hud-record-pill"
-				layout="position"
-				transition={{ type: "spring", stiffness: 300, damping: 30, mass: 0.9 }}
+			<button
 				type="button"
 				data-testid="launch-record-button"
 				disabled={saving}
@@ -487,6 +484,7 @@ export const HudRecordButton = memo(function HudRecordButton({
 				{showLabel && (
 					<motion.span
 						key={timerShown ? "timer" : "saving"}
+						data-hud-timer={timerShown || undefined}
 						className="text-xs font-semibold text-white tabular-nums"
 						initial={{ opacity: 0, x: -4 }}
 						animate={{ opacity: 1, x: 0 }}
@@ -495,7 +493,7 @@ export const HudRecordButton = memo(function HudRecordButton({
 						{timerShown ? formatTimePadded(recording ? elapsedSeconds : 0) : savingLabel}
 					</motion.span>
 				)}
-			</motion.button>
+			</button>
 		</HudTooltip>
 	);
 });
