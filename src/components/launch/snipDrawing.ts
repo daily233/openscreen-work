@@ -1,4 +1,5 @@
 import { type AnnotationFont, annotationFonts } from "../../../electron/snipCore";
+import type { Rect } from "./SnipSelection";
 
 export const fontChoices: readonly [AnnotationFont, string][] = [
 	["yahei", "Microsoft YaHei"],
@@ -16,7 +17,7 @@ export const fontChoices: readonly [AnnotationFont, string][] = [
 	["impact", "Impact"],
 	["comic", "Comic Sans MS"],
 ];
-import type { Rect } from "./SnipSelection";
+
 export type Tool =
 	| "brush"
 	| "rectangle"

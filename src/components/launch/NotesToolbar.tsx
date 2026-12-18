@@ -170,7 +170,7 @@ export function NotesToolbar({
 						</ToolbarButton>
 					</div>
 					<div className="grid h-8 w-5 shrink-0 place-content-center">
-					<span className="mx-0.5 h-5 w-px bg-white/15" aria-hidden="true" />
+						<span className="mx-0.5 h-5 w-px bg-white/15" aria-hidden="true" />
 					</div>
 					<div className="flex shrink-0 items-center gap-1">
 						<ToolbarButton
@@ -197,7 +197,7 @@ export function NotesToolbar({
 						</ToolbarButton>
 					</div>
 					<div className="grid h-8 w-5 shrink-0 place-content-center">
-					<span className="mx-0.5 h-5 w-px bg-white/15" aria-hidden="true" />
+						<span className="mx-0.5 h-5 w-px bg-white/15" aria-hidden="true" />
 					</div>
 					<div className="flex shrink-0 items-center gap-1">
 						<ToolbarButton
@@ -256,7 +256,7 @@ export function NotesToolbar({
 						>
 							<Minus size={16} />
 						</ToolbarButton>
-					<output className="min-w-14 text-center text-xs tabular-nums text-white">
+						<output className="min-w-14 text-center text-xs tabular-nums text-white">
 							{tCommon("units.pixelsPerSecond", { value: numberFormatter.format(speed) })}
 						</output>
 						<ToolbarButton
@@ -284,7 +284,7 @@ export function NotesToolbar({
 						>
 							<Minus size={16} />
 						</ToolbarButton>
-					<output className="min-w-10 text-center text-xs tabular-nums text-white">
+						<output className="min-w-10 text-center text-xs tabular-nums text-white">
 							{tCommon("units.pixels", { value: numberFormatter.format(fontSize) })}
 						</output>
 						<ToolbarButton

@@ -1055,7 +1055,6 @@ export function LaunchWindow() {
 		handleRecordButtonClick();
 	}, [handleRecordButtonClick]);
 
-
 	// The editor's Rec-mode stage sends this once it hands off to the HUD
 	// (source + prefs already persisted via IPC), so the user doesn't have to
 	// click Record a second time after "Start recording" reopens this window.
@@ -1506,11 +1505,7 @@ export function LaunchWindow() {
 		</>
 	);
 	const notesButton = !isLinuxHud && (
-		<HudNotesButton
-			disabled={saving}
-			label={t("tooltips.openNotes")}
-			onClick={openNotes}
-		/>
+		<HudNotesButton disabled={saving} label={t("tooltips.openNotes")} onClick={openNotes} />
 	);
 
 	return (
@@ -1581,130 +1576,143 @@ export function LaunchWindow() {
 									transition: { duration: 0.12 },
 								}}
 							>
-						{!takeUiStarted && <>
-
-						<HudTrayLayoutButton
-							vertical={isVertical}
-							label={isVertical ? t("tooltips.useHorizontalTray") : t("tooltips.useVerticalTray")}
-							onClick={toggleTrayLayout}
-						/>
-						<HudDivider vertical={isVertical} />
-						{/* No source button on Linux: `SelectSources` has no parameter
+								{!takeUiStarted && (
+									<>
+										<HudTrayLayoutButton
+											vertical={isVertical}
+											label={
+												isVertical ? t("tooltips.useHorizontalTray") : t("tooltips.useVerticalTray")
+											}
+											onClick={toggleTrayLayout}
+										/>
+										<HudDivider vertical={isVertical} />
+										{/* No source button on Linux: `SelectSources` has no parameter
 					    naming a source, so nothing this picker returned could reach
 					    the capture. It raised a second portal dialog of its own —
 					    via `desktopCapturer.getSources()` — whose grant was then
 					    discarded, which is why picking a window here changed
 					    nothing. The compositor's picker is the only one that
 					    decides, and it appears when recording starts. */}
-						{!portalOwnsSource && (
-							<HudSourceButton
-								vertical={isVertical}
-								label={
-									hasSelectedSource ? selectedSource : (rememberedSourceName ?? selectedSource)
-								}
-								tooltip={
-									hasSelectedSource || rememberedSourceName !== null
-										? t("tooltips.changeSource")
-										: t("recording.selectSource")
-								}
-								remembered={!hasSelectedSource && rememberedSourceName !== null}
-								disabled={controlsLocked}
-								triggerRef={sourceTriggerRef}
-								onClick={sourceOpen ? closePopovers : openSourceSelector}
-							/>
-						)}
+										{!portalOwnsSource && (
+											<HudSourceButton
+												vertical={isVertical}
+												label={
+													hasSelectedSource
+														? selectedSource
+														: (rememberedSourceName ?? selectedSource)
+												}
+												tooltip={
+													hasSelectedSource || rememberedSourceName !== null
+														? t("tooltips.changeSource")
+														: t("recording.selectSource")
+												}
+												remembered={!hasSelectedSource && rememberedSourceName !== null}
+												disabled={controlsLocked}
+												triggerRef={sourceTriggerRef}
+												onClick={sourceOpen ? closePopovers : openSourceSelector}
+											/>
+										)}
 
-						<HudRegionButton
-							label={t(region ? "recording.regionPicked" : "recording.pickRegion")}
-							onClick={pickRegion}
-							recording={recording}
-							active={Boolean(region)}
-						/>
-						<HudDivider vertical={isVertical} />
-						{audioButtons}
-						</>}
-						<HudRecordButton
-							recording={recording}
-							paused={paused}
-							saving={saving}
-							vertical={isVertical}
-							starting={recordArmed}
-							countdown={countdownValue}
-							countingDone={countdownFinished}
-							elapsedSeconds={elapsedSeconds}
-							label={recordLabel}
-							savingLabel={t("recording.saving")}
-							onClick={handleRecordClick}
-						/>
-						{!takeUiStarted && <>
-						{supportsCursorModeToggle && (
-							<HudCursorButton
-								editableOverlay={cursorCaptureMode === "editable-overlay"}
-								locked={controlsLocked}
-								name={t("cursor.name")}
-								tooltip={
-									cursorCaptureMode === "editable-overlay"
-										? t("cursor.editableTip")
-										: t("cursor.systemTip")
-								}
-								onClick={toggleCursorMode}
-							/>
-						)}
-
-						<HudDivider vertical={isVertical} />
-
-								<HudStudioButton
-									disabled={saving}
-									label={t("tooltips.openStudio")}
-									onClick={openStudio}
-								/>
-						<HudRecordingsButton
-							label={t("deviceSettings.openRecordingsFolder")}
-							onClick={openRecordingsFolder}
-						/>
-						{notesButton}
-						<HudSnipButton />
-						</>}
-						{takeUiStarted && <>
-								<HudRecordingControls
-									vertical={isVertical}
+										<HudRegionButton
+											label={t(region ? "recording.regionPicked" : "recording.pickRegion")}
+											onClick={pickRegion}
+											recording={recording}
+											active={Boolean(region)}
+										/>
+										<HudDivider vertical={isVertical} />
+										{audioButtons}
+									</>
+								)}
+								<HudRecordButton
+									recording={recording}
 									paused={paused}
-									saving={saving || !recording}
-									canPause={!recording || canPauseRecording}
-									leaving={!takeUiStarted}
-									pauseLabel={paused ? t("tooltips.resumeRecording") : t("tooltips.pauseRecording")}
-									restartLabel={t("tooltips.restartRecording")}
-									cancelLabel={t("tooltips.cancelRecording")}
-									onTogglePause={togglePaused}
-									onRestart={restartRecording}
-									onCancel={cancelRecording}
+									saving={saving}
+									vertical={isVertical}
+									starting={recordArmed}
+									countdown={countdownValue}
+									countingDone={countdownFinished}
+									elapsedSeconds={elapsedSeconds}
+									label={recordLabel}
+									savingLabel={t("recording.saving")}
+									onClick={handleRecordClick}
 								/>
-						<HudDivider vertical={isVertical} />
-						{audioButtons}
-						{notesButton}
-						</>}
-						{!takeUiStarted && <>
-							<HudDivider vertical={isVertical} />
-							<HudSettingsButton
-								buttonRef={settingsTriggerRef}
-								locked={controlsLocked}
-								expanded={isDeviceSettingsOpen}
-								label={t("deviceSettings.title")}
-								onClick={toggleDeviceSettings}
-							/>
+								{!takeUiStarted && (
+									<>
+										{supportsCursorModeToggle && (
+											<HudCursorButton
+												editableOverlay={cursorCaptureMode === "editable-overlay"}
+												locked={controlsLocked}
+												name={t("cursor.name")}
+												tooltip={
+													cursorCaptureMode === "editable-overlay"
+														? t("cursor.editableTip")
+														: t("cursor.systemTip")
+												}
+												onClick={toggleCursorMode}
+											/>
+										)}
 
-							<HudDivider vertical={isVertical} />
+										<HudDivider vertical={isVertical} />
 
-							<HudWindowControls
-								vertical={isVertical}
-								disabled={saving}
-								hideLabel={t("tooltips.hideHUD")}
-								hideTooltip={t("tooltips.hideHUDTip")}
-								closeLabel={t("tooltips.closeApp")}
-								onHide={sendHudOverlayHide}
-								onClose={sendHudOverlayClose}
-							/>
-						</>}
+										<HudStudioButton
+											disabled={saving}
+											label={t("tooltips.openStudio")}
+											onClick={openStudio}
+										/>
+										<HudRecordingsButton
+											label={t("deviceSettings.openRecordingsFolder")}
+											onClick={openRecordingsFolder}
+										/>
+										{notesButton}
+										<HudSnipButton />
+									</>
+								)}
+								{takeUiStarted && (
+									<>
+										<HudRecordingControls
+											vertical={isVertical}
+											paused={paused}
+											saving={saving || !recording}
+											canPause={!recording || canPauseRecording}
+											leaving={!takeUiStarted}
+											pauseLabel={
+												paused ? t("tooltips.resumeRecording") : t("tooltips.pauseRecording")
+											}
+											restartLabel={t("tooltips.restartRecording")}
+											cancelLabel={t("tooltips.cancelRecording")}
+											onTogglePause={togglePaused}
+											onRestart={restartRecording}
+											onCancel={cancelRecording}
+										/>
+										<HudDivider vertical={isVertical} />
+										{audioButtons}
+										{notesButton}
+									</>
+								)}
+								{!takeUiStarted && (
+									<>
+										<HudDivider vertical={isVertical} />
+										<HudSettingsButton
+											buttonRef={settingsTriggerRef}
+											locked={controlsLocked}
+											expanded={isDeviceSettingsOpen}
+											label={t("deviceSettings.title")}
+											onClick={toggleDeviceSettings}
+										/>
+
+										<HudDivider vertical={isVertical} />
+
+										<HudWindowControls
+											vertical={isVertical}
+											disabled={saving}
+											hideLabel={t("tooltips.hideHUD")}
+											hideTooltip={t("tooltips.hideHUDTip")}
+											closeLabel={t("tooltips.closeApp")}
+											onHide={sendHudOverlayHide}
+											onClose={sendHudOverlayClose}
+										/>
+									</>
+								)}
 							</motion.div>
 						</AnimatePresence>
 					</motion.div>

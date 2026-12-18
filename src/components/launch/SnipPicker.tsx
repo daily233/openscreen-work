@@ -3,7 +3,14 @@ import { motion } from "motion/react";
 import { useState } from "react";
 import styles from "./LaunchWindow.module.css";
 
-export function Choice<T extends string>({ label, value, items, choose, disabled, onOpen }: {
+export function Choice<T extends string>({
+	label,
+	value,
+	items,
+	choose,
+	disabled,
+	onOpen,
+}: {
 	label: string;
 	value: T;
 	items: readonly (readonly [T, string])[];
@@ -17,23 +24,43 @@ export function Choice<T extends string>({ label, value, items, choose, disabled
 		onOpen?.(next);
 	}
 	return (
-		<div className="relative" onBlur={(e) => {
-			if (!e.currentTarget.contains(e.relatedTarget)) toggle(false);
-		}}>
-			<button type="button" aria-label={label} disabled={disabled} aria-expanded={open}
+		<div
+			className="relative"
+			onBlur={(e) => {
+				if (!e.currentTarget.contains(e.relatedTarget)) toggle(false);
+			}}
+		>
+			<button
+				type="button"
+				aria-label={label}
+				disabled={disabled}
+				aria-expanded={open}
 				className="flex items-center rounded-full bg-white/10 px-2 py-1 text-white"
-				onClick={() => toggle(!open)}>
-				<span className="max-w-20 truncate">{items.find(([id]) => id === value)?.[1] ?? label}</span>
+				onClick={() => toggle(!open)}
+			>
+				<span className="max-w-20 truncate">
+					{items.find(([id]) => id === value)?.[1] ?? label}
+				</span>
 				<ChevronDown size={14} />
 			</button>
 			{open && (
-				<motion.div className={styles.hudPopover + " snip-menu"}
-					initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }}
-					transition={{ type: "spring", stiffness: 420, damping: 32, mass: 0.8 }}>
+				<motion.div
+					className={styles.hudPopover + " snip-menu"}
+					initial={{ opacity: 0, y: -4 }}
+					animate={{ opacity: 1, y: 0 }}
+					transition={{ type: "spring", stiffness: 420, damping: 32, mass: 0.8 }}
+				>
 					{items.map(([id, name]) => (
-						<button type="button" key={id} aria-pressed={id === value}
+						<button
+							type="button"
+							key={id}
+							aria-pressed={id === value}
 							style={{ fontFamily: onOpen ? name : undefined }}
-							onClick={() => { choose(id); toggle(false); }}>
+							onClick={() => {
+								choose(id);
+								toggle(false);
+							}}
+						>
 							{name}
 						</button>
 					))}
@@ -48,7 +75,7 @@ function hsv(hex: string) {
 	const v = Math.max(r, g, b);
 	const d = v - Math.min(r, g, b);
 	const sector = v === r ? g - b : v === g ? b - r + 2 * d : r - g + 4 * d;
-	return { h: d ? (360 + 60 * sector / d) % 360 : 0, s: v ? d / v : 0, v };
+	return { h: d ? (360 + (60 * sector) / d) % 360 : 0, s: v ? d / v : 0, v };
 }
 
 export function Spectrum({ color, setColor }: { color: string; setColor: (hex: string) => void }) {
@@ -59,7 +86,9 @@ export function Spectrum({ color, setColor }: { color: string; setColor: (hex: s
 		const rgb = [5, 3, 1].map((offset) => {
 			const k = (offset + h / 60) % 6;
 			const c = v * (1 - s * Math.max(0, Math.min(k, 4 - k, 1)));
-			return Math.round(c * 255).toString(16).padStart(2, "0");
+			return Math.round(c * 255)
+				.toString(16)
+				.padStart(2, "0");
 		});
 		const next = "#" + rgb.join("");
 		setHex(next);
@@ -68,18 +97,42 @@ export function Spectrum({ color, setColor }: { color: string; setColor: (hex: s
 	function drag(e: React.PointerEvent<HTMLCanvasElement>) {
 		const box = e.currentTarget.getBoundingClientRect();
 		const clamp = (n: number) => Math.max(0, Math.min(1, n));
-		update(h, clamp((e.clientX - box.left) / box.width), clamp(1 - (e.clientY - box.top) / box.height));
+		update(
+			h,
+			clamp((e.clientX - box.left) / box.width),
+			clamp(1 - (e.clientY - box.top) / box.height),
+		);
 	}
 	return (
 		<div className="col-span-full grid gap-2">
-			<canvas aria-label="饱和度与明度" className="h-28 w-full touch-none rounded-xl"
-				style={{ background: `radial-gradient(circle at ${100*s}% ${100*(1-v)}%, transparent 4px, white 5px, black 6px, transparent 7px), linear-gradient(transparent, black), linear-gradient(90deg, white, hsl(${h} 100% 50%))` }}
-				onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); drag(e); }}
-				onPointerMove={(e) => { if (e.currentTarget.hasPointerCapture(e.pointerId)) drag(e); }} />
-			<input type="range" aria-label="色相" min={0} max={359} value={h}
-				onChange={(e) => update(+e.target.value, s, v)} />
-			<input aria-label="HEX" className="rounded-full bg-white/10 px-3 text-center tabular-nums"
-				value={hex} maxLength={7} onBlur={() => setHex(color)}
+			<canvas
+				aria-label="饱和度与明度"
+				className="h-28 w-full touch-none rounded-xl"
+				style={{
+					background: `radial-gradient(circle at ${100 * s}% ${100 * (1 - v)}%, transparent 4px, white 5px, black 6px, transparent 7px), linear-gradient(transparent, black), linear-gradient(90deg, white, hsl(${h} 100% 50%))`,
+				}}
+				onPointerDown={(e) => {
+					e.currentTarget.setPointerCapture(e.pointerId);
+					drag(e);
+				}}
+				onPointerMove={(e) => {
+					if (e.currentTarget.hasPointerCapture(e.pointerId)) drag(e);
+				}}
+			/>
+			<input
+				type="range"
+				aria-label="色相"
+				min={0}
+				max={359}
+				value={h}
+				onChange={(e) => update(+e.target.value, s, v)}
+			/>
+			<input
+				aria-label="HEX"
+				className="rounded-full bg-white/10 px-3 text-center tabular-nums"
+				value={hex}
+				maxLength={7}
+				onBlur={() => setHex(color)}
 				onChange={(e) => {
 					const next = e.target.value;
 					setHex(next);
@@ -88,7 +141,8 @@ export function Spectrum({ color, setColor }: { color: string; setColor: (hex: s
 						setHSV(hsv(valid));
 						setColor(valid);
 					}
-				}} />
+				}}
+			/>
 		</div>
 	);
 }

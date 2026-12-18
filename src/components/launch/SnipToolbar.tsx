@@ -31,8 +31,8 @@ import { useLayoutEffect, useRef, useState } from "react";
 import type { AnnotationFont } from "../../../electron/snipCore";
 import { ICON_SIZE } from "./HudIcons";
 import styles from "./LaunchWindow.module.css";
-import { fontChoices, type Tool } from "./snipDrawing";
 import { Choice, Spectrum } from "./SnipPicker";
+import { fontChoices, type Tool } from "./snipDrawing";
 export type Action = "copy" | "save" | "pin" | "translate" | "ocr" | "done" | "close" | "crop";
 const groups: Tool[][] = [
 	["rectangle", "ellipse"],
@@ -193,7 +193,9 @@ export function SnipToolbar(p: {
 		: editingText && fontOpen
 			? 390
 			: canColor && palette
-				? spectrum ? 420 : 236
+				? spectrum
+					? 420
+					: 236
 				: 124;
 	const { onHeight } = p;
 	useLayoutEffect(() => {
@@ -207,11 +209,11 @@ export function SnipToolbar(p: {
 	const setSize = editingText ? p.setFontSize : p.setWidth;
 	const divider = <i className="mx-1 h-[22px] w-px shrink-0 bg-white/15" />;
 	return (
-	<div className="relative min-w-0 max-w-full pointer-events-auto">
-		<motion.div
-			layout
-			transition={{ type: "spring", stiffness: 420, damping: 32, mass: 0.8 }}
-			ref={toolbar}
+		<div className="relative min-w-0 max-w-full pointer-events-auto">
+			<motion.div
+				layout
+				transition={{ type: "spring", stiffness: 420, damping: 32, mass: 0.8 }}
+				ref={toolbar}
 				className={styles.hudBar + " " + styles.hudBarHorizontal + " snip-tools"}
 				onScroll={(event) => {
 					const bar = event.currentTarget;
@@ -295,17 +297,26 @@ export function SnipToolbar(p: {
 					)}
 					{obscuring && (
 						<>
-							<button type="button" className="snip-variant"
-								aria-pressed={p.tool === "mosaic"} onClick={() => p.select("mosaic")}>
+							<button
+								type="button"
+								className="snip-variant"
+								aria-pressed={p.tool === "mosaic"}
+								onClick={() => p.select("mosaic")}
+							>
 								马赛克
 							</button>
-							<button type="button" className="snip-variant"
-								aria-pressed={p.tool === "blur"} onClick={() => p.select("blur")}>
+							<button
+								type="button"
+								className="snip-variant"
+								aria-pressed={p.tool === "blur"}
+								onClick={() => p.select("blur")}
+							>
 								高斯模糊
 							</button>
 						</>
 					)}
-					{group && !obscuring &&
+					{group &&
+						!obscuring &&
 						tools.map(([id, title, icon]) =>
 							group.includes(id) ? (
 								<IconButton
@@ -356,10 +367,12 @@ export function SnipToolbar(p: {
 						onChange={(event) => setSize(+event.target.value)}
 					/>
 					{canColor && palette && (
-						<motion.div className={styles.hudPopover + " snip-palette"}
+						<motion.div
+							className={styles.hudPopover + " snip-palette"}
 							initial={{ opacity: 0, y: -5 }}
 							animate={{ opacity: 1, y: 0 }}
-							transition={{ type: "spring", stiffness: 420, damping: 32, mass: 0.8 }}>
+							transition={{ type: "spring", stiffness: 420, damping: 32, mass: 0.8 }}
+						>
 							{colors.map(([name, color]) => (
 								<button
 									type="button"
