@@ -12,6 +12,7 @@ import {
 	useRef,
 	useState,
 } from "react";
+import { flushSync } from "react-dom";
 import { useI18n, useScopedT } from "@/contexts/I18nContext";
 import { getAvailableLocales, getLocaleName } from "@/i18n/loader";
 import { offersEditableCursor } from "@/lib/editableCursorAvailability";
@@ -186,21 +187,30 @@ function animateCapsuleSpring(
 	from: { w: number; h: number },
 	to: { w: number; h: number },
 	onDone?: () => void,
+	onTick?: (p: number) => void,
+	{ k = 300, c = 33, m = 0.9, tol = 0.3, vTol = 1 } = {},
 ): () => void {
-	const k = 300;
-	const c = 30;
-	const m = 0.9;
+	const { w: startW, h: startH } = from;
+	const spanW = to.w - startW;
+	const spanH = to.h - startH;
 	let { w, h } = from;
 	let vw = 0;
 	let vh = 0;
 	let frame = 0;
 	let finished = false;
-	const finish = () => {
+	const clear = () => {
 		if (finished) return;
 		finished = true;
 		if (frame) cancelAnimationFrame(frame);
 		bar.style.width = "";
 		bar.style.height = "";
+	};
+	const finish = () => {
+		if (finished) return;
+		bar.style.width = `${to.w}px`;
+		bar.style.height = `${to.h}px`;
+		onTick?.(1);
+		clear();
 		onDone?.();
 	};
 
@@ -211,27 +221,35 @@ function animateCapsuleSpring(
 		window.matchMedia?.("(prefers-reduced-motion: reduce)").matches
 	) {
 		finish();
-		return finish;
+		return clear;
 	}
 
 	const paint = () => {
 		bar.style.width = `${w}px`;
 		bar.style.height = `${h}px`;
+		const progress =
+			Math.abs(spanW) >= Math.abs(spanH) ? (w - startW) / spanW : (h - startH) / spanH;
+		onTick?.(Math.min(1, Math.max(0, progress)));
 	};
 	paint();
 	let last = performance.now();
 	const tick = (now: number) => {
-		const dt = (Math.max(0, Math.min(now - last, 32)) / 1000) * 0.78;
+		if (finished) return;
+		const elapsed = (Math.max(0, Math.min(now - last, 64)) / 1000) * 0.85;
 		last = now;
-		vw += ((k * (to.w - w) - c * vw) / m) * dt;
-		vh += ((k * (to.h - h) - c * vh) / m) * dt;
-		w += vw * dt;
-		h += vh * dt;
+		const steps = Math.max(1, Math.ceil(elapsed * 240));
+		const dt = elapsed / steps;
+		for (let i = 0; i < steps; i++) {
+			vw += ((k * (to.w - w) - c * vw) / m) * dt;
+			vh += ((k * (to.h - h) - c * vh) / m) * dt;
+			w += vw * dt;
+			h += vh * dt;
+		}
 		if (
-			Math.abs(w - to.w) < 0.3 &&
-			Math.abs(h - to.h) < 0.3 &&
-			Math.abs(vw) < 1 &&
-			Math.abs(vh) < 1
+			Math.abs(w - to.w) < tol &&
+			Math.abs(h - to.h) < tol &&
+			Math.abs(vw) < vTol &&
+			Math.abs(vh) < vTol
 		) {
 			finish();
 			return;
@@ -240,13 +258,13 @@ function animateCapsuleSpring(
 		frame = requestAnimationFrame(tick);
 	};
 	frame = requestAnimationFrame(tick);
-	return finish;
+	return clear;
 }
 
 function glideRecord(from: ReturnType<typeof recordFrame>, controls: HTMLElement, taking: boolean) {
 	const to = recordFrame(controls);
 	const bar = controls.parentElement;
-	if (!from || !to || !bar || typeof Element.prototype.animate !== "function") return;
+	if (!from || !to || !bar) return;
 	if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
 
 	const cap = bar.getBoundingClientRect();
@@ -255,18 +273,17 @@ function glideRecord(from: ReturnType<typeof recordFrame>, controls: HTMLElement
 	const vertical = getComputedStyle(controls).flexDirection === "column";
 	const targetWidth = controls.offsetWidth;
 	const targetHeight = controls.offsetHeight;
-	const left = cap.left + (cap.width - targetWidth) / 2 + to.rect.left - row.left;
+	const left = vertical
+		? cap.left + (cap.width - to.rect.width) / 2
+		: cap.left + (cap.width - targetWidth) / 2 + to.rect.left - row.left;
 	const top = cap.bottom - targetHeight + to.rect.top - row.top;
 	const hero = document.createElement("div");
 	hero.setAttribute("aria-hidden", "true");
-	hero.className =
-		"fixed pointer-events-none flex items-center overflow-hidden rounded-full text-white";
+	hero.className = "fixed pointer-events-none overflow-hidden rounded-full text-white";
 	Object.assign(hero.style, {
 		zIndex: "2147483647",
 		left: `calc(50% + ${left - window.innerWidth / 2}px)`,
 		top: `calc(100% + ${top - window.innerHeight}px)`,
-		width: `${to.rect.width}px`,
-		height: `${to.rect.height}px`,
 		borderRadius: "9999px",
 		backgroundColor: to.backgroundColor,
 		boxShadow: to.boxShadow,
@@ -274,63 +291,52 @@ function glideRecord(from: ReturnType<typeof recordFrame>, controls: HTMLElement
 	const dot = document.createElement("span");
 	dot.className = "absolute rounded-full bg-[#f43f5e]";
 	const timer = document.createElement("span");
-	timer.className = "absolute whitespace-nowrap text-xs font-semibold tabular-nums";
+	timer.className = `absolute whitespace-nowrap font-semibold tabular-nums ${
+		vertical ? "text-[10px] leading-[12px]" : "text-xs"
+	}`;
 	timer.textContent = taking ? to.timer : from.timer;
 	timer.style.left = vertical ? "50%" : "30px";
 	if (vertical) {
 		timer.style.translate = "-50%";
 		timer.style.bottom = "6px";
+	} else {
+		timer.style.top = "50%";
+		timer.style.translate = "0 -50%";
 	}
 	hero.append(dot, timer);
 	document.body.append(hero);
 	to.button.style.visibility = "hidden";
 
-	const easing = "cubic-bezier(0.22, 1, 0.36, 1)";
-	const options = { duration: 340, easing, fill: "both" } as const;
-	hero.animate(
-		[
-			{
-				transform: `translate(${from.rect.left - left}px, ${from.rect.top - top}px)`,
-				width: `${from.rect.width}px`,
-				height: `${from.rect.height}px`,
-				backgroundColor: from.backgroundColor,
-				boxShadow: from.boxShadow,
-			},
-			{ transform: "none" },
-		],
-		options,
-	);
-	const idle = {
-		width: "14px",
-		height: "14px",
-		left: vertical ? "calc(50% - 7px)" : "11px",
-		top: "11px",
+	const dx = vertical ? 0 : from.rect.left - left;
+	const dy = from.rect.top - top;
+	const paint = (p: number) => {
+		const active = taking ? p : 1 - p;
+		const width = from.rect.width + (to.rect.width - from.rect.width) * p;
+		const height = from.rect.height + (to.rect.height - from.rect.height) * p;
+		const size = 14 - 4 * active;
+		hero.style.width = `${width}px`;
+		hero.style.height = `${height}px`;
+		hero.style.transform = `translate(${dx * (1 - p)}px, ${dy * (1 - p)}px)`;
+		hero.style.backgroundColor = `color-mix(in srgb, ${from.backgroundColor}, ${to.backgroundColor} ${p * 100}%)`;
+		hero.style.boxShadow = p < 0.5 ? from.boxShadow : to.boxShadow;
+		dot.style.width = `${size}px`;
+		dot.style.height = `${size}px`;
+		dot.style.left = vertical ? `${(width - size) / 2}px` : `${11 + active}px`;
+		dot.style.top = vertical ? `${11 - 5 * active}px` : `${(height - size) / 2}px`;
+		timer.style.opacity = String(active);
+		timer.style.transform = `translate${vertical ? "Y" : "X"}(${-4 * (1 - active)}px)`;
 	};
-	const active = {
-		width: "10px",
-		height: "10px",
-		left: vertical ? "calc(50% - 5px)" : "12px",
-		top: vertical ? "6px" : "12px",
-	};
-	dot.animate(taking ? [idle, active] : [active, idle], options);
-	const hidden = {
-		opacity: 0,
-		transform: vertical ? "translateY(-4px)" : "translateX(-4px)",
-	};
-	const shown = {
-		opacity: 1,
-		transform: vertical ? "translateY(0)" : "translateX(0)",
-	};
-	timer.animate(taking ? [hidden, shown] : [shown, hidden], {
-		...options,
-		duration: taking ? 220 : 85,
-		delay: taking ? 25 : 0,
-	});
-
-	// Keep the hero parked until the capsule spring settles.
-	return () => {
-		to.button.style.visibility = "visible";
-		requestAnimationFrame(() => hero.remove());
+	paint(0);
+	return {
+		paint,
+		finish: () => {
+			to.button.style.visibility = "";
+			requestAnimationFrame(() => hero.remove());
+		},
+		cancel: () => {
+			to.button.style.visibility = "";
+			hero.remove();
+		},
 	};
 }
 
@@ -408,7 +414,7 @@ export function LaunchWindow() {
 	// True between the Record click and the take starting.
 	const [waitingForDevices, setWaitingForDevices] = useState(false);
 	const recordArmed = waitingForDevices || starting;
-	const takeUiStarted = recording;
+	const [hasSelectedSource, setHasSelectedSource] = useState(false);
 	// The rectangle the next take records, once the user has dragged one. Null means whole display.
 	const [region, setRegion] = useState<{
 		x: number;
@@ -436,6 +442,8 @@ export function LaunchWindow() {
 	 * in-app picker has to stay for that case.
 	 */
 	const portalOwnsSource = usePortalOwnsSource();
+	const takeUiStarted =
+		recording || (starting && (hasSelectedSource || portalOwnsSource || Boolean(region)));
 
 	const isVertical = trayLayout === "vertical";
 	const [sourceOpen, setSourceOpen] = useState(false);
@@ -672,6 +680,8 @@ export function LaunchWindow() {
 	const lastBarDimsRef = useRef<{ w: number; h: number } | null>(null);
 	const takeUiStartedRef = useRef(takeUiStarted);
 	const morphFreezeRef = useRef(false);
+	const idleBarRef = useRef({ width: 0, height: 0 });
+	const cancelOrientation = useRef<(() => void) | undefined>(undefined);
 	const cancelSpring = useRef<(() => void) | undefined>(undefined);
 	const recordRef = useRef<ReturnType<typeof recordFrame>>(undefined);
 
@@ -803,6 +813,12 @@ export function LaunchWindow() {
 			{ width: stackWidth, height: stackHeight },
 			hudToastsHeightRef.current,
 		);
+		if (takeUiStartedRef.current) {
+			visible.width = Math.max(visible.width, idleBarRef.current.width);
+			visible.height = Math.max(visible.height, idleBarRef.current.height);
+		} else if (!expanding && barWidth > 0 && barHeight > 0) {
+			idleBarRef.current = { width: barWidth, height: barHeight };
+		}
 		const contentFor = (size: { width: number; height: number }) => ({
 			x: (size.width - visible.width) / 2,
 			y: size.height - below - HUD_BAR_BOTTOM - visible.height,
@@ -852,6 +868,7 @@ export function LaunchWindow() {
 		latestMeasure.current = measureHudSize;
 		const controls = controlsRef.current;
 		if (previousTake.current !== takeUiStarted) {
+			cancelOrientation.current?.();
 			const bar = hudBarRef.current;
 			const from =
 				morphFreezeRef.current && bar
@@ -870,21 +887,24 @@ export function LaunchWindow() {
 				};
 				morphFreezeRef.current = true;
 				hudResizeObserverRef.current?.unobserve(bar);
-				const timer = window.setTimeout(() => cancelSpring.current?.(), 560);
-				cancelSpring.current = animateCapsuleSpring(bar, from, to, () => {
-					window.clearTimeout(timer);
-					if (!morphFreezeRef.current) return;
-					morphFreezeRef.current = false;
-					cancelGlide.current?.();
-					cancelGlide.current = undefined;
-					const current = hudBarRef.current;
-					if (current) hudResizeObserverRef.current?.observe(current);
-					latestMeasure.current();
-					recordRef.current = recordFrame(controlsRef.current);
-				});
-				if (morphFreezeRef.current) {
-					cancelGlide.current = glideRecord(recordRef.current, controls, takeUiStarted);
-				}
+				const glide = glideRecord(recordRef.current, controls, takeUiStarted);
+				cancelGlide.current = glide?.cancel;
+				cancelSpring.current = animateCapsuleSpring(
+					bar,
+					from,
+					to,
+					() => {
+						if (!morphFreezeRef.current) return;
+						morphFreezeRef.current = false;
+						glide?.finish();
+						cancelGlide.current = undefined;
+						const current = hudBarRef.current;
+						if (current) hudResizeObserverRef.current?.observe(current);
+						latestMeasure.current();
+						recordRef.current = recordFrame(controlsRef.current);
+					},
+					glide?.paint,
+				);
 			}
 		}
 		if (!morphFreezeRef.current) {
@@ -895,6 +915,7 @@ export function LaunchWindow() {
 
 	useLayoutEffect(() => {
 		return () => {
+			cancelOrientation.current?.();
 			morphFreezeRef.current = false;
 			cancelSpring.current?.();
 			cancelGlide.current?.();
@@ -1103,7 +1124,6 @@ export function LaunchWindow() {
 
 	const defaultSourceName = t("sourceSelector.defaultSourceName");
 	const [selectedSource, setSelectedSource] = useState(defaultSourceName);
-	const [hasSelectedSource, setHasSelectedSource] = useState(false);
 	// Names the last pick in Apple's picker until a new one is made. It is only a name:
 	// `hasSelectedSource` stays false, so Record still opens the picker first.
 	const rememberedSourceName = useRememberedSourceName(hasSelectedSource);
@@ -1358,10 +1378,11 @@ export function LaunchWindow() {
 		],
 	);
 	const handleRecordClick = useCallback(() => {
+		if (recordArmed && !recording) return;
 		// And put the bar in front, so the timer and the stop button are where the user is looking.
 		void window.electronAPI?.bringHudToFront?.().catch(() => undefined);
 		handleRecordButtonClick();
-	}, [handleRecordButtonClick]);
+	}, [handleRecordButtonClick, recordArmed, recording]);
 
 	// The editor's Rec-mode stage sends this once it hands off to the HUD
 	// (source + prefs already persisted via IPC), so the user doesn't have to
@@ -1405,16 +1426,132 @@ export function LaunchWindow() {
 
 	/** Switches the HUD between horizontal and vertical tray layouts. */
 	const toggleTrayLayout = useCallback(() => {
-		// Popovers are laid out relative to the bar, so leaving one open across an
-		// orientation flip means resizing and re-flowing in the same frame. Closing
-		// first keeps the flip to a single, clean size change.
+		if (takeUiStartedRef.current) return;
+		cancelOrientation.current?.();
 		closePopovers();
-		setTrayLayout((previous) => {
-			const nextLayout = previous === "horizontal" ? "vertical" : "horizontal";
+		const nextLayout = isVertical ? "horizontal" : "vertical";
+		const flip = () => {
 			saveUserPreferences({ trayLayout: nextLayout });
-			return nextLayout;
+			setTrayLayout(nextLayout);
+		};
+		const bar = hudBarRef.current;
+		const controls = controlsRef.current;
+		const selector = '[data-hud-orient="true"]';
+		const button = bar?.querySelector<HTMLButtonElement>(selector);
+		if (
+			!bar ||
+			!controls ||
+			!button?.offsetWidth ||
+			!button.offsetHeight ||
+			!bar.animate ||
+			window.matchMedia?.("(prefers-reduced-motion: reduce)").matches
+		) {
+			flip();
+			return;
+		}
+
+		const rect = bar.getBoundingClientRect();
+		const old = button.getBoundingClientRect();
+		const cx = rect.left + rect.width / 2;
+		const cy = rect.bottom - 26;
+		const dx = isVertical ? 0 : old.left + old.width / 2 - cx;
+		const dy = isVertical ? old.top + old.height / 2 - cy : 0;
+		const angle = isVertical ? -90 : 90;
+		const circle = { w: 52, h: 52 };
+		const hero = document.createElement("div");
+		hero.className = styles.orientHero;
+		hero.setAttribute("aria-hidden", "true");
+		Object.assign(hero.style, {
+			width: `${button.offsetWidth}px`,
+			height: `${button.offsetHeight}px`,
+			left: `${cx - button.offsetWidth / 2}px`,
+			top: `${cy - button.offsetHeight / 2}px`,
+			color: getComputedStyle(button).color,
 		});
-	}, [closePopovers]);
+		for (const child of button.children) hero.append(child.cloneNode(true));
+		document.body.append(hero);
+		const paint = (x: number, y: number, rotation: number, halo: number) => {
+			hero.style.transform = `translate(${x}px, ${y}px) rotate(${rotation}deg)`;
+			hero.style.setProperty("--orient-halo", String(halo));
+		};
+
+		cancelSpring.current?.();
+		cancelGlide.current?.();
+		cancelGlide.current = undefined;
+		morphFreezeRef.current = true;
+		hudResizeObserverRef.current?.unobserve(bar);
+		bar.dataset.orienting = "";
+		button.style.visibility = "hidden";
+		let activeBar = bar;
+		let activeButton = button;
+		let stop: (() => void) | undefined;
+		const fades: Animation[] = [];
+		const cleanup = (complete: boolean) => {
+			cancelOrientation.current = undefined;
+			stop?.();
+			for (const fade of fades) fade.cancel();
+			activeButton.style.visibility = "";
+			delete activeBar.dataset.orienting;
+			if (complete) requestAnimationFrame(() => hero.remove());
+			else hero.remove();
+			morphFreezeRef.current = false;
+			const current = hudBarRef.current;
+			if (current) hudResizeObserverRef.current?.observe(current);
+			if (complete) latestMeasure.current();
+		};
+		cancelOrientation.current = () => cleanup(false);
+		for (const child of controls.children) {
+			if (child.contains(button)) continue;
+			const box = child.getBoundingClientRect();
+			const delta = isVertical
+				? rect.top + rect.height / 2 - box.top - box.height / 2
+				: cx - box.left - box.width / 2;
+			const transform = `translate${isVertical ? "Y" : "X"}(${delta}px)`;
+			fades.push(
+				child.animate([{ opacity: 1 }, { opacity: 0, transform }], {
+					duration: 110,
+					easing: "ease-out",
+					fill: "forwards",
+				}),
+			);
+		}
+		const expand = () => {
+			flushSync(flip);
+			if (!cancelOrientation.current) return;
+			const next = hudBarRef.current;
+			const row = controlsRef.current;
+			const target = next?.querySelector<HTMLButtonElement>(selector);
+			if (!next || !row || !target) {
+				cleanup(true);
+				return;
+			}
+			activeBar = next;
+			activeButton = target;
+			next.dataset.orienting = "";
+			target.style.visibility = "hidden";
+			stop = animateCapsuleSpring(
+				next,
+				circle,
+				{ w: row.offsetWidth, h: row.offsetHeight },
+				() => cleanup(true),
+				(p) => {
+					const box = target.getBoundingClientRect();
+					const x = isVertical ? (box.left + box.width / 2 - cx) * p : 0;
+					const y = isVertical ? 0 : (box.top + box.height / 2 - cy) * p;
+					paint(x, y, angle, 1 - p);
+				},
+				{ k: 540, c: 45, m: 0.9, tol: 0.35, vTol: 2 },
+			);
+		};
+		stop = animateCapsuleSpring(
+			bar,
+			{ w: rect.width, h: rect.height },
+			circle,
+			expand,
+			(p) => paint(dx * (1 - p), dy * (1 - p), angle * p, p),
+			{ k: 920, c: 58, m: 0.9, tol: 4, vTol: 45 },
+		);
+	}, [closePopovers, isVertical]);
 
 	/**
 	 * Write a recording preference back to the main-process session store.
@@ -1860,9 +1997,7 @@ export function LaunchWindow() {
 				<HudLayoutProvider value={hudLayout}>
 					<motion.div
 						key={trayLayout}
-						initial={prevTrayLayoutRef.current !== trayLayout ? { opacity: 0 } : false}
-						animate={{ opacity: 1 }}
-						transition={{ duration: 0.14, ease: "easeOut" }}
+						initial={false}
 						ref={setHudBarEl}
 						data-hud-interactive="true"
 						data-tray-layout={trayLayout}
@@ -1941,7 +2076,7 @@ export function LaunchWindow() {
 									paused={paused}
 									saving={saving}
 									vertical={isVertical}
-									starting={recordArmed}
+									starting={starting && takeUiStarted}
 									elapsedSeconds={elapsedSeconds}
 									label={recordLabel}
 									savingLabel={t("recording.saving")}

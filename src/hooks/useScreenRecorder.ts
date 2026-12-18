@@ -1679,7 +1679,6 @@ export function useScreenRecorder(): UseScreenRecorderReturn {
 	const requestRecording = async () => {
 		if (recording || startPending.current) return;
 		startPending.current = true;
-		setStarting(true);
 		try {
 			await prepareAndStartRecording();
 		} finally {
@@ -1712,6 +1711,7 @@ export function useScreenRecorder(): UseScreenRecorderReturn {
 			return;
 		}
 
+		setStarting(true);
 		try {
 			const platform = window.electronAPI.getPlatform();
 			if (platform === "darwin" && cursorCaptureMode === "editable-overlay") {
@@ -1759,7 +1759,7 @@ export function useScreenRecorder(): UseScreenRecorderReturn {
 
 		try {
 			if (!isCountdownRunActive(runId)) return;
-			await startRecording(runId, preparedRecordingId);
+			await startRecording(runId, preparedRecordingId, selectedSource);
 		} finally {
 			// Release any portal session that capture did not claim.
 			if (portalOwnsSource) {
@@ -1771,6 +1771,7 @@ export function useScreenRecorder(): UseScreenRecorderReturn {
 	const startRecording = async (
 		countdownRunToken?: number,
 		preparedRecordingId?: number | null,
+		initialSelectedSource?: ProcessedDesktopSource | null,
 	) => {
 		const platform = window.electronAPI.getPlatform();
 		const browserCursorCaptureMode = effectiveBrowserCursorMode(platform, cursorCaptureMode);
@@ -1784,12 +1785,13 @@ export function useScreenRecorder(): UseScreenRecorderReturn {
 			}
 			// Every path below records into the same folder, so one check covers them all. A
 			// take that fills the disk is otherwise lost only when it is saved.
-			const storage = await window.electronAPI.checkRecordingStorage?.();
+			const [storage, recordMicrophone] = await Promise.all([
+				window.electronAPI.checkRecordingStorage?.(),
+				shouldRecordMicrophone(microphoneEnabled),
+			]);
 			if (storage && !storage.success) {
 				throw new Error(storage.error);
 			}
-			// Resolved once, for whichever path records the take (#995).
-			const recordMicrophone = await shouldRecordMicrophone(microphoneEnabled);
 			if (microphoneEnabled && !recordMicrophone) {
 				toast.error(t("rec.noMicrophoneFound"));
 			}
@@ -1811,7 +1813,10 @@ export function useScreenRecorder(): UseScreenRecorderReturn {
 				return;
 			}
 
-			const pickedSource = await window.electronAPI.getSelectedSource();
+			const pickedSource =
+				initialSelectedSource === undefined
+					? await window.electronAPI.getSelectedSource()
+					: initialSelectedSource;
 			// A region supplies the display, so the take can start without a picked source; the helper
 			// derives the real display from `region` itself (main overrides the source in that case).
 			const regionPending = Boolean(pendingRegionRef.current);

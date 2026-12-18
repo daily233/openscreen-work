@@ -24,11 +24,11 @@ function renderButton(props: Partial<Parameters<typeof HudRecordButton>[0]> = {}
 }
 
 describe("HudRecordButton instant start", () => {
-	it("stays compact without a countdown while capture opens", () => {
+	it("shows the recording pill immediately while capture opens", () => {
 		renderButton({ starting: true });
 		const button = screen.getByTestId("launch-record-button");
-		expect(button.className).toContain("size-[36px]");
-		expect(button.textContent).toBe("");
+		expect(button.className).toContain("h-[34px]");
+		expect(button.textContent).toBe("00:00");
 		expect(screen.queryByTestId("launch-record-countdown")).toBeNull();
 	});
 
@@ -49,7 +49,8 @@ describe("HudRecordButton instant start", () => {
 			return;
 		}
 		expect(button.className).toContain("flex-col");
-		expect(button.className).toContain("px-1.5");
+		expect(button.className).toContain("w-[36px]");
+		expect(button.className).toContain("px-0");
 		expect(button.className).toContain("py-1.5");
 	});
 
@@ -61,7 +62,7 @@ describe("HudRecordButton instant start", () => {
 	it("keeps the same ring and halo from the click into the take", () => {
 		const { rerender } = renderButton({ starting: true });
 		const button = screen.getByTestId("launch-record-button");
-		expect(button.textContent).toBe("");
+		expect(button.textContent).toBe("00:00");
 		const armed = button.className;
 		rerender(
 			<TooltipProvider>

@@ -196,6 +196,7 @@ export const HudTrayLayoutButton = memo(function HudTrayLayoutButton({
 		<HudTooltip content={label}>
 			<button
 				data-testid="launch-tray-layout-button"
+				data-hud-orient="true"
 				type="button"
 				aria-label={label}
 				className={hudIconBtnClasses}
@@ -443,12 +444,12 @@ export const HudRecordButton = memo(function HudRecordButton({
 	savingLabel: string;
 	onClick: () => void;
 }) {
-	const timerShown = recording && !saving;
+	const timerShown = (recording || starting) && !saving;
 	const busy = starting || recording || saving;
 	const showLabel = timerShown || (saving && !vertical);
 	const shape = showLabel
 		? vertical
-			? "flex-col justify-center gap-1 px-1.5 py-1.5"
+			? "w-[36px] flex-col justify-center gap-0.5 px-0 py-1.5"
 			: "h-[34px] justify-start gap-2 px-3"
 		: "size-[36px] justify-center";
 	return (
@@ -462,7 +463,7 @@ export const HudRecordButton = memo(function HudRecordButton({
 						? "bg-[rgba(248,113,113,0.30)] ring-2 ring-[#f87171] shadow-[0_0_0_4px_rgba(248,113,113,0.18)]"
 						: "bg-[rgba(248,113,113,0.12)] hover:bg-[rgba(248,113,113,0.22)]"
 				} ${paused ? "text-amber-400" : "text-[#f87171]"} disabled:opacity-60`}
-				onClick={onClick}
+				onClick={starting && !recording ? undefined : onClick}
 				aria-label={label}
 			>
 				<span aria-hidden="true" className="relative grid shrink-0 place-items-center">
@@ -485,9 +486,9 @@ export const HudRecordButton = memo(function HudRecordButton({
 					<motion.span
 						key={timerShown ? "timer" : "saving"}
 						data-hud-timer={timerShown || undefined}
-						className="text-xs font-semibold text-white tabular-nums"
-						initial={{ opacity: 0, x: -4 }}
-						animate={{ opacity: 1, x: 0 }}
+						className={`${vertical ? "text-[10px] leading-[12px]" : "text-xs"} font-semibold text-white tabular-nums`}
+						initial={{ opacity: 0, ...(vertical ? { y: -4 } : { x: -4 }) }}
+						animate={{ opacity: 1, x: 0, y: 0 }}
 						transition={{ duration: 0.22, delay: 0.03 }}
 					>
 						{timerShown ? formatTimePadded(recording ? elapsedSeconds : 0) : savingLabel}
