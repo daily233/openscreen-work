@@ -181,6 +181,68 @@ function recordFrame(controls: HTMLElement | null) {
 	};
 }
 
+function animateCapsuleSpring(
+	bar: HTMLElement,
+	from: { w: number; h: number },
+	to: { w: number; h: number },
+	onDone?: () => void,
+): () => void {
+	const k = 300;
+	const c = 30;
+	const m = 0.9;
+	let { w, h } = from;
+	let vw = 0;
+	let vh = 0;
+	let frame = 0;
+	let finished = false;
+	const finish = () => {
+		if (finished) return;
+		finished = true;
+		if (frame) cancelAnimationFrame(frame);
+		bar.style.width = "";
+		bar.style.height = "";
+		onDone?.();
+	};
+
+	if (
+		to.w <= 0 ||
+		to.h <= 0 ||
+		(from.w === to.w && from.h === to.h) ||
+		window.matchMedia?.("(prefers-reduced-motion: reduce)").matches
+	) {
+		finish();
+		return finish;
+	}
+
+	const paint = () => {
+		bar.style.width = `${w}px`;
+		bar.style.height = `${h}px`;
+	};
+	paint();
+	let last = performance.now();
+	const tick = (now: number) => {
+		const dt = (Math.max(0, Math.min(now - last, 32)) / 1000) * 0.78;
+		last = now;
+		vw += ((k * (to.w - w) - c * vw) / m) * dt;
+		vh += ((k * (to.h - h) - c * vh) / m) * dt;
+		w += vw * dt;
+		h += vh * dt;
+		if (
+			Math.abs(w - to.w) < 0.3 &&
+			Math.abs(h - to.h) < 0.3 &&
+			Math.abs(vw) < 1 &&
+			Math.abs(vh) < 1
+		) {
+			finish();
+			return;
+		}
+		paint();
+		frame = requestAnimationFrame(tick);
+	};
+	frame = requestAnimationFrame(tick);
+	return finish;
+}
+
 function glideRecord(from: ReturnType<typeof recordFrame>, controls: HTMLElement, taking: boolean) {
 	const to = recordFrame(controls);
 	const bar = controls.parentElement;
@@ -612,32 +674,19 @@ export function LaunchWindow() {
 
 	const controlsRef = useRef<HTMLDivElement>(null);
 	const prevTrayLayoutRef = useRef(trayLayout);
-	const [barSize, setBarSize] = useState<{ width: number; height: number }>();
+	const lastBarDimsRef = useRef<{ w: number; h: number } | null>(null);
+	const takeUiStartedRef = useRef(takeUiStarted);
 	const morphFreezeRef = useRef(false);
-	const morphTimerRef = useRef<number | undefined>(undefined);
+	const cancelSpring = useRef<(() => void) | undefined>(undefined);
 	const recordRef = useRef<ReturnType<typeof recordFrame>>(undefined);
 
-	useLayoutEffect(() => {
-		prevTrayLayoutRef.current = trayLayout;
+	const captureBarDims = useCallback(() => {
 		const controls = controlsRef.current;
-		if (!controls) return;
-		const measure = () => {
-			if (getComputedStyle(controls).display !== "flex") return;
-			const width = Math.ceil(controls.offsetWidth);
-			const height = Math.ceil(controls.offsetHeight);
-			if (width <= 0 || height <= 0) return;
-			setBarSize((prev) => {
-				if (!prev || Math.abs(prev.width - width) >= 1 || Math.abs(prev.height - height) >= 1) {
-					return { width, height };
-				}
-				return prev;
-			});
-		};
-		const observer = new ResizeObserver(measure);
-		observer.observe(controls);
-		measure();
-		return () => observer.disconnect();
-	}, [trayLayout]);
+		if (morphFreezeRef.current || !controls) return;
+		const w = controls.offsetWidth;
+		const h = controls.offsetHeight;
+		if (w > 0 && h > 0) lastBarDimsRef.current = { w, h };
+	}, []);
 
 	useLayoutEffect(() => {
 		const anchor = hudAnchorRef.current;
@@ -651,6 +700,7 @@ export function LaunchWindow() {
 	const previousTake = useRef(takeUiStarted);
 	const measureHudSize = useCallback(() => {
 		if (morphFreezeRef.current) return;
+		if (previousTake.current === takeUiStartedRef.current) captureBarDims();
 		const barEl = hudBarRef.current;
 		if (!barEl || !window.electronAPI?.setHudOverlaySize) return;
 		// While the user is dragging, a resize would re-anchor the window from its
@@ -739,7 +789,7 @@ export function LaunchWindow() {
 		// produce is computed exactly rather than measured a frame late.
 		const anchorRect = anchorEl?.getBoundingClientRect();
 		const stackRect = anchorRect?.width && anchorRect.height ? anchorRect : barRect;
-		const expanding = previousTake.current && !takeUiStarted;
+		const expanding = previousTake.current && !takeUiStartedRef.current;
 		const stackHeight = expanding
 			? Math.max(0, stackRect.height - barRect.height) + barHeight
 			: stackRect.height || barHeight;
@@ -787,40 +837,61 @@ export function LaunchWindow() {
 		allocated.height = granted.height;
 		lastSentHudContentRef.current = grantedContent;
 		window.electronAPI.setHudOverlaySize(granted.width, granted.height, grantedContent);
-	}, [below, isVertical, takeUiStarted, trayLayout, windowsHud]);
+	}, [below, captureBarDims, isVertical, trayLayout, windowsHud]);
 
 	const hudResizeObserverRef = useRef<ResizeObserver | null>(null);
 	const latestMeasure = useRef(measureHudSize);
 	const cancelGlide = useRef<(() => void) | undefined>(undefined);
 
 	useLayoutEffect(() => {
+		takeUiStartedRef.current = takeUiStarted;
+		if (prevTrayLayoutRef.current !== trayLayout) {
+			cancelSpring.current?.();
+			prevTrayLayoutRef.current = trayLayout;
+		}
 		latestMeasure.current = measureHudSize;
 		const controls = controlsRef.current;
 		if (previousTake.current !== takeUiStarted) {
-			window.clearTimeout(morphTimerRef.current);
+			const bar = hudBarRef.current;
+			const from =
+				morphFreezeRef.current && bar
+					? { w: bar.offsetWidth, h: bar.offsetHeight }
+					: lastBarDimsRef.current;
+			morphFreezeRef.current = false;
+			cancelSpring.current?.();
 			cancelGlide.current?.();
 			if (!takeUiStarted) measureHudSize();
 			previousTake.current = takeUiStarted;
-			morphFreezeRef.current = true;
-			const bar = hudBarRef.current;
-			if (bar) hudResizeObserverRef.current?.unobserve(bar);
-			if (controls) {
+			if (bar && controls && from) {
+				const to = {
+					w: Math.ceil(controls.offsetWidth),
+					h: Math.ceil(controls.offsetHeight),
+				};
+				morphFreezeRef.current = true;
+				hudResizeObserverRef.current?.unobserve(bar);
+				const timer = window.setTimeout(() => cancelSpring.current?.(), 560);
+				cancelSpring.current = animateCapsuleSpring(bar, from, to, () => {
+					window.clearTimeout(timer);
+					if (!morphFreezeRef.current) return;
+					morphFreezeRef.current = false;
+					const current = hudBarRef.current;
+					if (current) hudResizeObserverRef.current?.observe(current);
+					latestMeasure.current();
+					recordRef.current = recordFrame(controlsRef.current);
+				});
 				cancelGlide.current = glideRecord(recordRef.current, controls, takeUiStarted);
 			}
-			morphTimerRef.current = window.setTimeout(() => {
-				morphFreezeRef.current = false;
-				latestMeasure.current();
-				const current = hudBarRef.current;
-				if (current) hudResizeObserverRef.current?.observe(current);
-				recordRef.current = recordFrame(controlsRef.current);
-			}, 460);
 		}
-		recordRef.current = recordFrame(controls);
+		if (!morphFreezeRef.current) {
+			captureBarDims();
+			recordRef.current = recordFrame(controls);
+		}
 	});
 
 	useLayoutEffect(() => {
 		return () => {
-			window.clearTimeout(morphTimerRef.current);
+			morphFreezeRef.current = false;
+			cancelSpring.current?.();
 			cancelGlide.current?.();
 		};
 	}, []);
@@ -1333,7 +1404,6 @@ export function LaunchWindow() {
 		// orientation flip means resizing and re-flowing in the same frame. Closing
 		// first keeps the flip to a single, clean size change.
 		closePopovers();
-		setBarSize(undefined);
 		setTrayLayout((previous) => {
 			const nextLayout = previous === "horizontal" ? "vertical" : "horizontal";
 			saveUserPreferences({ trayLayout: nextLayout });
@@ -1786,17 +1856,15 @@ export function LaunchWindow() {
 					<motion.div
 						key={trayLayout}
 						initial={prevTrayLayoutRef.current !== trayLayout ? { opacity: 0 } : false}
-						animate={{ ...barSize, opacity: 1 }}
-						transition={{
-							default: { type: "spring", stiffness: 300, damping: 30, mass: 0.9 },
-							opacity: { type: "tween", duration: 0.14, ease: "easeOut" },
-						}}
+						animate={{ opacity: 1 }}
+						transition={{ duration: 0.14, ease: "easeOut" }}
 						ref={setHudBarEl}
 						data-hud-interactive="true"
 						data-tray-layout={trayLayout}
 						className={`${styles.hudBar} ${isVertical ? styles.hudBarVertical : styles.hudBarHorizontal}`}
 						onPointerEnter={enableHudMouseEvents}
 						onPointerDownCapture={() => {
+							captureBarDims();
 							recordRef.current = recordFrame(controlsRef.current);
 						}}
 						onPointerDown={enableHudMouseEvents}

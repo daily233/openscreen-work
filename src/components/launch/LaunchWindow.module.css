@@ -72,7 +72,7 @@
 	width: max-content;
 	height: max-content;
 	flex-shrink: 0;
-	padding: 0 10px;
+	padding: 8px 10px;
 }
 
 .hudBar button,
@@ -164,7 +164,7 @@ button:hover .recordDot {
 }
 
 .hudBarVertical > .controls {
-	padding: 8px 6px;
+	padding: 10px 8px;
 }
 
 /* One surface for everything that floats above the bar (menus, the settings
@@ -543,17 +543,16 @@ button:hover .recordDot {
    dimensions, even at a shared monitor edge where sliding offscreen would leak. */
 .hudAnchor[data-edge] .hudBar {
 	transition:
-		translate 220ms cubic-bezier(0.22, 1, 0.36, 1),
-		scale 220ms cubic-bezier(0.22, 1, 0.36, 1),
-		opacity 220ms cubic-bezier(0.22, 1, 0.36, 1),
+		transform 220ms cubic-bezier(0.22, 1, 0.36, 1),
+		opacity 200ms cubic-bezier(0.22, 1, 0.36, 1),
 		visibility 0s;
+	will-change: transform, opacity;
 }
 .hudAnchor[data-tucked] .hudBar {
 	visibility: hidden;
 	pointer-events: none;
-	scale: 0.96;
 	opacity: 0;
-	transition-delay: 0s, 0s, 0s, 220ms;
+	transition-delay: 0s, 0s, 220ms;
 }
 .hudGrip {
 	position: absolute;
@@ -623,17 +622,30 @@ button:hover .recordDot {
 .hudAnchor[data-edge="top"] .hudGrip { top: 0; border-radius: 0 0 16px 16px; }
 .hudAnchor[data-edge="bottom"] .hudGrip { bottom: 0; border-radius: 16px 16px 0 0; }
 
+.hudAnchor[data-edge="left"] .hudBar {
+	transform-origin: left center;
+}
+.hudAnchor[data-edge="right"] .hudBar {
+	transform-origin: right center;
+}
+.hudAnchor[data-edge="top"] .hudBar {
+	transform-origin: center top;
+}
+.hudAnchor[data-edge="bottom"] .hudBar {
+	transform-origin: center bottom;
+}
+
 .hudAnchor[data-tucked][data-edge="left"] .hudBar {
-	translate: -18px 0;
+	transform: translateX(-18px) scale(0.94);
 }
 .hudAnchor[data-tucked][data-edge="right"] .hudBar {
-	translate: 18px 0;
+	transform: translateX(18px) scale(0.94);
 }
 .hudAnchor[data-tucked][data-edge="top"] .hudBar {
-	translate: 0 -18px;
+	transform: translateY(-18px) scale(0.94);
 }
 .hudAnchor[data-tucked][data-edge="bottom"] .hudBar {
-	translate: 0 18px;
+	transform: translateY(18px) scale(0.94);
 }
 @media (prefers-reduced-motion: reduce) {
 	.hudAnchor[data-edge] .hudBar, .hudAnchor[data-edge] .hudGrip {
