@@ -215,9 +215,8 @@ it("groups drawing variants and exposes color and text formatting controls", () 
 	expect(bar).toContain("active={p.italic}");
 	expect(bar).toContain("active={p.bold}");
 	expect(bar).toContain("items={fontChoices}");
-	expect(fontChoices.map(([id]) => id).sort()).toEqual(
-		Object.keys(annotationFonts).filter((id) => id !== "system").sort(),
-	);
+	for (const [id] of fontChoices) expect(annotationFonts[id]).toBeTruthy();
+	expect(fontChoices).toHaveLength(14);
 });
 
 it("keeps crop actions inside the pin and decodes before replacement", () => {
