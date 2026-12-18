@@ -620,12 +620,14 @@ export function LaunchWindow() {
 	const isDraggingHudRef = useRef(false);
 
 	const controlsRef = useRef<HTMLDivElement>(null);
+	const prevTrayLayoutRef = useRef(trayLayout);
 	const [barSize, setBarSize] = useState<{ width: number; height: number }>();
 	const morphFreezeRef = useRef(false);
 	const morphTimerRef = useRef<number | undefined>(undefined);
 	const recordRef = useRef<ReturnType<typeof recordFrame>>(undefined);
 
 	useLayoutEffect(() => {
+		prevTrayLayoutRef.current = trayLayout;
 		const controls = controlsRef.current;
 		if (!controls) return;
 		const measure = () => {
@@ -644,7 +646,7 @@ export function LaunchWindow() {
 		observer.observe(controls);
 		measure();
 		return () => observer.disconnect();
-	}, []);
+	}, [trayLayout]);
 
 	useLayoutEffect(() => {
 		const anchor = hudAnchorRef.current;
@@ -1345,6 +1347,7 @@ export function LaunchWindow() {
 		// orientation flip means resizing and re-flowing in the same frame. Closing
 		// first keeps the flip to a single, clean size change.
 		closePopovers();
+		setBarSize(undefined);
 		setTrayLayout((previous) => {
 			const nextLayout = previous === "horizontal" ? "vertical" : "horizontal";
 			saveUserPreferences({ trayLayout: nextLayout });
@@ -1791,9 +1794,13 @@ export function LaunchWindow() {
 				)}
 				<HudLayoutProvider value={isVertical}>
 					<motion.div
-						initial={false}
-						animate={barSize}
-						transition={{ type: "spring", stiffness: 300, damping: 30, mass: 0.9 }}
+						key={trayLayout}
+						initial={prevTrayLayoutRef.current !== trayLayout ? { opacity: 0 } : false}
+						animate={{ ...barSize, opacity: 1 }}
+						transition={{
+							default: { type: "spring", stiffness: 300, damping: 30, mass: 0.9 },
+							opacity: { type: "tween", duration: 0.14, ease: "easeOut" },
+						}}
 						ref={setHudBarEl}
 						data-hud-interactive="true"
 						data-tray-layout={trayLayout}

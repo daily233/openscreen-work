@@ -156,6 +156,11 @@ button:hover .recordDot {
 	max-height: var(--hud-bar-max-h, 900px);
 	overflow-y: auto;
 	overflow-x: hidden;
+	scrollbar-width: none;
+}
+
+.hudBarVertical::-webkit-scrollbar {
+	display: none;
 }
 
 .hudBarVertical > .controls {
