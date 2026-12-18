@@ -47,19 +47,33 @@
 	display: flex;
 	position: relative;
 	border-radius: 9999px;
-	border: 1px solid rgba(255, 255, 255, 0.14);
-	border-top-color: rgba(255, 255, 255, 0.28);
-	background: linear-gradient(180deg, rgba(24, 30, 44, 0.56) 0%, rgba(11, 13, 19, 0.64) 100%);
-	box-shadow: 0 24px 52px -12px rgba(0, 0, 0, 0.72), 0 0 28px -10px rgba(52, 211, 153, 0.24);
-	backdrop-filter: blur(24px) saturate(185%);
+	border: none;
+	background: linear-gradient(180deg, rgba(20, 25, 38, 0.78) 0%, rgba(10, 12, 18, 0.86) 100%);
+	background-clip: padding-box;
+	box-shadow:
+		inset 0 0 0 1px rgba(255, 255, 255, 0.14),
+		inset 0 1px 0 rgba(255, 255, 255, 0.22),
+		0 24px 52px -12px rgba(0, 0, 0, 0.72),
+		0 0 28px -10px rgba(52, 211, 153, 0.24);
+	backdrop-filter: blur(36px) saturate(190%);
 	font-variant-numeric: tabular-nums;
+}
+
+.hudBar:has(> .controls) {
+	padding: 0;
+	justify-content: center;
 }
 
 .controls {
 	display: flex;
+	position: relative;
 	align-items: center;
 	flex-direction: inherit;
 	gap: 5px;
+	width: max-content;
+	height: max-content;
+	flex: none;
+	padding: 7px 9px;
 }
 
 .hudBar button,
@@ -83,7 +97,12 @@
 .hudPopover button[aria-pressed="true"]:not(:global(.snip-swatch)) {
 	background: linear-gradient(180deg, rgba(52, 211, 153, 0.26), rgba(16, 185, 129, 0.14));
 	color: #6ee7b7;
-	border: 1px solid rgba(52, 211, 153, 0.4);
+	border: none;
+	background-clip: padding-box;
+	box-shadow:
+		inset 0 0 0 1px rgba(110, 231, 183, 0.34),
+		inset 0 1px 0 rgba(255, 255, 255, 0.20),
+		0 4px 18px -4px rgba(16, 185, 129, 0.28);
 	border-radius: 9999px;
 }
 
@@ -108,16 +127,12 @@
 }
 
 .recordDot {
-	width: 13px;
-	height: 13px;
-	border-radius: 50%;
-	background: #ff535d;
 	animation: breathe 1.6s ease-in-out infinite;
 	transition: border-radius 160ms ease, transform 160ms ease;
 }
 
 button:hover .recordDot {
-	border-radius: 3px;
+	border-radius: 2px;
 	transform: scale(0.9);
 	animation: none;
 }
@@ -148,18 +163,30 @@ button:hover .recordDot {
 	overflow-x: hidden;
 }
 
+.hudBarVertical:has(> .controls) {
+	justify-content: safe center;
+}
+
+.hudBarVertical > .controls {
+	padding: 9px 7px;
+}
+
 /* One surface for everything that floats above the bar (menus, the settings
    panel, notices), so they all read as one design. */
 .hudPopover,
 .hudModal,
 .hudNotice {
 	border-radius: 15px;
-	border: 1px solid rgba(255, 255, 255, 0.14);
-	border-top-color: rgba(255, 255, 255, 0.28);
-	background: linear-gradient(180deg, rgba(20, 25, 38, 0.78) 0%, rgba(10, 12, 18, 0.86) 100%);
-	backdrop-filter: blur(28px) saturate(190%);
+	border: none;
+	background: linear-gradient(180deg, rgba(18, 22, 34, 0.86) 0%, rgba(10, 12, 18, 0.92) 100%);
+	background-clip: padding-box;
+	backdrop-filter: blur(40px) saturate(195%);
 	font-variant-numeric: tabular-nums;
-	box-shadow: 0 20px 44px -14px rgba(0, 0, 0, 0.6), 0 4px 12px rgba(0, 0, 0, 0.4);
+	box-shadow:
+		inset 0 0 0 1px rgba(255, 255, 255, 0.14),
+		inset 0 1px 0 rgba(255, 255, 255, 0.22),
+		0 20px 44px -14px rgba(0, 0, 0, 0.6),
+		0 4px 12px rgba(0, 0, 0, 0.4);
 }
 
 /* Shared shell for every floating HUD menu (language list, device pickers), so
@@ -468,25 +495,36 @@ button:hover .recordDot {
 
 .transport {
 	width: max-content;
-	transition: opacity 160ms ease-out, transform 180ms ease-out;
 }
 
 .transportLeaving {
 	opacity: 0;
-	transform: translate3d(-4px, 0, 0) scale(0.94);
+	transform: scale(0.88);
 	pointer-events: none;
 }
 
-@starting-style {
-	.transport {
+@keyframes transportEnter {
+	from {
 		opacity: 0;
-		transform: translate3d(-4px, 0, 0) scale(0.94);
+		transform: translateX(-7px);
+	}
+	to {
+		opacity: 1;
+		transform: translateX(0);
 	}
 }
 
-@media (prefers-reduced-motion: reduce) {
-	.transport {
-		transition: none;
+@media (prefers-reduced-motion: no-preference) {
+	.transport button {
+		animation: transportEnter 180ms ease-out 130ms backwards;
+	}
+
+	.transport button:nth-child(2) {
+		animation-delay: 150ms;
+	}
+
+	.transport button:nth-child(3) {
+		animation-delay: 170ms;
 	}
 }
 
@@ -504,22 +542,32 @@ button:hover .recordDot {
 }
 .hudGrip {
 	position: absolute;
-	display: grid;
-	place-items: center;
-	border: 1px solid rgba(110, 231, 183, 0.58);
-	background:
-		linear-gradient(#ffffff66, #ffffff66) calc(50% - 23px) center / 25px 2px no-repeat,
-		linear-gradient(#ffffff66, #ffffff66) calc(50% + 23px) center / 25px 2px no-repeat,
-		linear-gradient(180deg, #181e2cdb, #0b0d13e6);
-	backdrop-filter: blur(24px) saturate(185%);
-	box-shadow: 0 0 16px #34d39955;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	gap: 7px;
+	border: none;
+	background: linear-gradient(180deg, rgba(18, 22, 34, 0.86) 0%, rgba(10, 12, 18, 0.92) 100%);
+	background-clip: padding-box;
+	backdrop-filter: blur(32px) saturate(190%);
+	box-shadow:
+		inset 0 0 0 1px rgba(110, 231, 183, 0.34),
+		inset 0 1px 0 rgba(255, 255, 255, 0.20),
+		0 4px 18px -4px rgba(16, 185, 129, 0.28);
 	visibility: hidden;
 	opacity: 0;
 	pointer-events: auto;
 	transition: opacity 140ms, visibility 0s 180ms;
 }
-.hudGrip::after {
-	content: "";
+
+.hudGripBar {
+	width: 25px;
+	height: 2px;
+	border-radius: 9999px;
+	background: rgba(255, 255, 255, 0.55);
+}
+
+.hudGripDot {
 	width: 7px;
 	height: 7px;
 	border-radius: 50%;
@@ -541,13 +589,15 @@ button:hover .recordDot {
 .hudAnchor:is([data-edge="left"], [data-edge="right"]) .hudGrip {
 	height: 152px;
 	width: 16px;
-	background:
-		linear-gradient(#ffffff66, #ffffff66) center calc(50% - 23px) / 2px 25px no-repeat,
-		linear-gradient(#ffffff66, #ffffff66) center calc(50% + 23px) / 2px 25px no-repeat,
-		linear-gradient(180deg, #181e2cdb, #0b0d13e6);
+	flex-direction: column;
 	top: 50%;
 	translate: 0 -50%;
 }
+.hudAnchor:is([data-edge="left"], [data-edge="right"]) .hudGripBar {
+	width: 2px;
+	height: 25px;
+}
+
 .hudAnchor[data-edge="left"] .hudGrip { left: 0; border-radius: 0 16px 16px 0; }
 .hudAnchor[data-edge="right"] .hudGrip { right: 0; border-radius: 16px 0 0 16px; }
 .hudAnchor[data-edge="top"] .hudGrip { top: 0; border-radius: 0 0 16px 16px; }

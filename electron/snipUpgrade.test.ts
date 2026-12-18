@@ -270,8 +270,9 @@ it("highlights the collapsed grip on both axes", () => {
 	const css = readFileSync("src/components/launch/LaunchWindow.module.css", "utf8");
 	expect(css).toMatch(/\.hudGrip\s*\{\s*width: 152px;\s*height: 16px;/);
 	expect(css).toMatch(/\.hudGrip\s*\{\s*height: 152px;\s*width: 16px;/);
-	expect(css).toMatch(/\.hudGrip\s*\{[^}]*backdrop-filter: blur\(24px\) saturate\(185%\);/);
-	expect(css).toMatch(/\.hudGrip\s*\{[^}]*box-shadow: 0 0 16px #34d39955;/);
+	expect(css).toMatch(/\.hudGrip\s*\{[^}]*backdrop-filter: blur\(32px\) saturate\(190%\);/);
+	expect(css).toMatch(/\.hudGrip\s*\{[^}]*inset 0 0 0 1px rgba\(110, 231, 183, 0\.34\)/);
+	expect(css).toMatch(/\.hudGripBar\s*\{[^}]*border-radius: 9999px;/);
 });
 
 it.each([

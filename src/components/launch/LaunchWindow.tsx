@@ -1,5 +1,17 @@
 import { AnimatePresence, motion } from "motion/react";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import {
+	Children,
+	Fragment,
+	isValidElement,
+	type ReactElement,
+	type ReactNode,
+	useCallback,
+	useEffect,
+	useLayoutEffect,
+	useMemo,
+	useRef,
+	useState,
+} from "react";
 import { useI18n, useScopedT } from "@/contexts/I18nContext";
 import { getAvailableLocales, getLocaleName } from "@/i18n/loader";
 import { offersEditableCursor } from "@/lib/editableCursorAvailability";
@@ -92,6 +104,62 @@ function getAvailableScreenHeight(): number {
 
 function hudBarMaxHeightCss(): string {
 	return `${computeHudBarMaxHeight(getAvailableScreenHeight())}px`;
+}
+
+type HudItem = { item: ReactElement; key: string };
+
+// Preserve each control's JSX slot when optional buttons appear after platform detection.
+function hudItems(children: ReactNode, prefix = ""): HudItem[] {
+	const items: HudItem[] = [];
+	Children.forEach(children, (child, index) => {
+		if (!isValidElement<{ children?: ReactNode }>(child)) return;
+		const key = `${prefix}${child.key ?? index}`;
+		if (child.type === Fragment) items.push(...hudItems(child.props.children, `${key}/`));
+		else items.push({ item: child, key });
+	});
+	return items;
+}
+
+function HudStrip({
+	children,
+	taking,
+	canPause,
+}: {
+	children: ReactNode;
+	taking: boolean;
+	canPause: boolean;
+}) {
+	const items = hudItems(children);
+	const center = items.findIndex(({ item }) => item.type === HudRecordButton);
+	return (
+		<AnimatePresence initial={false} mode="popLayout">
+			{items.map(({ item, key }, index) => {
+				if (index === center) {
+					return (
+						<div key="record" className="flex items-center">
+							{item}
+						</div>
+					);
+				}
+				const distance = Math.abs(index - center);
+				const transport = item.type === HudRecordingControls;
+				const step = transport ? 0 : index + (canPause ? 1 : 0);
+				const delay = taking ? 0.13 + step * 0.02 : 0.095 + distance * 0.016;
+				return (
+					<motion.div
+						key={`${taking}-${key}`}
+						className="flex items-center"
+						initial={transport ? false : { opacity: 0, x: index < center ? 7 : -7 }}
+						animate={{ opacity: 1, x: 0, scale: 1 }}
+						transition={{ duration: 0.18, delay }}
+						exit={{ opacity: 0, scale: 0.88, transition: { duration: 0.13 } }}
+					>
+						{item}
+					</motion.div>
+				);
+			})}
+		</AnimatePresence>
+	);
 }
 
 /** Launches the floating recording HUD and its recorder controls. */
@@ -446,6 +514,27 @@ export function LaunchWindow() {
 	} | null>(null);
 	const isDraggingHudRef = useRef(false);
 
+	const controlsRef = useRef<HTMLDivElement>(null);
+	const [barSize, setBarSize] = useState<{ width: number; height: number }>();
+	const shrinkLocked = useRef(false);
+
+	useLayoutEffect(() => {
+		const controls = controlsRef.current;
+		if (!controls) return;
+		const measure = () => {
+			if (getComputedStyle(controls).display !== "flex") return;
+			const { width, height } = controls.getBoundingClientRect();
+			if (width <= 0 || height <= 0) return;
+			setBarSize((prev) =>
+				prev?.width === width && prev.height === height ? prev : { width, height },
+			);
+		};
+		const observer = new ResizeObserver(measure);
+		observer.observe(controls);
+		measure();
+		return () => observer.disconnect();
+	}, []);
+
 	useLayoutEffect(() => {
 		const anchor = hudAnchorRef.current;
 		if (!anchor) return;
@@ -465,8 +554,12 @@ export function LaunchWindow() {
 
 		const availableHeight = getAvailableScreenHeight();
 		const barRect = barEl.getBoundingClientRect();
-		const barWidth = barRect.width || barEl.scrollWidth;
-		const barHeight = barRect.height || barEl.scrollHeight;
+		const natural = controlsRef.current?.getBoundingClientRect();
+		const barWidth = natural?.width || barRect.width || barEl.scrollWidth;
+		const naturalHeight = natural?.height || barRect.height || barEl.scrollHeight;
+		const barHeight = isVertical
+			? Math.min(naturalHeight, computeHudBarMaxHeight(availableHeight))
+			: naturalHeight;
 		const noticeEl = hudNoticesRef.current;
 		const noticeHeight = noticeEl
 			? noticeEl.getBoundingClientRect().height || noticeEl.scrollHeight
@@ -518,6 +611,16 @@ export function LaunchWindow() {
 			required.height > allocated.height ||
 			granted.width + HUD_GROWTH_RESERVE < allocated.width ||
 			granted.height + HUD_GROWTH_RESERVE < allocated.height;
+
+		if (
+			shrinkLocked.current &&
+			!orientationChanged &&
+			required.width <= allocated.width &&
+			required.height <= allocated.height &&
+			(granted.width < allocated.width || granted.height < allocated.height)
+		) {
+			return;
+		}
 
 		// The main process keeps this rect on screen, not the window: the window is
 		// mostly transparent reserve, and clamping it would strand the bar at the
@@ -572,6 +675,23 @@ export function LaunchWindow() {
 		lastSentHudContentRef.current = grantedContent;
 		window.electronAPI.setHudOverlaySize(granted.width, granted.height, grantedContent);
 	}, [below, isVertical, trayLayout, windowsHud]);
+
+	useLayoutEffect(() => {
+		shrinkLocked.current = takeUiStarted;
+		measureHudSize();
+		if (!takeUiStarted) return;
+
+		// Keep the native surface stable while the glass capsule contracts.
+		// A reversal cancels the pending shrink and measures the wide strip immediately.
+		const timeout = window.setTimeout(() => {
+			shrinkLocked.current = false;
+			measureHudSize();
+		}, 420);
+		return () => {
+			window.clearTimeout(timeout);
+			shrinkLocked.current = false;
+		};
+	}, [measureHudSize, takeUiStarted]);
 
 	// One persistent observer; elements wire themselves up via callback refs as
 	// they mount/unmount. The bar and the notice column size the window; the anchor
@@ -1539,12 +1659,17 @@ export function LaunchWindow() {
 						data-hud-interactive="true"
 						onPointerEnter={enableHudMouseEvents}
 						onMouseEnter={enableHudMouseEvents}
-					/>
+					>
+						<span className={styles.hudGripBar} />
+						<span className={styles.hudGripDot} />
+						<span className={styles.hudGripBar} />
+					</div>
 				)}
 				<HudLayoutProvider value={isVertical}>
 					<motion.div
-						layout
-						transition={{ type: "spring", stiffness: 420, damping: 32, mass: 0.8 }}
+						initial={false}
+						animate={barSize}
+						transition={{ type: "spring", stiffness: 300, damping: 30, mass: 0.9 }}
 						ref={setHudBarEl}
 						data-hud-interactive="true"
 						data-tray-layout={trayLayout}
@@ -1554,28 +1679,15 @@ export function LaunchWindow() {
 						onMouseEnter={enableHudMouseEvents}
 						onMouseLeave={handlePointerLeave}
 					>
-						<HudDragHandle
-							vertical={isVertical}
-							nativeDrag={isLinuxHud}
-							onPointerDown={handleHudDragPointerDown}
-							onPointerMove={handleHudDragPointerMove}
-							onPointerEnd={handleHudDragPointerEnd}
-						/>
-
-						<AnimatePresence mode="popLayout" initial={false}>
-							<motion.div
-								key={takeUiStarted ? "take" : "idle"}
-								className={`${styles.controls} shrink-0 whitespace-nowrap`}
-								initial={{ opacity: 0, scale: 0.96 }}
-								animate={{ opacity: 1, scale: 1 }}
-								transition={{ duration: 0.16, delay: 0.04 }}
-								exit={{
-									opacity: 0,
-									scale: 0.94,
-									filter: "blur(4px)",
-									transition: { duration: 0.12 },
-								}}
-							>
+						<div ref={controlsRef} className={styles.controls}>
+							<HudDragHandle
+								vertical={isVertical}
+								nativeDrag={isLinuxHud}
+								onPointerDown={handleHudDragPointerDown}
+								onPointerMove={handleHudDragPointerMove}
+								onPointerEnd={handleHudDragPointerEnd}
+							/>
+							<HudStrip taking={takeUiStarted} canPause={!recording || canPauseRecording}>
 								{!takeUiStarted && (
 									<>
 										<HudTrayLayoutButton
@@ -1713,8 +1825,8 @@ export function LaunchWindow() {
 										/>
 									</>
 								)}
-							</motion.div>
-						</AnimatePresence>
+							</HudStrip>
+						</div>
 					</motion.div>
 				</HudLayoutProvider>
 

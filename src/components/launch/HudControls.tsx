@@ -4,10 +4,14 @@ import {
 	FolderOpen,
 	Languages,
 	NotepadText,
+	Pause,
+	Play,
+	RotateCcw,
 	Scissors,
 	Settings,
 	Trash2,
 } from "lucide-react";
+import { motion } from "motion/react";
 import {
 	createContext,
 	memo,
@@ -102,7 +106,7 @@ const hudFocusClasses =
 // was all but invisible.
 const hudIconBtnClasses = `flex size-[34px] shrink-0 whitespace-nowrap items-center justify-center rounded-full border-0 bg-transparent cursor-pointer text-[#b4becd] transition-[background-color,color,transform] duration-150 hover:bg-white/[0.08] hover:text-[#f5f7fa] active:scale-95 ${hudDisabledClasses} ${hudFocusClasses} ${styles.electronNoDrag}`;
 
-const hudAuxIconBtnClasses = `flex h-8 w-8 shrink-0 items-center justify-center rounded-[10px] border-0 bg-transparent cursor-pointer text-[#9aa3ae] transition-colors duration-150 hover:bg-white/[0.08] hover:text-[#f5f7fa] ${hudDisabledClasses} ${hudFocusClasses}`;
+const transportBtnClasses = `grid size-8 shrink-0 cursor-pointer place-items-center rounded-full border-0 bg-white/[0.08] text-white/85 transition-colors duration-150 hover:bg-white/[0.15] ${hudDisabledClasses} ${hudFocusClasses}`;
 
 const windowBtnClasses = `flex size-8 shrink-0 whitespace-nowrap items-center justify-center rounded-full border-0 bg-transparent cursor-pointer text-[#b4becd] transition-colors duration-150 hover:bg-white/[0.08] hover:text-[#e9edf3] ${hudDisabledClasses} ${hudFocusClasses}`;
 
@@ -436,13 +440,21 @@ export const HudRecordButton = memo(function HudRecordButton({
 	const timerShown = !saving && (recording || (starting && countingDone));
 	const busy = starting || recording || saving;
 	const showLabel = timerShown || (saving && !vertical);
+	const shape = showLabel
+		? vertical
+			? "flex-col justify-center gap-1 px-1.5 py-1.5"
+			: "h-[34px] justify-start gap-2 px-3"
+		: "size-[36px] justify-center";
 	return (
 		<HudTooltip content={label}>
-			<button
+			<motion.button
+				layoutId="hud-record-pill"
+				layout="position"
+				transition={{ type: "spring", stiffness: 300, damping: 30, mass: 0.9 }}
 				type="button"
 				data-testid="launch-record-button"
 				disabled={saving}
-				className={`relative flex shrink-0 whitespace-nowrap items-center justify-center overflow-hidden rounded-full border-0 transition-[background-color,box-shadow,opacity] duration-200 ease-out motion-reduce:transition-none ${showLabel ? (vertical ? "h-[58px] w-[38px] flex-col" : "h-[34px] w-[78px]") : "size-[34px]"} ${hudFocusClasses} ${styles.electronNoDrag} ${
+				className={`relative inline-flex shrink-0 items-center whitespace-nowrap rounded-full border-0 transition-[background-color,box-shadow,opacity] duration-200 ease-out motion-reduce:transition-none ${shape} ${hudFocusClasses} ${styles.electronNoDrag} ${
 					busy
 						? "bg-[rgba(248,113,113,0.30)] ring-2 ring-[#f87171] shadow-[0_0_0_4px_rgba(248,113,113,0.18)]"
 						: "bg-[rgba(248,113,113,0.12)] hover:bg-[rgba(248,113,113,0.22)]"
@@ -450,15 +462,12 @@ export const HudRecordButton = memo(function HudRecordButton({
 				onClick={onClick}
 				aria-label={label}
 			>
-				<span
-					aria-hidden="true"
-					className="relative grid size-5 place-items-center transition-transform duration-200"
-					style={{
-						transform: showLabel ? (vertical ? "translateY(-10px)" : "translateX(-20px)") : "",
-					}}
-				>
+				<span aria-hidden="true" className="relative grid shrink-0 place-items-center">
 					{timerShown ? (
-						<span className={styles.recordDot} data-paused={paused || undefined} />
+						<span
+							className={`${styles.recordDot} size-2.5 rounded-full bg-[#f43f5e]`}
+							data-paused={paused || undefined}
+						/>
 					) : (
 						<RecordGlyph
 							recording={false}
@@ -475,13 +484,18 @@ export const HudRecordButton = memo(function HudRecordButton({
 						{getIcon("spinner")}
 					</span>
 				</span>
-				<span
-					className={`absolute truncate text-xs font-semibold tabular-nums transition-opacity duration-200 ${vertical ? "bottom-2 max-w-full" : "right-1 max-w-[44px]"} ${showLabel ? "opacity-100" : "opacity-0"}`}
-				>
-					{timerShown ? formatTimePadded(recording ? elapsedSeconds : 0) : null}
-					{saving && !vertical ? savingLabel : null}
-				</span>
-			</button>
+				{showLabel && (
+					<motion.span
+						key={timerShown ? "timer" : "saving"}
+						className="text-xs font-semibold text-white tabular-nums"
+						initial={{ opacity: 0, x: -4 }}
+						animate={{ opacity: 1, x: 0 }}
+						transition={{ duration: 0.22, delay: 0.03 }}
+					>
+						{timerShown ? formatTimePadded(recording ? elapsedSeconds : 0) : savingLabel}
+					</motion.span>
+				)}
+			</motion.button>
 		</HudTooltip>
 	);
 });
@@ -625,6 +639,7 @@ export const HudRecordingControls = memo(function HudRecordingControls({
 	onRestart: () => void;
 	onCancel: () => void;
 }) {
+	const PauseIcon = paused ? Play : Pause;
 	return (
 		<div
 			className={`${styles.transport} ${vertical ? "origin-top" : "origin-left"} ${leaving ? styles.transportLeaving : ""}`}
@@ -636,36 +651,39 @@ export const HudRecordingControls = memo(function HudRecordingControls({
 				{canPause && (
 					<HudTooltip content={pauseLabel}>
 						<button
+							type="button"
 							data-testid="launch-pause-button"
-							className={hudAuxIconBtnClasses}
+							className={transportBtnClasses}
 							aria-label={pauseLabel}
 							onClick={onTogglePause}
 							disabled={saving || leaving}
 						>
-							{getIcon(paused ? "resume" : "pause", paused ? "text-amber-400" : undefined)}
+							<PauseIcon size={16} strokeWidth={1.8} />
 						</button>
 					</HudTooltip>
 				)}
 				<HudTooltip content={restartLabel}>
 					<button
+						type="button"
 						data-testid="launch-restart-button"
-						className={hudAuxIconBtnClasses}
+						className={transportBtnClasses}
 						aria-label={restartLabel}
 						onClick={onRestart}
 						disabled={saving || leaving}
 					>
-						{getIcon("restart")}
+						<RotateCcw size={16} strokeWidth={1.8} />
 					</button>
 				</HudTooltip>
 				<HudTooltip content={cancelLabel}>
 					<button
+						type="button"
 						data-testid="launch-cancel-button"
-						className={hudAuxIconBtnClasses}
+						className={`${transportBtnClasses} hover:bg-rose-500/25 hover:text-rose-300`}
 						aria-label={cancelLabel}
 						onClick={onCancel}
 						disabled={saving || leaving}
 					>
-						<Trash2 size={ICON_SIZE} strokeWidth={1.75} />
+						<Trash2 size={16} strokeWidth={1.8} />
 					</button>
 				</HudTooltip>
 			</div>
