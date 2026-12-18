@@ -64,8 +64,11 @@
 }
 
 .snip-tools {
+	width: fit-content;
 	min-height: 50px;
 	max-width: 100%;
+	padding: 6px 10px;
+	gap: 4px;
 	overflow-x: auto;
 	scrollbar-width: thin;
 	scrollbar-color: #475263 transparent;
@@ -443,6 +446,15 @@
 	padding: 4px;
 	border-radius: 22px;
 	color: #eef4fa;
+}
+
+.snip-actions:has(.snip-menu) {
+	overflow: visible;
+}
+
+.snip-actions[data-drop-up] .snip-menu {
+	top: auto;
+	bottom: calc(100% + 6px);
 }
 
 .snip-actions button {

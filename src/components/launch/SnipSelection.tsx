@@ -495,7 +495,7 @@ export function SnipSelection({
 	});
 	const { x: left, y, width: viewWidth, height: viewHeight } = r;
 	const below = y + viewHeight + 10;
-	const toolbarHeight = Math.min(b.height, reading ? (translation ? 230 : 52) : optionsHeight);
+	const toolbarHeight = Math.min(b.height, reading ? 52 : optionsHeight);
 	const preferredTop =
 		below + toolbarHeight <= b.y + b.height
 			? below
@@ -504,7 +504,10 @@ export function SnipSelection({
 				: b.y + b.height - toolbarHeight;
 	const top = clamp(preferredTop, b.y, b.y + b.height - toolbarHeight);
 	const toolbarWidth = Math.min(b.width, reading ? (translation ? 560 : 270) : crop ? 102 : 790);
-	const toolbarLeft = clamp(left + viewWidth - toolbarWidth, b.x, b.x + b.width - toolbarWidth);
+	const preferredLeft = translation
+		? left + (viewWidth - toolbarWidth) / 2
+		: left + viewWidth - toolbarWidth;
+	const toolbarLeft = clamp(preferredLeft, b.x, b.x + b.width - toolbarWidth);
 	const inside = reading && top < y + viewHeight && top + toolbarHeight > y;
 	return (
 		<>
@@ -665,6 +668,7 @@ export function SnipSelection({
 			<div
 				className="absolute left-0 top-0 z-50 flex cursor-default justify-end"
 				style={{
+					justifyContent: translation ? "center" : undefined,
 					width: toolbarWidth,
 					transform: pin && !reading ? undefined : `translate3d(${toolbarLeft}px,${top}px,0)`,
 					pointerEvents: "none",
@@ -682,6 +686,7 @@ export function SnipSelection({
 				{ownsToolbar && reading && (
 					<div
 						className="snip-actions"
+						data-drop-up={translation && top + 220 > b.y + b.height ? "true" : undefined}
 						role="toolbar"
 						aria-label="文字操作"
 						onWheel={(event) => {

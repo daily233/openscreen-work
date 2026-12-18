@@ -1,5 +1,6 @@
 import { EditorContent, useEditor } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
+import { X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { NotesToolbar } from "./NotesToolbar";
 import {
@@ -131,6 +132,23 @@ export function NotesWindow() {
 
 	return (
 		<div className="notes-obsidian flex h-screen w-screen flex-col overflow-hidden px-6 pb-4 pt-3 gap-4 text-white">
+			<header className="notes-header -mx-2 flex shrink-0 items-center gap-2 px-1">
+				<span
+					aria-hidden="true"
+					className="size-2 rounded-full bg-emerald-400 shadow-[0_0_8px_#34d399]"
+				/>
+				<span className="text-sm font-medium tracking-wide text-white/85">
+					{navigator.language.startsWith("zh") ? "提词笔记" : "Notes"}
+				</span>
+				<button
+					type="button"
+					aria-label="Close"
+					onClick={() => window.close()}
+					className="ml-auto grid size-7 place-items-center rounded-full text-white/60 hover:bg-white/10 hover:text-white transition-colors"
+				>
+					<X size={15} aria-hidden="true" />
+				</button>
+			</header>
 			<div className="flex min-w-0 shrink-0 justify-center">
 				<NotesToolbar
 					editor={editor}

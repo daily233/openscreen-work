@@ -151,8 +151,9 @@ contextBridge.exposeInMainWorld("electronAPI", {
 		width: number,
 		height: number,
 		content: { x: number; y: number; width: number; height: number },
+		settledScreenRect?: { x: number; y: number; width: number; height: number },
 	) => {
-		ipcRenderer.send("hud-overlay-set-size", width, height, content);
+		ipcRenderer.send("hud-overlay-set-size", width, height, content, settledScreenRect);
 	},
 	setHudOverlayContent: (content: { x: number; y: number; width: number; height: number }) => {
 		ipcRenderer.send("hud-overlay-content", content);
