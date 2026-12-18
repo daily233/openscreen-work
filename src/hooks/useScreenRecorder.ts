@@ -1771,7 +1771,7 @@ export function useScreenRecorder(): UseScreenRecorderReturn {
 	const startRecording = async (
 		countdownRunToken?: number,
 		preparedRecordingId?: number | null,
-		selectedSource?: ProcessedDesktopSource | null,
+		initialSelectedSource?: ProcessedDesktopSource | null,
 	) => {
 		const platform = window.electronAPI.getPlatform();
 		const browserCursorCaptureMode = effectiveBrowserCursorMode(platform, cursorCaptureMode);
@@ -1814,9 +1814,9 @@ export function useScreenRecorder(): UseScreenRecorderReturn {
 			}
 
 			const pickedSource =
-				selectedSource === undefined
+				initialSelectedSource === undefined
 					? await window.electronAPI.getSelectedSource()
-					: selectedSource;
+					: initialSelectedSource;
 			// A region supplies the display, so the take can start without a picked source; the helper
 			// derives the real display from `region` itself (main overrides the source in that case).
 			const regionPending = Boolean(pendingRegionRef.current);
