@@ -34,7 +34,7 @@ describe("HudRecordButton countdown", () => {
 	it("stays compact throughout the countdown", () => {
 		renderButton({ starting: true, countdown: 2 });
 		const button = screen.getByTestId("launch-record-button");
-		expect(button.className).toContain("size-[34px]");
+		expect(button.className).toContain("size-[36px]");
 		// No clock and no spinner yet: one thing at a time.
 		expect(button.textContent).toBe("2");
 	});
@@ -42,7 +42,9 @@ describe("HudRecordButton countdown", () => {
 	it("hands straight over to the clock once the digits end, with no spinner", () => {
 		renderButton({ starting: true, countdown: null, countingDone: true });
 		const button = screen.getByTestId("launch-record-button");
-		expect(button.className).toContain("w-[78px]");
+		expect(button.className).toContain("h-[34px]");
+		expect(button.className).toContain("gap-2");
+		expect(button.className).toContain("px-3");
 		expect(button.textContent).toContain("00:00");
 		expect(screen.queryByTestId("launch-record-countdown")).toBeNull();
 	});
@@ -50,7 +52,7 @@ describe("HudRecordButton countdown", () => {
 	it("keeps the same width between the click and the first digit", () => {
 		renderButton({ starting: true, countdown: null, countingDone: false });
 		const button = screen.getByTestId("launch-record-button");
-		expect(button.className).toContain("size-[34px]");
+		expect(button.className).toContain("size-[36px]");
 		expect(button.textContent ?? "").not.toContain("00:00");
 	});
 
@@ -58,12 +60,12 @@ describe("HudRecordButton countdown", () => {
 		renderButton({ vertical: true, recording });
 		const button = screen.getByTestId("launch-record-button");
 		if (!recording) {
-			expect(button.className).toContain("size-[34px]");
+			expect(button.className).toContain("size-[36px]");
 			return;
 		}
 		expect(button.className).toContain("flex-col");
-		expect(button.className).toContain("w-[38px]");
-		expect(button.className).toContain("h-[58px]");
+		expect(button.className).toContain("px-1.5");
+		expect(button.className).toContain("py-1.5");
 	});
 
 	it("runs the clock once the take is actually recording", () => {
