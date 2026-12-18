@@ -1058,7 +1058,15 @@ export function LaunchWindow() {
 			observer.disconnect();
 			window.removeEventListener("resize", placeNotice);
 		};
-	}, [windowsHud, isVertical, hasNotices, lastSavedTake, systemLocaleSuggestion, recording, saving]);
+	}, [
+		windowsHud,
+		isVertical,
+		hasNotices,
+		lastSavedTake,
+		systemLocaleSuggestion,
+		recording,
+		saving,
+	]);
 
 	const { edge, collapsed, setHovered, setDragging } = useHudDock(
 		controlsLocked || isPopoverOpen || hasNotices,
