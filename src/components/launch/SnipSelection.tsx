@@ -4,6 +4,7 @@ import type { Engine, OcrLine, PinAction, TargetLang } from "../../../electron/s
 import { adjust } from "../../../electron/snipGeometry";
 import "../../snip.css";
 import { IconButton, SnipToolbar, sizeShortcut } from "./SnipToolbar";
+import { Choice } from "./SnipPicker";
 import type { Transform } from "./snipDrawing";
 import { type SharedInk, useSnipInk } from "./useSnipInk";
 export type Rect = { x: number; y: number; width: number; height: number };
@@ -164,6 +165,7 @@ export function SnipSelection({
 	const { tool, select, color, width, fontSize, font, bold, italic, canUndo, canRedo } =
 		ink.controls;
 	const [toolbar, setToolbar] = useState(!pin);
+	const [optionsHeight, setOptionsHeight] = useState(60);
 	const [crop, setCrop] = useState<Rect | null>(null);
 	const [ocr, setOcr] = useState<Recognition | null>(null);
 	const [comparison, setComparison] = useState(false);
@@ -493,7 +495,7 @@ export function SnipSelection({
 	});
 	const { x: left, y, width: viewWidth, height: viewHeight } = r;
 	const below = y + viewHeight + 10;
-	const toolbarHeight = reading ? 48 : 132;
+	const toolbarHeight = Math.min(b.height, reading ? (translation ? 230 : 52) : optionsHeight);
 	const preferredTop =
 		below + toolbarHeight <= b.y + b.height
 			? below
@@ -703,18 +705,19 @@ export function SnipSelection({
 						) : (
 							translation && (
 								<>
-									<select
-										aria-label="目标语言"
+									<Choice<TargetLang>
+										label="目标语言"
 										value={language}
 										disabled={!translation.source}
-										style={{
-											background: "#20262a",
-											color: "white",
-											borderRadius: 6,
-											padding: 4,
-										}}
-										onChange={(event) => {
-											const next = event.currentTarget.value as TargetLang;
+										items={[
+											["zh-CN", "中文"],
+											["en", "English"],
+											["ja", "日本語"],
+											["ko", "한국어"],
+											["zh-TW", "繁體中文"],
+										]}
+										choose={(next) => {
+											if (!translation.source) return;
 											setLanguage(next);
 											busy.current = true;
 											void runBatch(
@@ -725,13 +728,7 @@ export function SnipSelection({
 												next,
 											);
 										}}
-									>
-										<option value="zh-CN">中文</option>
-										<option value="en">English</option>
-										<option value="ja">日本語</option>
-										<option value="ko">한국어</option>
-										<option value="zh-TW">繁體中文</option>
-									</select>
+									/>
 									{(["fast", "ai"] as const).map((choice) => (
 										<button
 											key={choice}
@@ -772,6 +769,7 @@ export function SnipSelection({
 				)}
 				{!pin && showTools && !reading && (
 					<SnipToolbar
+						onHeight={setOptionsHeight}
 						{...ink.controls}
 						pin={!!pin}
 						run={run}

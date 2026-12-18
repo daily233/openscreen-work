@@ -547,7 +547,7 @@ describe("LaunchWindow record button", () => {
 			"aria-label",
 			"Microphone",
 		);
-		expect(screen.getByTestId("launch-webcam-button")).toHaveAttribute("aria-label", "Camera");
+		expect(screen.queryByTestId("launch-webcam-button")).not.toBeInTheDocument();
 		expect(screen.getByTestId("launch-cursor-mode-button")).toHaveAttribute(
 			"aria-label",
 			"Editable cursor",
@@ -558,6 +558,9 @@ describe("LaunchWindow record button", () => {
 		);
 		expect(screen.getByRole("button", { name: "Hide HUD" })).toBeInTheDocument();
 		expect(screen.getByRole("button", { name: "Close App" })).toBeInTheDocument();
+		expect(screen.queryByRole("button", { name: "Language: English" })).not.toBeInTheDocument();
+		fireEvent.click(screen.getByTestId("launch-device-settings-button"));
+		expect(screen.getByTestId("launch-webcam-button")).toHaveAttribute("aria-label", "Camera");
 		expect(screen.getByRole("button", { name: "Language: English" })).toBeInTheDocument();
 	});
 
@@ -567,7 +570,6 @@ describe("LaunchWindow record button", () => {
 		const toggles = [
 			["launch-system-audio-button", "System audio"],
 			["launch-microphone-button", "Microphone"],
-			["launch-webcam-button", "Camera"],
 			["launch-cursor-mode-button", "Editable cursor"],
 		] as const;
 		const view = renderLaunchWindow();
@@ -605,6 +607,7 @@ describe("LaunchWindow record button", () => {
 			"System audio: records the sound your computer plays",
 		);
 		expect(await tooltipOn("launch-microphone-button")).toBe("Microphone: records your voice");
+		fireEvent.click(screen.getByTestId("launch-device-settings-button"));
 		expect(await tooltipOn("launch-webcam-button")).toBe(
 			"Camera: records you as a separate layer you can move in the editor",
 		);
@@ -647,7 +650,6 @@ describe("LaunchWindow record button", () => {
 				"launch-source-selector-button",
 				"launch-system-audio-button",
 				"launch-microphone-button",
-				"launch-webcam-button",
 				"launch-device-settings-button",
 				"launch-cursor-mode-button",
 				"launch-record-button",
@@ -655,7 +657,6 @@ describe("LaunchWindow record button", () => {
 			].map((testId) => screen.getByTestId(testId)),
 			screen.getByRole("button", { name: "Hide HUD" }),
 			screen.getByRole("button", { name: "Close App" }),
-			screen.getByRole("button", { name: "Language: English" }),
 		];
 		for (const control of controls) {
 			expect(control).not.toHaveAttribute("title");
@@ -733,10 +734,15 @@ describe("LaunchWindow record button", () => {
 	// vertical bar widens to fit the timer and the Pause button sits well inside its edge. The
 	// tooltip has to clear the bar, or it overlaps it.
 	it("opens the tooltip beside the bar rather than under the cursor", async () => {
-		recorderState.value.recording = true;
 		recorderState.value.canPauseRecording = true;
-		renderLaunchWindow();
+		const view = renderLaunchWindow();
 		fireEvent.click(await screen.findByTestId("launch-tray-layout-button"));
+		recorderState.value.recording = true;
+		view.rerender(
+			<TooltipProvider>
+				<LaunchWindow />
+			</TooltipProvider>,
+		);
 		const pause = await screen.findByTestId("launch-pause-button");
 		const bar = pause.closest("[data-tray-layout]") as HTMLElement;
 
@@ -970,7 +976,7 @@ describe("LaunchWindow record button", () => {
 				<LaunchWindow />
 			</TooltipProvider>,
 		);
-		fireEvent.click(recordButton);
+		fireEvent.click(await screen.findByRole("button", { name: "Stop and save the recording" }));
 		expect(recorderState.value.toggleRecording).toHaveBeenCalledTimes(2);
 
 		recorderState.value.recording = false;
@@ -979,7 +985,7 @@ describe("LaunchWindow record button", () => {
 				<LaunchWindow />
 			</TooltipProvider>,
 		);
-		fireEvent.click(recordButton);
+		fireEvent.click(await screen.findByRole("button", { name: "Start recording" }));
 		expect(recorderState.value.toggleRecording).toHaveBeenCalledTimes(3);
 	});
 
@@ -1355,6 +1361,7 @@ describe("LaunchWindow overlay sizing", () => {
 		};
 		sizeMock.mockClear();
 
+		fireEvent.click(screen.getByTestId("launch-device-settings-button"));
 		fireEvent.click(screen.getByRole("button", { name: "Language: English" }));
 		await screen.findByTestId("hud-language-menu");
 		await flushResizeObservers();
@@ -1403,6 +1410,7 @@ describe("LaunchWindow overlay sizing", () => {
 		stubBox(bar, 400, 56);
 		await flushResizeObservers();
 
+		fireEvent.click(screen.getByTestId("launch-device-settings-button"));
 		fireEvent.click(screen.getByRole("button", { name: "Language: English" }));
 		await screen.findByTestId("hud-language-menu");
 		// The anchor wraps the bar and the stack above it: with the menu open it is
@@ -1496,6 +1504,7 @@ describe("LaunchWindow language menu", () => {
 	it("sizes the menu from CSS instead of the overlay window's own height", async () => {
 		renderLaunchWindow();
 
+		fireEvent.click(await screen.findByTestId("launch-device-settings-button"));
 		fireEvent.click(await screen.findByRole("button", { name: "Language: English" }));
 
 		const menu = await screen.findByTestId("hud-language-menu");
@@ -1525,6 +1534,7 @@ describe("LaunchWindow popover dismissal", () => {
 
 	/** Opens the language menu the way a user does, and hands back its panel. */
 	async function openLanguageMenu() {
+		await openDeviceSettings();
 		fireEvent.click(await screen.findByRole("button", { name: "Language: English" }));
 		return await screen.findByTestId("hud-language-menu");
 	}
@@ -1589,7 +1599,7 @@ describe("LaunchWindow popover dismissal", () => {
 		expect(i18nState.value.setLocale).not.toHaveBeenCalled();
 	});
 
-	it("hands focus back to the language button when Escape closes its menu", async () => {
+	it("hands focus back to settings when Escape closes the language menu", async () => {
 		renderLaunchWindow();
 		const menu = await openLanguageMenu();
 		// Tabbed into the list: unmounting it must not leave focus on <body>.
@@ -1601,7 +1611,7 @@ describe("LaunchWindow popover dismissal", () => {
 		await waitFor(() => {
 			expect(screen.queryByTestId("hud-language-menu")).not.toBeInTheDocument();
 		});
-		expect(screen.getByRole("button", { name: "Language: English" })).toHaveFocus();
+		expect(screen.getByTestId("launch-device-settings-button")).toHaveFocus();
 		expect(i18nState.value.setLocale).not.toHaveBeenCalled();
 	});
 
@@ -1824,26 +1834,24 @@ describe("LaunchWindow device buttons", () => {
 		});
 	});
 
-	it("does not mutate toggles or preferences while recording", async () => {
+	it("keeps audio controls available and hides conflicting actions during a take", async () => {
 		recorderState.value.recording = true;
+		recorderState.value.microphoneEnabled = true;
 		renderLaunchWindow();
 
 		const systemAudioButton = await screen.findByTestId("launch-system-audio-button");
 		const microphoneButton = await screen.findByTestId("launch-microphone-button");
-		const cursorButton = await screen.findByTestId("launch-cursor-mode-button");
-
-		// Locked, not `disabled`: see the next test.
-		expect(systemAudioButton).toHaveAttribute("aria-disabled", "true");
-		expect(microphoneButton).toHaveAttribute("aria-disabled", "true");
-		expect(cursorButton).toHaveAttribute("aria-disabled", "true");
+		expect(screen.queryByTestId("launch-cursor-mode-button")).not.toBeInTheDocument();
+		expect(screen.queryByTestId("launch-device-settings-button")).not.toBeInTheDocument();
+		expect(screen.queryByTestId("launch-source-selector-button")).not.toBeInTheDocument();
+		expect(screen.queryByTestId("launch-tray-layout-button")).not.toBeInTheDocument();
+		expect(screen.queryByTestId("launch-open-studio-button")).not.toBeInTheDocument();
 		fireEvent.click(systemAudioButton);
 		fireEvent.click(microphoneButton);
-		fireEvent.click(cursorButton);
 
-		expect(recorderState.value.setSystemAudioEnabled).not.toHaveBeenCalled();
-		expect(recorderState.value.setMicrophoneEnabled).not.toHaveBeenCalled();
+		expect(recorderState.value.setSystemAudioEnabled).toHaveBeenCalledWith(true);
+		expect(recorderState.value.setMicrophoneEnabled).toHaveBeenCalledWith(false);
 		expect(recorderState.value.setCursorCaptureMode).not.toHaveBeenCalled();
-		expect(window.electronAPI.setRecordingPrefs).not.toHaveBeenCalled();
 	});
 
 	// A natively disabled button takes no pointer or focus events, so its tooltip could never
@@ -1852,20 +1860,11 @@ describe("LaunchWindow device buttons", () => {
 		recorderState.value.recording = true;
 		recorderState.value.systemAudioEnabled = true;
 		renderLaunchWindow();
-		await screen.findByTestId("launch-cursor-mode-button");
+		await screen.findByTestId("launch-system-audio-button");
 
 		const locked = [
 			["launch-system-audio-button", "System audio: records the sound your computer plays"],
 			["launch-microphone-button", "Microphone: records your voice"],
-			[
-				"launch-webcam-button",
-				"Camera: records you as a separate layer you can move in the editor",
-			],
-			[
-				"launch-cursor-mode-button",
-				"Editable cursor: recorded separately, so you can restyle it and auto-zoom in the editor",
-			],
-			["launch-device-settings-button", "Device settings"],
 		] as const;
 		for (const [testId, sentence] of locked) {
 			expect(screen.getByTestId(testId)).not.toBeDisabled();
@@ -1893,21 +1892,23 @@ describe("LaunchWindow device buttons", () => {
 		warnSpy.mockRestore();
 	});
 
-	it("turns the camera on with a single click, without opening anything", async () => {
+	it("turns the camera on from device settings", async () => {
 		renderLaunchWindow();
 
+		fireEvent.click(await screen.findByTestId("launch-device-settings-button"));
 		fireEvent.click(await screen.findByTestId("launch-webcam-button"));
 
 		await waitFor(() => {
 			expect(recorderState.value.setWebcamEnabled).toHaveBeenCalledWith(true);
 		});
-		expect(screen.queryByTestId("hud-device-settings")).not.toBeInTheDocument();
+		expect(screen.getByTestId("hud-device-settings")).toBeInTheDocument();
 	});
 
 	it("does not store the camera as on when it cannot be turned on (#967)", async () => {
 		recorderState.value.setWebcamEnabled.mockResolvedValueOnce(false);
 
 		renderLaunchWindow();
+		fireEvent.click(await screen.findByTestId("launch-device-settings-button"));
 		fireEvent.click(await screen.findByTestId("launch-webcam-button"));
 
 		await waitFor(() => {
@@ -1920,6 +1921,7 @@ describe("LaunchWindow device buttons", () => {
 
 	it("stores the camera as on once it was turned on", async () => {
 		renderLaunchWindow();
+		fireEvent.click(await screen.findByTestId("launch-device-settings-button"));
 		fireEvent.click(await screen.findByTestId("launch-webcam-button"));
 
 		await waitFor(() => {
@@ -1932,6 +1934,7 @@ describe("LaunchWindow device buttons", () => {
 
 		renderLaunchWindow();
 
+		fireEvent.click(await screen.findByTestId("launch-device-settings-button"));
 		fireEvent.click(await screen.findByTestId("launch-webcam-button"));
 
 		await waitFor(() => {
@@ -2023,9 +2026,8 @@ describe("LaunchWindow device settings", () => {
 
 		renderLaunchWindow();
 
-		const gear = await screen.findByTestId("launch-device-settings-button");
-		expect(gear).toHaveAttribute("aria-disabled", "true");
-		fireEvent.click(gear);
+		await screen.findByTestId("launch-record-button");
+		expect(screen.queryByTestId("launch-device-settings-button")).not.toBeInTheDocument();
 		expect(screen.queryByTestId("hud-device-settings")).not.toBeInTheDocument();
 	});
 

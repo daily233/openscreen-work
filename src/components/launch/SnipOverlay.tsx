@@ -172,7 +172,7 @@ export function SnipOverlay() {
 
 	return (
 		<div
-			className="snip-surface fixed inset-0 cursor-crosshair touch-none select-none overflow-hidden"
+			className="snip-surface fixed inset-0 cursor-crosshair touch-none select-none overflow-visible"
 			onMouseDownCapture={(event) => {
 				// Keep the editor focused until contextmenu can commit it on an outside click.
 				if (

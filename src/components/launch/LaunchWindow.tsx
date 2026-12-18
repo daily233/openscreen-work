@@ -1,3 +1,4 @@
+import { AnimatePresence, motion } from "motion/react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useI18n, useScopedT } from "@/contexts/I18nContext";
 import { getAvailableLocales, getLocaleName } from "@/i18n/loader";
@@ -187,12 +188,6 @@ export function LaunchWindow() {
 			setCountdownValue(null);
 		}
 	}, [recordArmed]);
-	// Pause / restart / cancel stay mounted for one transition after the take ends, so the
-	// row can shrink away instead of vanishing in the same frame the bar gets narrower.
-	// Studio occupies 34px. Transport has two or three 32px controls with 2px gaps.
-	// Pause capability resolves when capture opens. Reserve its slot during the handoff.
-	const transportSize = takeUiStarted ? (!recording || canPauseRecording ? 100 : 66) : 34;
-	const [transportMounted, setTransportMounted] = useState(takeUiStarted);
 	// The rectangle the next take records, once the user has dragged one. Null means whole display.
 	const [region, setRegion] = useState<{
 		x: number;
@@ -230,6 +225,7 @@ export function LaunchWindow() {
 	// Reserve both directions before opening a panel. Only the bar is clamped by main.
 	const below = windowsHud && !isVertical ? HUD_MODAL_MAX_HEIGHT + HUD_EDGE_SLACK : 0;
 	const controlsLocked = recording || saving || recordArmed;
+	const audioLocked = saving || (recordArmed && !recording);
 
 	const settingsTriggerRef = useRef<HTMLButtonElement | null>(null);
 	const languageTriggerRef = useRef<HTMLButtonElement | null>(null);
@@ -397,7 +393,7 @@ export function LaunchWindow() {
 			if (event.key === "Escape") {
 				// Back to the control that opened it, as the editor's menus do: with focus inside
 				// the popover, unmounting it would drop focus to <body>.
-				const trigger = isLanguageMenuOpen ? languageTriggerRef : settingsTriggerRef;
+				const trigger = settingsTriggerRef;
 				(sourceOpen ? sourceTriggerRef : trigger).current?.focus();
 				closePopovers();
 			}
@@ -421,7 +417,7 @@ export function LaunchWindow() {
 			window.removeEventListener("keydown", handleEscape);
 			window.removeEventListener("blur", closePopovers);
 		};
-	}, [closePopovers, isPopoverOpen, isLanguageMenuOpen, sourceOpen]);
+	}, [closePopovers, isPopoverOpen, sourceOpen]);
 
 	// ---------------------------------------------------------------------------
 	// Overlay window sizing
@@ -1059,16 +1055,6 @@ export function LaunchWindow() {
 		handleRecordButtonClick();
 	}, [handleRecordButtonClick]);
 
-	// Mount the transport row while recording, then keep it one transition longer so its
-	// collapse plays before it unmounts.
-	useEffect(() => {
-		if (takeUiStarted) {
-			setTransportMounted(true);
-			return;
-		}
-		const timer = setTimeout(() => setTransportMounted(false), 220);
-		return () => clearTimeout(timer);
-	}, [takeUiStarted]);
 
 	// The editor's Rec-mode stage sends this once it hands off to the HUD
 	// (source + prefs already persisted via IPC), so the user doesn't have to
@@ -1152,11 +1138,11 @@ export function LaunchWindow() {
 	);
 
 	const toggleSystemAudio = useCallback(() => {
-		if (controlsLocked) return;
+		if (audioLocked) return;
 		const next = !systemAudioEnabled;
 		setSystemAudioEnabled(next);
 		persistRecordingPrefs({ systemAudioEnabled: next });
-	}, [controlsLocked, persistRecordingPrefs, setSystemAudioEnabled, systemAudioEnabled]);
+	}, [audioLocked, persistRecordingPrefs, setSystemAudioEnabled, systemAudioEnabled]);
 
 	const toggleCursorMode = useCallback(() => {
 		if (controlsLocked) return;
@@ -1173,7 +1159,7 @@ export function LaunchWindow() {
 		if (controlsLocked) micTurningOn.current = false;
 	}, [controlsLocked]);
 	const toggleMicrophone = useCallback(() => {
-		if (controlsLocked) return;
+		if (audioLocked) return;
 		if (microphoneEnabled) {
 			setMicrophoneEnabled(false);
 			persistRecordingPrefs({ micEnabled: false });
@@ -1191,7 +1177,7 @@ export function LaunchWindow() {
 			setMicrophoneEnabled(true);
 			persistRecordingPrefs({ micEnabled: true });
 		});
-	}, [controlsLocked, microphoneEnabled, persistRecordingPrefs, setMicrophoneEnabled, tEditor]);
+	}, [audioLocked, microphoneEnabled, persistRecordingPrefs, setMicrophoneEnabled, tEditor]);
 
 	const toggleWebcam = useCallback(() => {
 		if (controlsLocked) return;
@@ -1499,6 +1485,33 @@ export function LaunchWindow() {
 	);
 
 	const versionLabel = appInfo ? t("deviceSettings.version", { version: appInfo.version }) : null;
+	const audioButtons = (
+		<>
+			<HudSystemAudioButton
+				enabled={systemAudioEnabled}
+				locked={audioLocked}
+				name={t("audio.systemAudio")}
+				tooltip={t("tooltips.systemAudio")}
+				onClick={toggleSystemAudio}
+			/>
+			{microphoneOffered && (
+				<HudMicButton
+					enabled={microphoneEnabled}
+					locked={audioLocked}
+					name={t("audio.microphone")}
+					tooltip={t("tooltips.microphone")}
+					onClick={toggleMicrophone}
+				/>
+			)}
+		</>
+	);
+	const notesButton = !isLinuxHud && (
+		<HudNotesButton
+			disabled={saving}
+			label={t("tooltips.openNotes")}
+			onClick={openNotes}
+		/>
+	);
 
 	return (
 		// Avoid w-screen/h-screen: 100vw can exceed the inner layout width when scrollbars
@@ -1534,7 +1547,9 @@ export function LaunchWindow() {
 					/>
 				)}
 				<HudLayoutProvider value={isVertical}>
-					<div
+					<motion.div
+						layout
+						transition={{ type: "spring", stiffness: 420, damping: 32, mass: 0.8 }}
 						ref={setHudBarEl}
 						data-hud-interactive="true"
 						data-tray-layout={trayLayout}
@@ -1552,14 +1567,28 @@ export function LaunchWindow() {
 							onPointerEnd={handleHudDragPointerEnd}
 						/>
 
-						<HudDivider vertical={isVertical} />
+						<AnimatePresence mode="popLayout" initial={false}>
+							<motion.div
+								key={takeUiStarted ? "take" : "idle"}
+								className={`${styles.controls} shrink-0 whitespace-nowrap`}
+								initial={{ opacity: 0, scale: 0.96 }}
+								animate={{ opacity: 1, scale: 1 }}
+								transition={{ duration: 0.16, delay: 0.04 }}
+								exit={{
+									opacity: 0,
+									scale: 0.94,
+									filter: "blur(4px)",
+									transition: { duration: 0.12 },
+								}}
+							>
+						{!takeUiStarted && <>
 
 						<HudTrayLayoutButton
 							vertical={isVertical}
 							label={isVertical ? t("tooltips.useHorizontalTray") : t("tooltips.useVerticalTray")}
 							onClick={toggleTrayLayout}
 						/>
-
+						<HudDivider vertical={isVertical} />
 						{/* No source button on Linux: `SelectSources` has no parameter
 					    naming a source, so nothing this picker returned could reach
 					    the capture. It raised a second portal dialog of its own —
@@ -1585,60 +1614,29 @@ export function LaunchWindow() {
 							/>
 						)}
 
-						<HudDivider vertical={isVertical} />
-
-						{/* System audio / mic / camera / cursor — each its own standalone
-					    transparent icon button (no shared group pill), matching the
-					    design exactly: rest color is muted gray, active/enabled color
-					    is the accent green. */}
-						<HudSystemAudioButton
-							enabled={systemAudioEnabled}
-							locked={controlsLocked}
-							name={t("audio.systemAudio")}
-							tooltip={t("tooltips.systemAudio")}
-							onClick={toggleSystemAudio}
-						/>
-						{/* The gear configures the two toggles beside it, so the three sit
-					    closer together than the bar's normal control spacing — proximity
-					    is the design's own grouping device, no extra furniture needed. */}
-						<div
-							className={`${styles.hudControlGroup} ${isVertical ? styles.hudControlGroupVertical : ""}`}
-						>
-							{microphoneOffered && (
-								<HudMicButton
-									enabled={microphoneEnabled}
-									locked={controlsLocked}
-									name={t("audio.microphone")}
-									tooltip={t("tooltips.microphone")}
-									onClick={toggleMicrophone}
-								/>
-							)}
-							<HudCameraButton
-								enabled={webcamEnabled}
-								locked={controlsLocked}
-								name={t("webcam.camera")}
-								tooltip={t("tooltips.camera")}
-								onClick={toggleWebcam}
-							/>
-							<HudSettingsButton
-								buttonRef={settingsTriggerRef}
-								locked={controlsLocked}
-								expanded={isDeviceSettingsOpen}
-								label={t("deviceSettings.title")}
-								onClick={toggleDeviceSettings}
-							/>
-						</div>
-						<HudSnipButton />
 						<HudRegionButton
 							label={t(region ? "recording.regionPicked" : "recording.pickRegion")}
 							onClick={pickRegion}
 							recording={recording}
 							active={Boolean(region)}
 						/>
-						<HudRecordingsButton
-							label={t("deviceSettings.openRecordingsFolder")}
-							onClick={openRecordingsFolder}
+						<HudDivider vertical={isVertical} />
+						{audioButtons}
+						</>}
+						<HudRecordButton
+							recording={recording}
+							paused={paused}
+							saving={saving}
+							vertical={isVertical}
+							starting={recordArmed}
+							countdown={countdownValue}
+							countingDone={countdownFinished}
+							elapsedSeconds={elapsedSeconds}
+							label={recordLabel}
+							savingLabel={t("recording.saving")}
+							onClick={handleRecordClick}
 						/>
+						{!takeUiStarted && <>
 						{supportsCursorModeToggle && (
 							<HudCursorButton
 								editableOverlay={cursorCaptureMode === "editable-overlay"}
@@ -1655,36 +1653,19 @@ export function LaunchWindow() {
 
 						<HudDivider vertical={isVertical} />
 
-						<HudRecordButton
-							recording={recording}
-							paused={paused}
-							saving={saving}
-							vertical={isVertical}
-							starting={recordArmed}
-							countdown={countdownValue}
-							countingDone={countdownFinished}
-							elapsedSeconds={elapsedSeconds}
-							label={recordLabel}
-							savingLabel={t("recording.saving")}
-							onClick={handleRecordClick}
-						/>
-
-						<div
-							className="shrink-0 overflow-hidden transition-[width,height] duration-200 ease-out motion-reduce:transition-none"
-							style={{
-								width: isVertical ? 34 : transportSize,
-								height: isVertical ? transportSize : 34,
-							}}
-						>
-							{!takeUiStarted && !transportMounted && (
 								<HudStudioButton
 									disabled={saving}
 									label={t("tooltips.openStudio")}
 									onClick={openStudio}
 								/>
-							)}
-
-							{(takeUiStarted || transportMounted) && (
+						<HudRecordingsButton
+							label={t("deviceSettings.openRecordingsFolder")}
+							onClick={openRecordingsFolder}
+						/>
+						{notesButton}
+						<HudSnipButton />
+						</>}
+						{takeUiStarted && <>
 								<HudRecordingControls
 									vertical={isVertical}
 									paused={paused}
@@ -1698,31 +1679,18 @@ export function LaunchWindow() {
 									onRestart={restartRecording}
 									onCancel={cancelRecording}
 								/>
-							)}
-						</div>
-
-						{!isLinuxHud && (
-							<HudNotesButton
-								disabled={saving}
-								label={t("tooltips.openNotes")}
-								onClick={openNotes}
-							/>
-						)}
-
 						<HudDivider vertical={isVertical} />
-
-						{/* Right sidebar controls */}
-						<div
-							className={`flex items-center gap-[5px] ${isVertical ? "flex-col" : ""} ${styles.electronNoDrag}`}
-						>
-							<HudLanguageButton
-								buttonRef={languageTriggerRef}
-								vertical={isVertical}
-								code={languageCode}
-								label={t("languageWithName", { language: activeLanguageLabel })}
-								disabled={saving}
-								expanded={isLanguageMenuOpen}
-								onClick={toggleLanguageMenu}
+						{audioButtons}
+						{notesButton}
+						</>}
+						{!takeUiStarted && <>
+							<HudDivider vertical={isVertical} />
+							<HudSettingsButton
+								buttonRef={settingsTriggerRef}
+								locked={controlsLocked}
+								expanded={isDeviceSettingsOpen}
+								label={t("deviceSettings.title")}
+								onClick={toggleDeviceSettings}
 							/>
 
 							<HudDivider vertical={isVertical} />
@@ -1736,8 +1704,10 @@ export function LaunchWindow() {
 								onHide={sendHudOverlayHide}
 								onClose={sendHudOverlayClose}
 							/>
-						</div>
-					</div>
+						</>}
+							</motion.div>
+						</AnimatePresence>
+					</motion.div>
 				</HudLayoutProvider>
 
 				{(isPopoverOpen || hasNotices) && (
@@ -1766,6 +1736,27 @@ export function LaunchWindow() {
 						)}
 						{isDeviceSettingsOpen && (
 							<HudDeviceSettings
+								cameraToggle={
+									<HudCameraButton
+										enabled={webcamEnabled}
+										locked={controlsLocked}
+										name={t("webcam.camera")}
+										tooltip={t("tooltips.camera")}
+										onClick={toggleWebcam}
+									/>
+								}
+								language={
+									<HudLanguageButton
+										buttonRef={languageTriggerRef}
+										vertical={false}
+										code={`${languageCode} · ${activeLanguageLabel}`}
+										label={t("languageWithName", { language: activeLanguageLabel })}
+										disabled={saving}
+										expanded={isLanguageMenuOpen}
+										onClick={toggleLanguageMenu}
+									/>
+								}
+								onOpenFolder={openRecordingsFolder}
 								showMicrophone={microphoneOffered}
 								micDevices={micDevices}
 								cameraDevices={cameraDevices}

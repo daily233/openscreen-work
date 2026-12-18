@@ -1,3 +1,29 @@
+.notes-obsidian {
+	background: linear-gradient(180deg, rgba(20, 25, 38, 0.78) 0%, rgba(10, 12, 18, 0.86) 100%);
+	backdrop-filter: blur(28px) saturate(190%);
+	border: 1px solid rgba(255, 255, 255, 0.14);
+	border-top-color: rgba(255, 255, 255, 0.28);
+	border-radius: 24px;
+	color-scheme: dark;
+	font-variant-numeric: tabular-nums;
+}
+
+.notes-toolbar svg {
+	stroke-width: 1.75px;
+}
+
+.notes-toolbar .notes-active {
+	background: linear-gradient(180deg, rgba(52, 211, 153, 0.26), rgba(16, 185, 129, 0.14));
+	color: #6ee7b7;
+	border: 1px solid rgba(52, 211, 153, 0.4);
+}
+
+.notes-obsidian .tiptap::selection,
+.notes-obsidian .tiptap *::selection {
+	background: #34d39955;
+	color: white;
+}
+
 /* Tiptap sets class="tiptap" on the ProseMirror root, so every selector here is global.
  * Plain .css, NOT .module.css: this sheet is imported for its side effect only, and a
  * binding-less CSS-module import is tree-shaken out of the production bundle. */
@@ -6,8 +32,8 @@
 	width: 100%;
 	outline: none;
 	overflow-y: auto;
-	color: #111827;
-	caret-color: #111827;
+	color: #f5f7fa;
+	caret-color: #6ee7b7;
 }
 
 .notes-teleprompter-content[data-mirrored="true"] {
@@ -100,9 +126,9 @@
 }
 
 .tiptap code {
-	background-color: #ede9fe;
+	background-color: #34d39926;
 	border-radius: 0.4rem;
-	color: #111827;
+	color: #a7f3d0;
 	font-size: 0.85em;
 	padding: 0.25em 0.3em;
 }

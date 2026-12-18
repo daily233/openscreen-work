@@ -419,6 +419,16 @@ export function useScreenRecorder(): UseScreenRecorderReturn {
 	const microphoneStream = useRef<MediaStream | null>(null);
 	const webcamStream = useRef<MediaStream | null>(null);
 	const mixingContext = useRef<AudioContext | null>(null);
+	useEffect(() => {
+		if (!recording) return;
+		for (const track of screenStream.current?.getAudioTracks() ?? []) {
+			track.enabled = systemAudioEnabled;
+		}
+		for (const track of microphoneStream.current?.getAudioTracks() ?? []) {
+			track.enabled = microphoneEnabled;
+		}
+	}, [recording, systemAudioEnabled, microphoneEnabled]);
+
 	const recordingId = useRef<number>(0);
 	const accumulatedDurationMs = useRef(0);
 	const segmentStartedAt = useRef<number | null>(null);
