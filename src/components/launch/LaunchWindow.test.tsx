@@ -678,6 +678,32 @@ describe("LaunchWindow record button", () => {
 		expect(recordButton).not.toHaveAttribute("title");
 	});
 
+	it("dismisses an open tooltip when the pointer leaves the HUD", async () => {
+		renderLaunchWindow();
+		const button = await screen.findByTestId("launch-system-audio-button");
+		const bar = button.closest("[data-tray-layout]") as HTMLElement;
+		focusByKeyboard(button);
+		await screen.findByRole("tooltip");
+
+		// Electron can drop the trigger's own pointerleave when the HUD becomes transparent.
+		fireEvent.mouseLeave(bar);
+		await waitFor(() => expect(screen.queryByRole("tooltip")).toBeNull());
+
+		act(() => button.blur());
+		focusByKeyboard(button);
+		expect(await screen.findByRole("tooltip")).toBeTruthy();
+	});
+
+	it("dismisses an open tooltip when the HUD window loses focus", async () => {
+		renderLaunchWindow();
+		const button = await screen.findByTestId("launch-system-audio-button");
+		focusByKeyboard(button);
+		await screen.findByRole("tooltip");
+
+		fireEvent.blur(window);
+		await waitFor(() => expect(screen.queryByRole("tooltip")).toBeNull());
+	});
+
 	it("names the source button's action once a source is shown, and asks for one before", async () => {
 		renderLaunchWindow();
 		expect(await tooltipOn("launch-source-selector-button")).toBe(
@@ -1461,6 +1487,28 @@ describe("LaunchWindow overlay sizing", () => {
 			Reflect.deleteProperty(window.screen, "height");
 			Reflect.deleteProperty(window.screen, "availHeight");
 		}
+	});
+
+	it("floats Windows notices below a top-edge bar without resizing the overlay", async () => {
+		platformState.value = "win32";
+		i18nState.value.systemLocaleSuggestion = "zh-CN";
+		renderLaunchWindow();
+
+		const bar = (await screen.findByTestId("hud-drag-handle")).closest(
+			"[data-tray-layout]",
+		) as HTMLElement;
+		stubBox(bar, 400, 56);
+		const notices = await screen.findByTestId("hud-notice-column");
+		stubBox(notices, 360, 130);
+		await flushResizeObservers();
+		expect(notices.style.position).toBe("absolute");
+		expect(notices.style.top).toBe("68px");
+		expect(notices).toHaveAttribute("data-hud-interactive", "true");
+
+		const [, height] = lastRequestedHudSize();
+		stubBox(notices, 360, 320);
+		await flushResizeObservers();
+		expect(lastRequestedHudSize()[1]).toBe(height);
 	});
 
 	it("grows the HUD overlay tall enough to fit the system language prompt", async () => {

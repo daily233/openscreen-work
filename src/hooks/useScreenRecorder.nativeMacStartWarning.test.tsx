@@ -329,22 +329,25 @@ describe("useScreenRecorder native macOS start warnings", () => {
 		await act(async () => {
 			view.result.current.toggleRecording();
 		});
-		await settle(1);
+		await settle();
 		expect(api.requestNativeMacCursorAccess).toHaveBeenCalledOnce();
-		expect(api.startNativeMacRecording).not.toHaveBeenCalled();
+		expect(api.startNativeMacRecording).toHaveBeenCalledOnce();
+		expect(view.result.current.recording).toBe(true);
+		expect(toast.warning).toHaveBeenCalledOnce();
+
+		await act(async () => {
+			view.result.current.toggleRecording();
+		});
+		await settle();
+		expect(view.result.current.recording).toBe(false);
 
 		await act(async () => {
 			view.result.current.toggleRecording();
 		});
 		await settle();
 
-		await act(async () => {
-			view.result.current.toggleRecording();
-		});
-		await settle(3_500);
-
 		expect(api.requestNativeMacCursorAccess).toHaveBeenCalledTimes(2);
-		expect(api.startNativeMacRecording).toHaveBeenCalledOnce();
+		expect(api.startNativeMacRecording).toHaveBeenCalledTimes(2);
 		expect(toast.warning).toHaveBeenCalledOnce();
 		expect(view.result.current.recording).toBe(true);
 	});
@@ -362,7 +365,7 @@ describe("useScreenRecorder native macOS start warnings", () => {
 		await act(async () => {
 			view.result.current.toggleRecording();
 		});
-		await settle(3_500);
+		await settle();
 
 		expect(view.result.current.recording).toBe(true);
 		expect(view.result.current.elapsedSeconds).toBe(20);

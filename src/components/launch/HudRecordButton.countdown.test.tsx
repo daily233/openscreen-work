@@ -13,8 +13,6 @@ function renderButton(props: Partial<Parameters<typeof HudRecordButton>[0]> = {}
 				paused={false}
 				saving={false}
 				starting={false}
-				countdown={null}
-				countingDone={false}
 				elapsedSeconds={0}
 				label="Record"
 				savingLabel="Saving"
@@ -25,35 +23,22 @@ function renderButton(props: Partial<Parameters<typeof HudRecordButton>[0]> = {}
 	);
 }
 
-describe("HudRecordButton countdown", () => {
-	it("shows the on-screen digit in the middle of the button while arming", () => {
-		renderButton({ starting: true, countdown: 3 });
-		expect(screen.getByTestId("launch-record-countdown").textContent).toBe("3");
-	});
-
-	it("stays compact throughout the countdown", () => {
-		renderButton({ starting: true, countdown: 2 });
+describe("HudRecordButton instant start", () => {
+	it("stays compact without a countdown while capture opens", () => {
+		renderButton({ starting: true });
 		const button = screen.getByTestId("launch-record-button");
 		expect(button.className).toContain("size-[36px]");
-		// No clock and no spinner yet: one thing at a time.
-		expect(button.textContent).toBe("2");
+		expect(button.textContent).toBe("");
+		expect(screen.queryByTestId("launch-record-countdown")).toBeNull();
 	});
 
-	it("hands straight over to the clock once the digits end, with no spinner", () => {
-		renderButton({ starting: true, countdown: null, countingDone: true });
+	it("shows the clock as soon as recording begins", () => {
+		renderButton({ recording: true });
 		const button = screen.getByTestId("launch-record-button");
 		expect(button.className).toContain("h-[34px]");
 		expect(button.className).toContain("gap-2");
 		expect(button.className).toContain("px-3");
 		expect(button.textContent).toContain("00:00");
-		expect(screen.queryByTestId("launch-record-countdown")).toBeNull();
-	});
-
-	it("keeps the same width between the click and the first digit", () => {
-		renderButton({ starting: true, countdown: null, countingDone: false });
-		const button = screen.getByTestId("launch-record-button");
-		expect(button.className).toContain("size-[36px]");
-		expect(button.textContent ?? "").not.toContain("00:00");
 	});
 
 	it.each([false, true])("uses a compact vertical layout when recording is %s", (recording) => {
@@ -73,10 +58,10 @@ describe("HudRecordButton countdown", () => {
 		expect(screen.getByTestId("launch-record-button").textContent).toBe("00:07");
 	});
 
-	it("keeps the same ring and halo from the countdown into the take, so nothing jumps", () => {
-		const { rerender } = renderButton({ starting: true, countdown: 1 });
+	it("keeps the same ring and halo from the click into the take", () => {
+		const { rerender } = renderButton({ starting: true });
 		const button = screen.getByTestId("launch-record-button");
-		expect(screen.getByTestId("launch-record-countdown").textContent).toBe("1");
+		expect(button.textContent).toBe("");
 		const armed = button.className;
 		rerender(
 			<TooltipProvider>
@@ -85,8 +70,6 @@ describe("HudRecordButton countdown", () => {
 					paused={false}
 					saving={false}
 					starting={false}
-					countdown={null}
-					countingDone={true}
 					elapsedSeconds={0}
 					label="Record"
 					savingLabel="Saving"

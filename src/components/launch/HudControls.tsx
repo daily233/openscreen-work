@@ -57,11 +57,22 @@ const hudDisabledClasses =
 const hudLockedClasses =
 	"aria-disabled:opacity-50 aria-disabled:cursor-not-allowed aria-disabled:hover:bg-transparent aria-disabled:active:scale-100";
 
-const HudVerticalContext = createContext(false);
-export const HudLayoutProvider = HudVerticalContext.Provider;
+const HudLayoutContext = createContext({
+	vertical: false,
+	dismissSeq: 0,
+	collapsed: false,
+	takeUiStarted: false,
+});
+export const HudLayoutProvider = HudLayoutContext.Provider;
 
 function HudTooltip({ content, children }: { content: string; children: ReactElement }) {
-	const vertical = useContext(HudVerticalContext);
+	const layout = useContext(HudLayoutContext);
+	const { vertical } = layout;
+	const interaction = useRef<typeof layout | null>(null);
+	const [openedFor, setOpenedFor] = useState<typeof layout | null>(null);
+	const arm = () => {
+		interaction.current = layout;
+	};
 	const trigger = useRef<HTMLButtonElement>(null);
 	function tooltipPlacement() {
 		const bar = trigger.current?.closest("[data-tray-layout]");
@@ -87,7 +98,16 @@ function HudTooltip({ content, children }: { content: string; children: ReactEle
 			side={placement?.side ?? (vertical ? "right" : "top")}
 			sideOffset={placement?.sideOffset}
 			collisionPadding={placement?.collisionPadding}
-			onOpenChange={(open) => setPlacement(open ? tooltipPlacement() : undefined)}
+			open={!layout.collapsed && openedFor === layout}
+			onPointerOverCapture={arm}
+			onPointerMoveCapture={arm}
+			onFocusCapture={arm}
+			onOpenChange={(open) => {
+				// A delayed Radix open can arrive after the HUD switched to click-through.
+				if (open && (layout.collapsed || interaction.current !== layout)) return;
+				setOpenedFor(open ? layout : null);
+				setPlacement(open ? tooltipPlacement() : undefined);
+			}}
 		>
 			{children}
 		</Tooltip>
@@ -407,8 +427,6 @@ export const HudRecordButton = memo(function HudRecordButton({
 	paused,
 	saving,
 	starting = false,
-	countdown = null,
-	countingDone = false,
 	elapsedSeconds,
 	label,
 	savingLabel,
@@ -420,24 +438,12 @@ export const HudRecordButton = memo(function HudRecordButton({
 	saving: boolean;
 	/** True between the click and the take actually running: the click must not look ignored. */
 	starting?: boolean;
-	/**
-	 * The on-screen countdown's current digit, mirrored from the overlay. Shown in the middle of
-	 * the button so the person waiting for the take to start does not have to find the big number
-	 * on the recorded display -- and it is the same tick, so the two cannot disagree.
-	 */
-	countdown?: number | null;
-	/**
-	 * True once the digits are over but capture has not opened yet: the clock and the transport
-	 * buttons take over there, so the bar never falls back to a spinner the user did not ask for.
-	 */
-	countingDone?: boolean;
 	elapsedSeconds: number;
 	label: string;
 	savingLabel: string;
 	onClick: () => void;
 }) {
-	const counting = starting && !recording && !saving && countdown !== null;
-	const timerShown = !saving && (recording || (starting && countingDone));
+	const timerShown = recording && !saving;
 	const busy = starting || recording || saving;
 	const showLabel = timerShown || (saving && !vertical);
 	const shape = showLabel
@@ -447,10 +453,7 @@ export const HudRecordButton = memo(function HudRecordButton({
 		: "size-[36px] justify-center";
 	return (
 		<HudTooltip content={label}>
-			<motion.button
-				layoutId="hud-record-pill"
-				layout="position"
-				transition={{ type: "spring", stiffness: 300, damping: 30, mass: 0.9 }}
+			<button
 				type="button"
 				data-testid="launch-record-button"
 				disabled={saving}
@@ -471,15 +474,9 @@ export const HudRecordButton = memo(function HudRecordButton({
 					) : (
 						<RecordGlyph
 							recording={false}
-							className={`transition-opacity duration-150 ${counting || saving ? "opacity-0" : ""}`}
+							className={`transition-opacity duration-150 ${saving ? "opacity-0" : ""}`}
 						/>
 					)}
-					<span
-						data-testid={counting ? "launch-record-countdown" : undefined}
-						className={`absolute text-[13px] font-bold tabular-nums ${counting ? "animate-in fade-in-0 duration-150" : ""}`}
-					>
-						{counting ? countdown : null}
-					</span>
 					<span className={`absolute ${saving ? "animate-spin" : "hidden"}`}>
 						{getIcon("spinner")}
 					</span>
@@ -487,6 +484,7 @@ export const HudRecordButton = memo(function HudRecordButton({
 				{showLabel && (
 					<motion.span
 						key={timerShown ? "timer" : "saving"}
+						data-hud-timer={timerShown || undefined}
 						className="text-xs font-semibold text-white tabular-nums"
 						initial={{ opacity: 0, x: -4 }}
 						animate={{ opacity: 1, x: 0 }}
@@ -495,7 +493,7 @@ export const HudRecordButton = memo(function HudRecordButton({
 						{timerShown ? formatTimePadded(recording ? elapsedSeconds : 0) : savingLabel}
 					</motion.span>
 				)}
-			</motion.button>
+			</button>
 		</HudTooltip>
 	);
 });

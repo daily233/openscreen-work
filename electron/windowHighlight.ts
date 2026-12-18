@@ -54,7 +54,7 @@ function ensureWindow(): BrowserWindow {
 		height: 200,
 		frame: false,
 		transparent: true,
-		resizable: false,
+		resizable: true,
 		movable: false,
 		// Never take the user's clicks: the frame sits on top of the very window being used.
 		focusable: false,
@@ -87,7 +87,10 @@ function ensureWindow(): BrowserWindow {
 	win.once("ready-to-show", () => {
 		if (highlightWindow !== win) return;
 		highlightReady = true;
-		if (appliedBounds && !win.isVisible()) win.showInactive();
+		if (appliedBounds && !win.isVisible()) {
+			win.setAlwaysOnTop(true, "floating");
+			win.showInactive();
+		}
 	});
 	win.on("closed", () => {
 		if (highlightWindow === win) {
@@ -117,7 +120,14 @@ export function updateWindowHighlight(physicalRect: {
 		width: Math.round(physicalRect.width),
 		height: Math.round(physicalRect.height),
 	});
-	if (appliedBounds && sameBounds(appliedBounds, dip)) return;
+	if (appliedBounds && sameBounds(appliedBounds, dip)) {
+		const win = ensureWindow();
+		if (highlightReady && !win.isVisible()) {
+			win.setAlwaysOnTop(true, "floating");
+			win.showInactive();
+		}
+		return;
+	}
 	// Logged only when the frame actually moves, and only when diagnostics were asked for: a follower
 	// repainting one window would otherwise flood the file at 60 lines a second.
 	if (process.env.OPENSCREEN_REGION_LOG === "1")
@@ -137,7 +147,10 @@ export function updateWindowHighlight(physicalRect: {
 	} else if (current.x !== dip.x || current.y !== dip.y) {
 		win.setPosition(dip.x, dip.y, false);
 	}
-	if (highlightReady && !win.isVisible()) win.showInactive();
+	if (highlightReady && !win.isVisible()) {
+		win.setAlwaysOnTop(true, "floating");
+		win.showInactive();
+	}
 	highlightBoundsChanged?.(dip);
 }
 

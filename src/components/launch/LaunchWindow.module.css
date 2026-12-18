@@ -45,6 +45,10 @@
 .hudBar {
 	pointer-events: auto;
 	display: flex;
+	align-items: center;
+	justify-content: center;
+	padding: 0;
+	overflow: hidden;
 	position: relative;
 	border-radius: 9999px;
 	border: none;
@@ -59,11 +63,6 @@
 	font-variant-numeric: tabular-nums;
 }
 
-.hudBar:has(> .controls) {
-	padding: 0;
-	justify-content: center;
-}
-
 .controls {
 	display: flex;
 	position: relative;
@@ -72,8 +71,8 @@
 	gap: 5px;
 	width: max-content;
 	height: max-content;
-	flex: none;
-	padding: 7px 9px;
+	flex-shrink: 0;
+	padding: 0 10px;
 }
 
 .hudBar button,
@@ -147,28 +146,25 @@ button:hover .recordDot {
 }
 
 .hudBarHorizontal {
-	align-items: center;
-	gap: 5px;
-	padding: 7px 9px;
+	flex-direction: row;
 }
 
 .hudBarVertical {
 	flex-direction: column;
-	align-items: center;
-	gap: 5px;
-	padding: 9px 7px;
+	justify-content: safe center;
 	/* Screen-derived, set once at mount — never the window's own height. */
 	max-height: var(--hud-bar-max-h, 900px);
 	overflow-y: auto;
 	overflow-x: hidden;
+	scrollbar-width: none;
 }
 
-.hudBarVertical:has(> .controls) {
-	justify-content: safe center;
+.hudBarVertical::-webkit-scrollbar {
+	display: none;
 }
 
 .hudBarVertical > .controls {
-	padding: 9px 7px;
+	padding: 8px 6px;
 }
 
 /* One surface for everything that floats above the bar (menus, the settings
@@ -506,7 +502,7 @@ button:hover .recordDot {
 @keyframes transportEnter {
 	from {
 		opacity: 0;
-		transform: translateX(-7px);
+		transform: translateX(-6px);
 	}
 	to {
 		opacity: 1;
@@ -514,31 +510,50 @@ button:hover .recordDot {
 	}
 }
 
+@keyframes transportEnterVertical {
+	from {
+		opacity: 0;
+		transform: translateY(-6px);
+	}
+	to {
+		opacity: 1;
+		transform: translateY(0);
+	}
+}
+
 @media (prefers-reduced-motion: no-preference) {
 	.transport button {
-		animation: transportEnter 180ms ease-out 130ms backwards;
+		animation: transportEnter 220ms cubic-bezier(0.22, 1, 0.36, 1) 80ms backwards;
+	}
+
+	.hudBarVertical .transport button {
+		animation-name: transportEnterVertical;
 	}
 
 	.transport button:nth-child(2) {
-		animation-delay: 150ms;
+		animation-delay: 100ms;
 	}
 
 	.transport button:nth-child(3) {
-		animation-delay: 170ms;
+		animation-delay: 120ms;
 	}
 }
 
 /* Animate only paint and hit testing. The measured stack retains its expanded
    dimensions, even at a shared monitor edge where sliding offscreen would leak. */
 .hudAnchor[data-edge] .hudBar {
-	transition: translate 180ms ease-out, clip-path 180ms ease-out, opacity 160ms, visibility 0s;
-	clip-path: inset(-10px);
+	transition:
+		translate 220ms cubic-bezier(0.22, 1, 0.36, 1),
+		scale 220ms cubic-bezier(0.22, 1, 0.36, 1),
+		opacity 220ms cubic-bezier(0.22, 1, 0.36, 1),
+		visibility 0s;
 }
 .hudAnchor[data-tucked] .hudBar {
 	visibility: hidden;
 	pointer-events: none;
+	scale: 0.96;
 	opacity: 0;
-	transition-delay: 0s, 0s, 0s, 180ms;
+	transition-delay: 0s, 0s, 0s, 220ms;
 }
 .hudGrip {
 	position: absolute;
@@ -556,8 +571,12 @@ button:hover .recordDot {
 		0 4px 18px -4px rgba(16, 185, 129, 0.28);
 	visibility: hidden;
 	opacity: 0;
+	transform: scale(0.92);
 	pointer-events: auto;
-	transition: opacity 140ms, visibility 0s 180ms;
+	transition:
+		opacity 200ms cubic-bezier(0.22, 1, 0.36, 1),
+		transform 220ms cubic-bezier(0.22, 1, 0.36, 1),
+		visibility 0s 220ms;
 }
 
 .hudGripBar {
@@ -578,6 +597,7 @@ button:hover .recordDot {
 .hudAnchor[data-tucked] .hudGrip {
 	visibility: visible;
 	opacity: 1;
+	transform: scale(1);
 	transition-delay: 0s;
 }
 .hudAnchor:is([data-edge="top"], [data-edge="bottom"]) .hudGrip {
@@ -605,19 +625,15 @@ button:hover .recordDot {
 
 .hudAnchor[data-tucked][data-edge="left"] .hudBar {
 	translate: -18px 0;
-	clip-path: inset(0 100% 0 18px);
 }
 .hudAnchor[data-tucked][data-edge="right"] .hudBar {
 	translate: 18px 0;
-	clip-path: inset(0 18px 0 100%);
 }
 .hudAnchor[data-tucked][data-edge="top"] .hudBar {
 	translate: 0 -18px;
-	clip-path: inset(18px 0 100%);
 }
 .hudAnchor[data-tucked][data-edge="bottom"] .hudBar {
 	translate: 0 18px;
-	clip-path: inset(100% 0 18px);
 }
 @media (prefers-reduced-motion: reduce) {
 	.hudAnchor[data-edge] .hudBar, .hudAnchor[data-edge] .hudGrip {
