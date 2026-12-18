@@ -311,7 +311,6 @@ export function LaunchWindow() {
 		toggleRecording,
 		togglePaused,
 		canPauseRecording,
-		countdownActive,
 		starting,
 		restartRecording,
 		cancelRecording,
@@ -355,26 +354,8 @@ export function LaunchWindow() {
 	const [isLanguageMenuOpen, setIsLanguageMenuOpen] = useState(false);
 	// True between the Record click and the take starting.
 	const [waitingForDevices, setWaitingForDevices] = useState(false);
-	const recordArmed = waitingForDevices || starting || countdownActive;
-	// The on-screen countdown's current digit, mirrored from main so the button can show the same
-	// number the recorded display is showing. Null when no countdown is running.
-	const [countdownValue, setCountdownValue] = useState<number | null>(null);
-	// True from the moment the digits end until the take actually starts (or is cancelled). The
-	// timer and the transport buttons switch on here rather than on `recording`, so the strip
-	// after the countdown does not spend a second in a spinner the user never asked for.
-	const [countdownFinished, setCountdownFinished] = useState(false);
-	const sawCountdownRef = useRef(false);
-	// Everything the take owns -- its clock, pause/restart/cancel, the hidden Studio button --
-	// switches on when the digits end, not when capture finishes opening.
-	const takeUiStarted = recording || (recordArmed && countdownFinished);
-
-	useEffect(() => {
-		if (!recordArmed) {
-			sawCountdownRef.current = false;
-			setCountdownFinished(false);
-			setCountdownValue(null);
-		}
-	}, [recordArmed]);
+	const recordArmed = waitingForDevices || starting;
+	const takeUiStarted = recording;
 	// The rectangle the next take records, once the user has dragged one. Null means whole display.
 	const [region, setRegion] = useState<{
 		x: number;
@@ -968,6 +949,19 @@ export function LaunchWindow() {
 	const { edge, collapsed, setHovered, setDragging } = useHudDock(
 		controlsLocked || isPopoverOpen || hasNotices,
 	);
+	const [dismissSeq, setDismissSeq] = useState(0);
+	const dismissTooltips = useCallback(() => setDismissSeq((seq) => seq + 1), []);
+	const hudLayout = useMemo(
+		() => ({ vertical: isVertical, dismissSeq, collapsed, takeUiStarted }),
+		[isVertical, dismissSeq, collapsed, takeUiStarted],
+	);
+
+	useEffect(() => {
+		window.addEventListener("blur", dismissTooltips);
+		return () => window.removeEventListener("blur", dismissTooltips);
+	}, [dismissTooltips]);
+
+	const pointerOverHud = useRef(false);
 	const hudIgnoreMouseEventsRef = useRef<boolean | undefined>(undefined);
 	const setHudMouseEventsEnabled = useCallback(
 		(enabled: boolean) => {
@@ -1166,25 +1160,6 @@ export function LaunchWindow() {
 		};
 	}, [applySelectedSource, setPendingRegion]);
 
-	// The countdown on the recorded display, mirrored into the button. One tick in main feeds both,
-	// so the bar cannot drift a digit behind the number the user is watching on screen.
-	useEffect(() => {
-		const stop = window.electronAPI?.onCountdownValue?.((value) => {
-			if (value !== null) {
-				sawCountdownRef.current = true;
-			} else if (sawCountdownRef.current) {
-				// The digits are done: the take's own UI takes over from here, without waiting for
-				// capture to open, so there is no spinner between the countdown and the clock.
-				sawCountdownRef.current = false;
-				setCountdownFinished(true);
-			}
-			setCountdownValue(value);
-		});
-		return () => {
-			stop?.();
-		};
-	}, []);
-
 	useEffect(() => {
 		const cleanupSourceChanged = window.electronAPI?.onSelectedSourceChanged?.((source) => {
 			applySelectedSource(source);
@@ -1246,7 +1221,7 @@ export function LaunchWindow() {
 			if (saving) {
 				return;
 			}
-			if (recording || countdownActive) {
+			if (recording) {
 				toggleRecording();
 				return;
 			}
@@ -1298,7 +1273,6 @@ export function LaunchWindow() {
 			void startWhenDevicesReady();
 		},
 		[
-			countdownActive,
 			hasSelectedSource,
 			portalOwnsSource,
 			openSourceSelector,
@@ -1649,18 +1623,22 @@ export function LaunchWindow() {
 			if (isDraggingHudRef.current) return;
 			const target = event.target as HTMLElement | null;
 			const interactive = Boolean(target?.closest("[data-hud-interactive='true']"));
+			if (!interactive && pointerOverHud.current) dismissTooltips();
+			pointerOverHud.current = interactive;
 			setHovered(interactive);
 			setHudMouseEventsEnabled(isPopoverOpen || interactive);
 		},
-		[isPopoverOpen, setHovered, setHudMouseEventsEnabled],
+		[dismissTooltips, isPopoverOpen, setHovered, setHudMouseEventsEnabled],
 	);
 
 	const handlePointerLeave = useCallback(() => {
+		pointerOverHud.current = false;
+		dismissTooltips();
 		setHovered(false);
 		if (!isPopoverOpen && !isDraggingHudRef.current) {
 			setHudMouseEventsEnabled(false);
 		}
-	}, [isPopoverOpen, setHovered, setHudMouseEventsEnabled]);
+	}, [dismissTooltips, isPopoverOpen, setHovered, setHudMouseEventsEnabled]);
 
 	const dismissSoftwareFallbackForever = useCallback(() => {
 		dismissSoftwareEncoderFallbackNotice(true);
@@ -1806,7 +1784,7 @@ export function LaunchWindow() {
 						<span className={styles.hudGripBar} />
 					</div>
 				)}
-				<HudLayoutProvider value={isVertical}>
+				<HudLayoutProvider value={hudLayout}>
 					<motion.div
 						key={trayLayout}
 						initial={prevTrayLayoutRef.current !== trayLayout ? { opacity: 0 } : false}
@@ -1893,8 +1871,6 @@ export function LaunchWindow() {
 									saving={saving}
 									vertical={isVertical}
 									starting={recordArmed}
-									countdown={countdownValue}
-									countingDone={countdownFinished}
 									elapsedSeconds={elapsedSeconds}
 									label={recordLabel}
 									savingLabel={t("recording.saving")}

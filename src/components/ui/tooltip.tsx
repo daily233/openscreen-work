@@ -107,6 +107,8 @@ const Tooltip = React.forwardRef<
 		/** Controlled, for a caller that must measure something at the moment the tooltip opens. */
 		open?: boolean;
 		onOpenChange?: (open: boolean) => void;
+		onPointerMoveCapture?: React.PointerEventHandler<HTMLButtonElement>;
+		onFocusCapture?: React.FocusEventHandler<HTMLButtonElement>;
 	}
 >(
 	(
@@ -120,11 +122,18 @@ const Tooltip = React.forwardRef<
 			className,
 			open,
 			onOpenChange,
+			onPointerMoveCapture,
+			onFocusCapture,
 		},
 		ref,
 	) => (
 		<TooltipRoot open={open} onOpenChange={onOpenChange}>
-			<TooltipTrigger ref={ref} asChild>
+			<TooltipTrigger
+				ref={ref}
+				asChild
+				onPointerMoveCapture={onPointerMoveCapture}
+				onFocusCapture={onFocusCapture}
+			>
 				{children}
 			</TooltipTrigger>
 			<TooltipContent

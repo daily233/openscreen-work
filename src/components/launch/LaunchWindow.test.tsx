@@ -678,6 +678,32 @@ describe("LaunchWindow record button", () => {
 		expect(recordButton).not.toHaveAttribute("title");
 	});
 
+	it("dismisses an open tooltip when the pointer leaves the HUD", async () => {
+		renderLaunchWindow();
+		const button = await screen.findByTestId("launch-system-audio-button");
+		const bar = button.closest("[data-tray-layout]") as HTMLElement;
+		focusByKeyboard(button);
+		await screen.findByRole("tooltip");
+
+		// Electron can drop the trigger's own pointerleave when the HUD becomes transparent.
+		fireEvent.mouseLeave(bar);
+		await waitFor(() => expect(screen.queryByRole("tooltip")).toBeNull());
+
+		act(() => button.blur());
+		focusByKeyboard(button);
+		expect(await screen.findByRole("tooltip")).toBeTruthy();
+	});
+
+	it("dismisses an open tooltip when the HUD window loses focus", async () => {
+		renderLaunchWindow();
+		const button = await screen.findByTestId("launch-system-audio-button");
+		focusByKeyboard(button);
+		await screen.findByRole("tooltip");
+
+		fireEvent.blur(window);
+		await waitFor(() => expect(screen.queryByRole("tooltip")).toBeNull());
+	});
+
 	it("names the source button's action once a source is shown, and asks for one before", async () => {
 		renderLaunchWindow();
 		expect(await tooltipOn("launch-source-selector-button")).toBe(

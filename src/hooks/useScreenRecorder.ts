@@ -102,8 +102,6 @@ type UseScreenRecorderReturn = {
 	startRecordingImmediately: () => Promise<void>;
 	togglePaused: () => void;
 	canPauseRecording: boolean;
-	/** True while the pre-take countdown overlay is up, so the HUD can show progress for it. */
-	countdownActive: boolean;
 	starting: boolean;
 	restartRecording: () => void;
 	cancelRecording: () => void;
@@ -265,8 +263,7 @@ export function useScreenRecorder(): UseScreenRecorderReturn {
 	 * `finalizeNativeWindowsRecording` is one of them: it sits in the dependency
 	 * array of the unmount effect below, whose cleanup bumps `countdownRunId` and
 	 * discards any native recording in flight. Recreating that callback therefore
-	 * re-runs the effect, and its cleanup silently cancels the countdown a
-	 * recording is starting from — the take never begins, with nothing logged.
+	 * re-runs the effect and silently cancels the pending recording.
 	 */
 	const tRef = useRef(t);
 	// In an effect, not during render: a render React discards still leaves a ref
@@ -438,15 +435,13 @@ export function useScreenRecorder(): UseScreenRecorderReturn {
 	const restarting = useRef(false);
 	const countdownRunId = useRef(0);
 	/**
-	 * Held until capture starts, fails or is cancelled. Neither `countdownActive` nor
-	 * `recording` is set before then, and on Linux the portal's picker is up for that
+	 * Held until capture starts or fails. On Linux the portal picker can occupy the
 	 * whole wait: a second press raised a second picker, whose prepare threw away the
 	 * grant the user had just given the first (#1340).
 	 */
-	const countdownStarting = useRef<object | null>(null);
+	const startPending = useRef(false);
 	const cursorAccessibilityWarningShown = useRef(false);
 	const [starting, setStarting] = useState(false);
-	const [countdownActive, setCountdownActive] = useState(false);
 	const webcamReady = useRef(false);
 	const webcamAcquireId = useRef(0);
 	const canPauseRecording =
@@ -1151,14 +1146,6 @@ export function useScreenRecorder(): UseScreenRecorderReturn {
 		}
 	});
 
-	const safeHideCountdownOverlay = useCallback(async (runId: number) => {
-		try {
-			await window.electronAPI.hideCountdownOverlay(runId);
-		} catch (error) {
-			console.warn("Failed to hide countdown overlay:", error);
-		}
-	}, []);
-
 	useEffect(() => {
 		let cleanup: (() => void) | undefined;
 
@@ -1169,10 +1156,8 @@ export function useScreenRecorder(): UseScreenRecorderReturn {
 		}
 
 		return () => {
-			const activeRunId = countdownRunId.current;
 			if (cleanup) cleanup();
 			countdownRunId.current += 1;
-			void safeHideCountdownOverlay(activeRunId);
 			allowAutoFinalize.current = false;
 			restarting.current = false;
 			discardRecordingId.current = null;
@@ -1212,38 +1197,10 @@ export function useScreenRecorder(): UseScreenRecorderReturn {
 		};
 	}, [
 		teardownMedia,
-		safeHideCountdownOverlay,
 		finalizeNativeWindowsRecording,
 		finalizeNativeMacRecording,
 		finalizeNativeLinuxRecording,
 	]);
-
-	const safeShowCountdownOverlay = async (value: number, runId: number) => {
-		try {
-			await window.electronAPI.showCountdownOverlay(value, runId);
-			return true;
-		} catch (error) {
-			console.warn("Failed to show countdown overlay:", error);
-			return false;
-		}
-	};
-
-	const cancelCountdown = () => {
-		const activeRunId = countdownRunId.current;
-		countdownRunId.current += 1;
-		countdownStarting.current = null;
-		setStarting(false);
-		setCountdownActive(false);
-		void safeHideCountdownOverlay(activeRunId);
-	};
-
-	const safeSetCountdownOverlayValue = async (value: number, runId: number) => {
-		try {
-			await window.electronAPI.setCountdownOverlayValue(value, runId);
-		} catch (error) {
-			console.warn("Failed to update countdown overlay value:", error);
-		}
-	};
 
 	const isCountdownRunActive = (runId?: number) =>
 		runId === undefined || countdownRunId.current === runId;
@@ -1588,11 +1545,8 @@ export function useScreenRecorder(): UseScreenRecorderReturn {
 	 *     a trustworthy t=0 for the webcam offset below.
 	 */
 	/**
-	 * The helper request, built in ONE place because it is now sent TWICE: once
-	 * to negotiate the portal before the countdown, once to start recording after
-	 * it. The two must describe the same capture — the session armed at the end
-	 * is the one negotiated at the start, so a divergence in audio or cursor
-	 * settings would record something the second call never asked for.
+	 * Portal preparation and capture start must describe the same recording.
+	 * Build both requests here so their audio and cursor settings agree.
 	 */
 	const buildNativeLinuxRequest = (
 		recordMicrophone: boolean,
@@ -1722,24 +1676,19 @@ export function useScreenRecorder(): UseScreenRecorderReturn {
 		}
 	};
 
-	const startRecordCountdown = async () => {
-		if (countdownActive || recording || countdownStarting.current) {
-			return;
-		}
-		const attempt = {};
-		countdownStarting.current = attempt;
+	const requestRecording = async () => {
+		if (recording || startPending.current) return;
+		startPending.current = true;
 		setStarting(true);
 		try {
-			await runRecordCountdown();
+			await prepareAndStartRecording();
 		} finally {
-			if (countdownStarting.current === attempt) {
-				setStarting(false);
-				countdownStarting.current = null;
-			}
+			setStarting(false);
+			startPending.current = false;
 		}
 	};
 
-	const runRecordCountdown = async () => {
+	const prepareAndStartRecording = async () => {
 		const runId = countdownRunId.current + 1;
 		countdownRunId.current = runId;
 
@@ -1747,7 +1696,7 @@ export function useScreenRecorder(): UseScreenRecorderReturn {
 		try {
 			selectedSource = await window.electronAPI.getSelectedSource();
 		} catch (error) {
-			console.warn("Failed to read selected source before countdown:", error);
+			console.warn("Failed to read selected source before recording:", error);
 		}
 
 		// Resolved before the liveness check below so every await stays ahead of it.
@@ -1757,17 +1706,8 @@ export function useScreenRecorder(): UseScreenRecorderReturn {
 			return;
 		}
 
-		// The countdown's OWN source gate, distinct from the one in
-		// `startRecording`. On Linux the portal has not been asked anything yet —
-		// its picker is raised when capture starts, several steps after this — so
-		// there is nothing to have selected, and refusing here blocked recording
-		// outright once the in-app picker was removed.
-		// A region is a source: it names the display it was dragged on, so requiring a separate pick
-		// was the conflict. Either one is enough to record.
+		// Linux uses the portal picker. A region already identifies its display.
 		if (!selectedSource && !portalOwnsSource && !pendingRegionRef.current) {
-			if (countdownRunId.current === runId) {
-				setCountdownActive(false);
-			}
 			alert(t("recording.selectSource"));
 			return;
 		}
@@ -1797,19 +1737,10 @@ export function useScreenRecorder(): UseScreenRecorderReturn {
 				}
 			}
 		} catch (error) {
-			console.warn("Failed to preflight macOS cursor accessibility before countdown:", error);
+			console.warn("Failed to preflight macOS cursor accessibility:", error);
 		}
 
-		// THE PICKER GOES BEFORE THE COUNTDOWN. On Wayland the compositor's dialog
-		// is the source chooser, and it only appears once the portal session is
-		// started — so counting down first meant counting down before the user had
-		// been asked anything, then freezing the overlay while they read a dialog
-		// that has no time limit. Kooha does the same in the same order: session,
-		// then timer, then play.
-		//
-		// Best-effort on purpose. A failure here is not a failure to record: the
-		// start below still negotiates the portal itself, which is exactly the
-		// behaviour that shipped before this existed.
+		// If preparation fails, capture can still negotiate its own portal session.
 		let preparedRecordingId: number | null = null;
 		if (portalOwnsSource) {
 			try {
@@ -1824,69 +1755,13 @@ export function useScreenRecorder(): UseScreenRecorderReturn {
 			} catch (error) {
 				console.warn("Failed to prepare the native Linux capture:", error);
 			}
-			// The user can dismiss the picker, or answer it slower than they change
-			// their mind about recording at all.
-			if (!isCountdownRunActive(runId)) {
-				void window.electronAPI.cancelNativeLinuxPrepare?.();
-				return;
-			}
 		}
 
-		if (!isCountdownRunActive(runId)) {
-			return;
-		}
-
-		// From here `countdownActive` takes over, and a press cancels the countdown.
-		setCountdownActive(true);
-
-		let overlayHiddenBeforeStart = false;
 		try {
-			const values = [3, 2, 1];
-			const overlayShown = await safeShowCountdownOverlay(values[0], runId);
-
-			if (countdownRunId.current !== runId) {
-				return;
-			}
-
-			for (const value of values) {
-				if (countdownRunId.current !== runId) {
-					return;
-				}
-
-				if (overlayShown && value !== values[0]) {
-					await safeSetCountdownOverlayValue(value, runId);
-
-					if (countdownRunId.current !== runId) {
-						return;
-					}
-				}
-
-				await new Promise((resolve) => window.setTimeout(resolve, 1000));
-			}
-
-			if (countdownRunId.current !== runId) {
-				return;
-			}
-
-			setCountdownActive(false);
-			await safeHideCountdownOverlay(runId);
-			overlayHiddenBeforeStart = true;
-
-			if (countdownRunId.current !== runId) {
-				return;
-			}
-
+			if (!isCountdownRunActive(runId)) return;
 			await startRecording(runId, preparedRecordingId);
 		} finally {
-			if (!overlayHiddenBeforeStart && countdownRunId.current === runId) {
-				setCountdownActive(false);
-				await safeHideCountdownOverlay(runId);
-			}
-			// Unconditional, and safe: a start that used the prepared session
-			// already claimed it, so this is a no-op there. Every OTHER way out of
-			// this block — cancelled countdown, an overlay that threw, a source
-			// that vanished — would otherwise leave a live ScreenCast session and
-			// the compositor's sharing indicator up with nothing recording.
+			// Release any portal session that capture did not claim.
 			if (portalOwnsSource) {
 				void window.electronAPI.cancelNativeLinuxPrepare?.();
 			}
@@ -2444,12 +2319,7 @@ export function useScreenRecorder(): UseScreenRecorderReturn {
 			return;
 		}
 
-		if (countdownActive) {
-			cancelCountdown();
-			return;
-		}
-
-		void startRecordCountdown();
+		void requestRecording();
 	};
 
 	/**
@@ -2601,11 +2471,6 @@ export function useScreenRecorder(): UseScreenRecorderReturn {
 			stopRecording.current();
 			return;
 		}
-
-		if (countdownActive) {
-			cancelCountdown();
-			return;
-		}
 	};
 
 	const dismissSoftwareEncoderFallbackNotice = (dontShowAgain = false) => {
@@ -2624,7 +2489,6 @@ export function useScreenRecorder(): UseScreenRecorderReturn {
 		startRecordingImmediately: () => startRecording(),
 		togglePaused,
 		canPauseRecording,
-		countdownActive,
 		starting,
 		restartRecording,
 		cancelRecording,
