@@ -13,7 +13,7 @@ export function PinWindow({ image }: { image: string }) {
 	const notifyReady = useCallback(async () => {
 		const img = imageRef.current;
 		if (!img || readySent.current) return;
-		await img.decode().catch(() => {});
+		await img.decode().catch(() => undefined);
 		requestAnimationFrame(() => {
 			if (readySent.current || imageRef.current !== img || !img.isConnected) return;
 			readySent.current = true;

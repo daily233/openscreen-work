@@ -1,5 +1,5 @@
 :is(html, body, #root):has(.notes-obsidian) {
-	background: transparent !important;
+	background: transparent;
 }
 
 .notes-obsidian {
