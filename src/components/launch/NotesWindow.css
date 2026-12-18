@@ -1,3 +1,7 @@
+:is(html, body, #root):has(.notes-obsidian) {
+	background: transparent !important;
+}
+
 .notes-obsidian {
 	background: linear-gradient(180deg, rgba(18, 22, 34, 0.86) 0%, rgba(10, 12, 18, 0.92) 100%);
 	backdrop-filter: blur(40px) saturate(195%);
@@ -9,6 +13,15 @@
 	border-radius: 24px;
 	color-scheme: dark;
 	font-variant-numeric: tabular-nums;
+}
+
+.notes-header {
+	-webkit-app-region: drag;
+	user-select: none;
+}
+
+.notes-header button {
+	-webkit-app-region: no-drag;
 }
 
 .notes-toolbar svg {

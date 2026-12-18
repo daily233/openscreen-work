@@ -142,7 +142,7 @@ function HudStrip({
 		<>
 			{items.map(({ item, key }, index) => {
 				const orienting = !taking && orientSeq > 0;
-				if (index === center && !orienting) {
+				if (index === center) {
 					return (
 						<div key="record" className="flex items-center">
 							{item}
@@ -1592,7 +1592,6 @@ export function LaunchWindow() {
 
 		const alignBar = (vertical: boolean) => {
 			const alignment = topAnchored ? "flex-start" : "flex-end";
-			bar.style.alignItems = vertical ? alignment : "";
 			bar.style.justifyContent = vertical ? alignment : "";
 		};
 		bar.dataset.orienting = "";
@@ -1612,18 +1611,25 @@ export function LaunchWindow() {
 			const settled = bar.getBoundingClientRect();
 			const settledScreen = hudScreenRect(settled);
 			delete bar.dataset.orienting;
-			bar.style.alignItems = "";
 			bar.style.justifyContent = "";
-			anchor.style.bottom = "";
-			anchor.style.top = "";
-			anchor.style.flexDirection = "";
+			const unpin = () => {
+				anchor.style.bottom = "";
+				anchor.style.top = "";
+				anchor.style.flexDirection = "";
+			};
 			if (complete) requestAnimationFrame(() => hero.remove());
 			else hero.remove();
 			morphFreezeRef.current = false;
 			const current = hudBarRef.current;
+			if (!complete || !current) unpin();
 			if (current) {
-				hudResizeObserverRef.current?.observe(current);
 				latestMeasure.current(settledScreen);
+				hudResizeObserverRef.current?.observe(current);
+				if (complete) {
+					void waitForHudResize().then(() => {
+						if (!cancelOrientation.current) unpin();
+					});
+				}
 			}
 		};
 		cancelOrientation.current = () => cleanup(false);

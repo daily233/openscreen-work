@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { SnipCommand } from "../../../electron/snipCore";
 import { type Rect, SnipSelection } from "./SnipSelection";
 import type { Point } from "./snipDrawing";
@@ -10,6 +10,20 @@ export function PinWindow({ image }: { image: string }) {
 	const [rect, setRect] = useState(viewport);
 	const imageRef = useRef<HTMLImageElement>(null);
 	const readySent = useRef(false);
+	const notifyReady = useCallback(async () => {
+		const img = imageRef.current;
+		if (!img || readySent.current) return;
+		await img.decode().catch(() => {});
+		requestAnimationFrame(() => {
+			if (readySent.current || imageRef.current !== img || !img.isConnected) return;
+			readySent.current = true;
+			void send({ action: "pin-ready" });
+		});
+	}, []);
+	useEffect(() => {
+		const img = imageRef.current;
+		if (img?.complete && img.naturalWidth > 0) void notifyReady();
+	}, [notifyReady]);
 	const pin = useMemo(() => ({ replace: setSrc }), []);
 	const drag = useRef<{ start: Rect; edge: string; point: Point } | null>(null);
 	useEffect(() => {
@@ -53,16 +67,7 @@ export function PinWindow({ image }: { image: string }) {
 				src={src}
 				alt="贴图"
 				data-frozen="pin"
-				onLoad={async () => {
-					const img = imageRef.current;
-					if (!img || readySent.current) return;
-					await img.decode().catch(() => {});
-					requestAnimationFrame(() => {
-						if (readySent.current || imageRef.current !== img || !img.isConnected) return;
-						readySent.current = true;
-						void send({ action: "pin-ready" });
-					});
-				}}
+				onLoad={notifyReady}
 				draggable={false}
 				decoding="sync"
 				className="absolute inset-0 h-full w-full object-contain"

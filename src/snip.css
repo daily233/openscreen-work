@@ -448,6 +448,15 @@
 	color: #eef4fa;
 }
 
+.snip-actions:has(.snip-menu) {
+	overflow: visible;
+}
+
+.snip-actions[data-drop-up] .snip-menu {
+	top: auto;
+	bottom: calc(100% + 6px);
+}
+
 .snip-actions button {
 	padding: 6px 10px;
 	font: 13px/20px system-ui;
