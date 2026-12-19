@@ -302,6 +302,7 @@ export function NewEditorShell() {
 	// the ONLY place the background pass is driven from — see transcriptionStore.
 	useAutoTranscription();
 	const requestTimelineTranscripts = useTranscriptionStore((s) => s.requestTimelineTranscripts);
+	const retranscribeAssets = useTranscriptionStore((s) => s.retranscribeAssets);
 	// Resolved over the assets the TIMELINE plays, not over the primary asset: in
 	// a recording project the primary asset is the screen capture, which is
 	// routinely silent, and keying the transcript pane off it made the pane claim
@@ -679,6 +680,13 @@ export function NewEditorShell() {
 			videoElement.pause();
 		}
 	}, [videoElement, handleSeek]);
+
+	const handleRetranscribe = useCallback(
+		(assetIds: readonly string[]) => {
+			void retranscribeAssets(assetIds);
+		},
+		[retranscribeAssets],
+	);
 
 	// "Transcribe now" from the transcript pane. The run itself belongs to the
 	// transcription store (it owns the queue, the toasts and the failure
@@ -1636,6 +1644,7 @@ export function NewEditorShell() {
 		onInsertWord: handleInsertWord,
 		onRemoveWords: handleRemoveWords,
 		onTranscribe: handleTranscribe,
+		onRetranscribe: handleRetranscribe,
 		canTranscribe: hasAsset,
 		isTranscribing: transcriptGate.state === "pending",
 		blocked:

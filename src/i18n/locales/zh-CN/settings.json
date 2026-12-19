@@ -182,6 +182,8 @@
 		"editorAria": "{{filename}} 的转录",
 		"transcribeNow": "立即转录",
 		"transcribing": "转录中…",
+		"retranscribe": "重新转录",
+		"retranscribeTip": "按当前语音设置重新转录此轨道",
 		"trimSilence": "修剪静音（{{duration}} 秒）",
 		"removeInserted": "删除“{{word}}”",
 		"laneLabel": "转写文本读取自",

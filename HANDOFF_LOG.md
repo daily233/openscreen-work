@@ -20,6 +20,34 @@ Cross-agent change & handoff log for `daily233/openscreen-work` (Windows x64 for
 
 ---
 
+## 2026-12-19 — v2.5.14 Windows HUD pivot follow-up
+- **Agent / PR / Commit**: Codex · PR #31 · local partial checkout
+- **Summary & Why**: Resolve instant expansion from the original top before sending content. Stop disconnected test observers from measuring a horizontal bar as vertical on round two.
+- **Files Changed**:
+  - `src/components/launch/LaunchWindow.tsx` — consume the pending top once at first positive vertical measurement.
+  - `src/components/launch/LaunchWindow.test.tsx` — unregister disconnected callbacks and assert first vertical IPC geometry each round.
+  - `HANDOFF_LOG.md` — record diagnosis and checks.
+- **New Invariants / Do Not Regress**: Keep CSS and first content rect aligned without resizing the HWND. Preserve the pivot separately from the height cache.
+- **Verification & Release**: Standalone Biome passed both files. No npm/npx, dependencies or TypeScript configs in this workspace. No native rebuild needed. No release.
+- **Open Follow-ups**: Rerun full lint, both typechecks, Vitest and PR CI in a full checkout.
+
+---
+
+## 2026-12-19 — v2.5.14
+- **Agent / PR / Commit**: Codex · staged files only
+- **Summary & Why**: Restore downward Windows HUD expansion and preserve the pivot across round trips. Let editors re-transcribe a populated lane with current speech settings.
+- **Files Changed**:
+  - `src/components/launch/LaunchWindow.tsx`, `src/components/launch/LaunchWindow.test.tsx` — reserve 608 px below, track height and pivot, test both directions twice.
+  - `src/lib/ai-edition/store/transcriptionStore.ts`, `src/lib/ai-edition/store/transcriptionStore.test.ts` — request each existing asset once, skipping confirmed no-audio.
+  - `src/components/ai-edition/NewEditorShell.tsx`, `src/components/ai-edition/RightPanes.tsx`, `src/components/ai-edition/TranscriptPane.gating.test.tsx` — wire the lane action and test busy gating.
+  - `src/i18n/locales/{ar,cs,de,en,es,fr,it,ja-JP,ko-KR,pt-BR,ru,tr,vi,zh-CN,zh-TW}/settings.json` — action and tooltip.
+  - `package.json`, `HANDOFF_LOG.md` — version and handoff.
+- **New Invariants / Do Not Regress**: Keep one HWND with zero bounds changes. Mirror the expansion pivot until collapse or drag. Correct the first instant flip for measured height.
+- **Verification & Release**: Standalone Biome 2.4.12 and 15 locale key checks passed. npm/npx unavailable in this partial workspace. No native rebuild needed. Hot-update eligible. CI and release pending.
+- **Open Follow-ups**: Run repository lint, both typechecks and Vitest in a full checkout. Verify both motion modes on Windows before release.
+
+---
+
 ## [2026-12-19] v2.5.13 — Windows hot-update applier
 - Upgraded `UpdateProgressWindow` with a moving indeterminate sweep, staged 0–85–96–100% progress and live text logs. It stays open through `before-quit` cleanup.
 - Replaced PowerShell with the installed Electron executable running CommonJS via `ELECTRON_RUN_AS_NODE=1` and `process.noAsar = true`. This avoids the Windows 11 `DETACHED_PROCESS` silent exit and Defender AMSI `Trojan:PowerShell/Powdow` false positive.

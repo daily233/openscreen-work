@@ -182,6 +182,8 @@
 		"editorAria": "Trascrizione di {{filename}}",
 		"transcribeNow": "Trascrivi ora",
 		"transcribing": "Trascrizione…",
+		"retranscribe": "Trascrivi di nuovo",
+		"retranscribeTip": "Trascrivi di nuovo questa traccia con le impostazioni attuali di riconoscimento vocale",
 		"trimSilence": "Taglia silenzio ({{duration}} s)",
 		"removeInserted": "Elimina «{{word}}»",
 		"laneLabel": "Leggi la trascrizione da",

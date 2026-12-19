@@ -21,6 +21,7 @@ import {
 	MousePointerClick,
 	Music,
 	RotateCcw,
+	RotateCw,
 	Sliders,
 	Smartphone,
 	SquareDashed,
@@ -820,6 +821,32 @@ function CaptionSettingsButton({ onOpen }: { onOpen: () => void }) {
 	);
 }
 
+function RetranscribeButton({
+	busy,
+	busyLabel,
+	disabled,
+	onClick,
+}: {
+	busy: boolean;
+	busyLabel?: string | null;
+	disabled: boolean;
+	onClick: () => void;
+}) {
+	const ts = useScopedT("settings");
+	return (
+		<Tooltip
+			content={
+				busy ? (busyLabel ?? ts("transcript.transcribing")) : ts("transcript.retranscribeTip")
+			}
+		>
+			<button type="button" className={styles.paneHeadBtn} disabled={disabled} onClick={onClick}>
+				<RotateCw size={13} className={busy ? "animate-spin" : undefined} />
+				{ts("transcript.retranscribe")}
+			</button>
+		</Tooltip>
+	);
+}
+
 export function TranscriptPane({
 	clips,
 	audioTracks,
@@ -836,6 +863,7 @@ export function TranscriptPane({
 	onInsertWord,
 	onRemoveWords,
 	onTranscribe,
+	onRetranscribe,
 	canTranscribe,
 	isTranscribing,
 	blocked,
@@ -872,6 +900,7 @@ export function TranscriptPane({
 	 *  word is cut with a trim, never deleted. */
 	onRemoveWords: (assetId: string, wordIds: string[]) => void;
 	onTranscribe: () => void;
+	onRetranscribe?: (assetIds: readonly string[]) => void;
 	canTranscribe: boolean;
 	isTranscribing: boolean;
 	/** Why no transcript can be had right now, resolved over the timeline's assets
@@ -915,6 +944,8 @@ export function TranscriptPane({
 		[setCaptionSettings],
 	);
 	const placements = activeLane === "voiceover" ? voiceover : clips;
+	const laneAssetIds = useMemo(() => [...new Set(placements.map((p) => p.assetId))], [placements]);
+	const laneBusy = isTranscribing || laneAssetIds.some((id) => busyAssetIds.includes(id));
 
 	const sections = useMemo(
 		() => buildAggregatedSections(placements, transcripts, assets, removed),
@@ -1014,7 +1045,19 @@ export function TranscriptPane({
 			title={ts("transcript.title")}
 			icon={<FileText size={16} />}
 			helpText={helpText}
-			actions={<CaptionSettingsButton onOpen={() => setCaptionsOpen(true)} />}
+			actions={
+				<>
+					{onRetranscribe && (
+						<RetranscribeButton
+							busy={laneBusy}
+							busyLabel={paneBusyLabel}
+							disabled={!canTranscribe || laneBusy || silentMedia || laneAssetIds.length === 0}
+							onClick={() => onRetranscribe(laneAssetIds)}
+						/>
+					)}
+					<CaptionSettingsButton onOpen={() => setCaptionsOpen(true)} />
+				</>
+			}
 		>
 			{laneSwitch}
 			{/* The gestures are invisible until tried: nothing on a plain word stream says

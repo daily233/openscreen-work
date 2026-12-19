@@ -182,6 +182,8 @@
 		"editorAria": "Bản chép lời của {{filename}}",
 		"transcribeNow": "Chép lời ngay",
 		"transcribing": "Đang chép lời…",
+		"retranscribe": "Chép lời lại",
+		"retranscribeTip": "Chép lời lại cho rãnh này bằng cài đặt nhận dạng giọng nói hiện tại",
 		"trimSilence": "Cắt khoảng lặng ({{duration}} giây)",
 		"removeInserted": "Xoá \"{{word}}\"",
 		"laneLabel": "Đọc bản chép lời từ",

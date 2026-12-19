@@ -182,6 +182,8 @@
 		"editorAria": "نص {{filename}}",
 		"transcribeNow": "فرّغ النص الآن",
 		"transcribing": "جارٍ التفريغ…",
+		"retranscribe": "إعادة التفريغ",
+		"retranscribeTip": "إعادة تفريغ هذا المسار باستخدام إعدادات التعرّف على الكلام الحالية",
 		"trimSilence": "قص الصمت ({{duration}} ث)",
 		"removeInserted": "حذف \"{{word}}\"",
 		"laneLabel": "اقرأ النص من",

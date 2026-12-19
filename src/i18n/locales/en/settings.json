@@ -182,6 +182,8 @@
 		"editorAria": "Transcript for {{filename}}",
 		"transcribeNow": "Transcribe now",
 		"transcribing": "Transcribing…",
+		"retranscribe": "Re-transcribe",
+		"retranscribeTip": "Re-transcribe this lane with the current speech settings",
 		"trimSilence": "Trim silence ({{duration}}s)",
 		"removeInserted": "Delete \"{{word}}\"",
 		"laneLabel": "Read the transcript from",

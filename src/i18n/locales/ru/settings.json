@@ -182,6 +182,8 @@
 		"editorAria": "Расшифровка «{{filename}}»",
 		"transcribeNow": "Расшифровать сейчас",
 		"transcribing": "Расшифровка…",
+		"retranscribe": "Расшифровать заново",
+		"retranscribeTip": "Заново расшифровать эту дорожку с текущими настройками распознавания речи",
 		"trimSilence": "Вырезать тишину ({{duration}} с)",
 		"removeInserted": "Удалить «{{word}}»",
 		"laneLabel": "Читать расшифровку из",
