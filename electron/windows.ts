@@ -525,8 +525,8 @@ function setHudOverlaySize(
 }
 
 ipcMain.on("hud-overlay-set-size", setHudOverlaySize);
-ipcMain.handle("hud-overlay-set-size-sync", setHudOverlaySize);
-ipcMain.handle("hud-overlay-room-below", () => {
+ipcMain.handle?.("hud-overlay-set-size-sync", setHudOverlaySize);
+ipcMain.handle?.("hud-overlay-room-below", () => {
 	if (!hudOverlayWindow || hudOverlayWindow.isDestroyed()) return 0;
 	const bounds = hudBounds(hudOverlayWindow);
 	const area = hudWorkAreaFor(bounds);
