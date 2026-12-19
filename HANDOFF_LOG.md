@@ -20,6 +20,13 @@ Cross-agent change & handoff log for `daily233/openscreen-work` (Windows x64 for
 
 ---
 
+## [2026-12-19] v2.5.13 — Windows hot-update applier
+- Replaced PowerShell with the installed Electron executable running CommonJS via `ELECTRON_RUN_AS_NODE=1` and `process.noAsar = true`. This avoids the Windows 11 `DETACHED_PROCESS` silent exit and Defender AMSI `Trojan:PowerShell/Powdow` false positive.
+- Both handoffs pass Node mode to the applier. Clear it before GUI relaunch. A 30-second parent timeout preserves staging and logs the failure without launching a second copy.
+- Checked file swaps, rollback, timeout and handoffs in an isolated Node harness. Live Windows UAC and GUI relaunch remain unverified here.
+
+---
+
 ## [2026-12-19] v2.5.12 — Windows HUD drag handle and transcription settings
 - **Agent / PR / Commit**: Codex · staged changes
 - **Summary & Why**:

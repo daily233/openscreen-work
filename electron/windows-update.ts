@@ -39,19 +39,19 @@ export async function installWindowsUpdate(
 	}
 }
 
-export async function runWindowsHandoff(args: string[]): Promise<boolean> {
+export async function runWindowsHandoff(args: string[], env?: NodeJS.ProcessEnv): Promise<boolean> {
 	assertWindowsUpdateIdle();
 	updatePending = true;
 	let handedOver = false;
 	try {
-		handedOver = await elevateInstaller(args);
+		handedOver = await elevateInstaller(args, env);
 		return handedOver;
 	} finally {
 		if (!handedOver) updatePending = false;
 	}
 }
 
-async function elevateInstaller(args: string[]): Promise<boolean> {
+async function elevateInstaller(args: string[], env?: NodeJS.ProcessEnv): Promise<boolean> {
 	const windows = BrowserWindow.getAllWindows().map((window) => ({
 		window,
 		enabled: window.isEnabled(),
@@ -68,6 +68,7 @@ async function elevateInstaller(args: string[]): Promise<boolean> {
 				detached: true,
 				stdio: ["ignore", "ignore", "pipe"],
 				windowsHide: true,
+				...(env ? { env } : {}),
 			});
 			let stderr = "";
 			child.stderr.setEncoding("utf8");
