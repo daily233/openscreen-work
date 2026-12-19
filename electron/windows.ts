@@ -1081,7 +1081,7 @@ let progressWindow: BrowserWindow | null = null;
 let progressState: UpdateProgressState | null = null;
 
 export function getUpdateProgressState() {
-	return progressState;
+	return progressWindow && !progressWindow.isDestroyed() ? progressState : null;
 }
 
 export function sendUpdateProgressState(state: UpdateProgressState) {
@@ -1101,8 +1101,8 @@ export function openUpdateProgressWindow(initialState: UpdateProgressState) {
 		return;
 	}
 	const { workArea } = screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
-	const width = 424;
-	const height = 212;
+	const width = 440;
+	const height = 308;
 	const win = new BrowserWindow({
 		width,
 		height,

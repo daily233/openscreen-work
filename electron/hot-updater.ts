@@ -199,6 +199,7 @@ export async function downloadHotUpdate(
 	preferredMirror: number,
 	onProgress?: (progress: HotUpdateProgress) => void,
 	onPhase?: (phase: "downloading" | "verifying") => void,
+	onLog?: (message: string) => void,
 ): Promise<StagedHotUpdate> {
 	if (!parseHotUpdateManifest(manifest)) throw new Error("Invalid hot update");
 	const { version, asarFile, gzSize, gzSha256, asarSize, asarSha256 } = manifest;
@@ -213,22 +214,31 @@ export async function downloadHotUpdate(
 	for (const index of sources) {
 		try {
 			onPhase?.("downloading");
+			onLog?.(index === 0 ? "正在连接 GitHub 官方源…" : `正在连接加速镜像 #${index}…`);
 			const response = await fetchAsset(asarFile, token, index, AbortSignal.timeout(60000));
+			onLog?.(`开始下载 ${asarFile} (${(gzSize / 1048576).toFixed(1)} MB)…`);
 			if (!response.body) throw new Error("Missing update body");
 			const body = response.body as unknown as AsyncIterable<Uint8Array>;
 			await pipeline(limited(body, gzSize, onProgress), createWriteStream(gzip, { flags: "wx" }));
 			onPhase?.("verifying");
+			onLog?.("下载完成，正在校验压缩包 SHA-256…");
 			await verify(gzip, gzSha256);
+			onLog?.(`压缩包校验通过，正在解压核心包 (${(asarSize / 1048576).toFixed(1)} MB)…`);
 			await pipeline(
 				createReadStream(gzip),
 				createGunzip(),
 				(source: AsyncIterable<Buffer>) => limited(source, asarSize),
 				createWriteStream(stagingAsarPath, { flags: "wx" }),
 			);
+			onLog?.("解压完成，正在校验核心包 SHA-256…");
 			await verify(stagingAsarPath, asarSha256);
+			onLog?.("热更新包校验通过，准备替换核心包");
 			return { version, stagingAsarPath, asarSha256 };
 		} catch (error) {
 			failure = error;
+			onLog?.(
+				`当前源下载失败：${error instanceof Error ? error.message : String(error)}，尝试备用源…`,
+			);
 			await rm(stagingAsarPath, { force: true });
 		} finally {
 			await rm(gzip, { force: true });
@@ -335,8 +345,10 @@ apply();
 export async function applyStagedHotUpdate(
 	staged: StagedHotUpdate,
 	canInstall: () => boolean,
+	onLog?: (message: string) => void,
 ): Promise<boolean> {
 	const { stagingAsarPath, version, asarSha256 } = staged;
+	onLog?.("正在二次校验暂存更新包…");
 	await verify(stagingAsarPath, asarSha256);
 	const probe = path.join(process.resourcesPath, `.hot-update-probe-${process.pid}`);
 	let elevated = false;
@@ -356,9 +368,13 @@ export async function applyStagedHotUpdate(
 	});
 	const file = path.join(path.dirname(stagingAsarPath), `apply-${version}.cjs`);
 	await rm(file, { force: true });
+	onLog?.("正在生成热更新替换脚本…");
 	await writeFile(file, script, { flag: "wx", encoding: "utf8" });
 	const nodeEnv = { ...process.env, ELECTRON_RUN_AS_NODE: "1" };
 	if (!canInstall()) return false;
+	onLog?.(
+		elevated ? "需要管理员权限，正在请求授权并交接更新…" : "已启动后台热更新进程，正在退出并重启…",
+	);
 	if (elevated) return runWindowsHandoff([process.execPath, file], nodeEnv);
 	await new Promise<void>((resolve, reject) => {
 		const child = spawn(process.execPath, [file], {

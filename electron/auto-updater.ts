@@ -147,6 +147,7 @@ async function downloadInstaller(autoUpdater: Awaited<ReturnType<typeof getUpdat
 export async function downloadSelfUpdate(
 	onProgress?: (progress: ProgressInfo) => void,
 	onPhase?: (phase: "downloading" | "verifying") => void,
+	onLog?: (message: string) => void,
 ): Promise<UpdateOutcome> {
 	try {
 		const pending = pendingHotUpdate;
@@ -165,20 +166,24 @@ export async function downloadSelfUpdate(
 						onProgress?.({ ...progress, delta });
 					},
 					onPhase,
+					onLog,
 				);
 				return { kind: "downloaded", version: stagedHotUpdate.version };
 			} catch (error) {
 				console.warn("[updates] falling back to installer", error);
 				pendingHotUpdate = null;
 				stagedHotUpdate = null;
+				onLog?.("热更新不可用，自动回退为完整安装包下载…");
 			}
 		}
 		onPhase?.("downloading");
+		onLog?.("正在下载 Windows 完整安装包…");
 		const updater = await getUpdater();
 		if (onProgress) updater.on("download-progress", onProgress);
 		try {
 			await downloadInstaller(updater);
 			onPhase?.("verifying");
+			onLog?.("完整安装包下载完成，正在校验签名与完整性…");
 		} finally {
 			if (onProgress) updater.removeListener("download-progress", onProgress);
 		}
@@ -230,12 +235,14 @@ export function installsSilently(
 }
 
 /** Hand over to the installer. Callers MUST have checked `blockedFromInstalling`. */
-export async function installSelfUpdate(canInstall: () => boolean = () => true): Promise<void> {
+export async function installSelfUpdate(
+	canInstall: () => boolean = () => true,
+	onLog?: (message: string) => void,
+): Promise<boolean> {
 	if (stagedHotUpdate) {
 		try {
 			const { applyStagedHotUpdate } = await import("./hot-updater");
-			await applyStagedHotUpdate(stagedHotUpdate, canInstall);
-			return;
+			return await applyStagedHotUpdate(stagedHotUpdate, canInstall, onLog);
 		} catch (error) {
 			console.warn("[updates] hot install failed", error);
 			stagedHotUpdate = null;
@@ -245,8 +252,17 @@ export async function installSelfUpdate(canInstall: () => boolean = () => true):
 	}
 	const autoUpdater = await getUpdater();
 	let silent = true;
+	function prepareLaunch() {
+		if (!canInstall()) return false;
+		onLog?.(
+			silent ? "正在拉起静默安装程序，安装完成后会自动重启（约需 15–30 秒）…" : "正在启动安装向导…",
+		);
+		return true;
+	}
 	if (process.platform === "win32") {
-		const { installWindowsUpdate, assertWindowsUpdateIdle } = await import("./windows-update");
+		const { installWindowsUpdate, assertWindowsUpdateIdle, isWindowsUpdatePending } = await import(
+			"./windows-update"
+		);
 		// A concurrent check must not fall back to quitting while another UAC is pending.
 		assertWindowsUpdateIdle();
 		const installed = { HKLM: nsisInstallStatus("HKLM"), HKCU: nsisInstallStatus("HKCU") };
@@ -255,11 +271,12 @@ export async function installSelfUpdate(canInstall: () => boolean = () => true):
 		}
 		silent = installsSilently("win32", (hive) => installed[hive] === 0);
 		if (silent && installed.HKLM === 0) {
-			await installWindowsUpdate(() => downloadInstaller(autoUpdater), canInstall);
-			return;
+			await installWindowsUpdate(() => downloadInstaller(autoUpdater), prepareLaunch);
+			return isWindowsUpdatePending();
 		}
 	}
-	if (!canInstall()) return;
+	if (!prepareLaunch()) return false;
 	// isForceRunAfter=true so the app comes back up.
 	autoUpdater.quitAndInstall(silent, true);
+	return true;
 }

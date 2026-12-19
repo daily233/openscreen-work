@@ -21,6 +21,7 @@ Cross-agent change & handoff log for `daily233/openscreen-work` (Windows x64 for
 ---
 
 ## [2026-12-19] v2.5.13 — Windows hot-update applier
+- Upgraded `UpdateProgressWindow` with a moving indeterminate sweep, staged 0–85–96–100% progress and live text logs. It stays open through `before-quit` cleanup.
 - Replaced PowerShell with the installed Electron executable running CommonJS via `ELECTRON_RUN_AS_NODE=1` and `process.noAsar = true`. This avoids the Windows 11 `DETACHED_PROCESS` silent exit and Defender AMSI `Trojan:PowerShell/Powdow` false positive.
 - Both handoffs pass Node mode to the applier. Clear it before GUI relaunch. A 30-second parent timeout preserves staging and logs the failure without launching a second copy.
 - Checked file swaps, rollback, timeout and handoffs in an isolated Node harness. Live Windows UAC and GUI relaunch remain unverified here.

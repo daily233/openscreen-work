@@ -12,7 +12,7 @@ import {
 	shell,
 	Tray,
 } from "electron";
-import { ShortcutBinding } from "../src/lib/shortcuts";
+import type { ShortcutBinding } from "../src/lib/shortcuts";
 import {
 	type AboutFacts,
 	COPYRIGHT,
@@ -716,13 +716,26 @@ async function showBlockedInstall(blocked: string) {
 	});
 }
 
-async function installWhenReady() {
+function withUpdateLog(state: UpdateProgressState, message: string) {
+	const time = new Date().toTimeString().slice(0, 8);
+	return [...(state.logs ?? []).slice(-29), `[${time}] ${message}`];
+}
+
+function appendUpdateProgressLog(message: string) {
+	const state = getUpdateProgressState();
+	if (state) sendUpdateProgressState({ ...state, logs: withUpdateLog(state, message) });
+}
+
+async function installWhenReady(onLog: (message: string) => void, onLaunch: () => void) {
 	let blocked: string | null = null;
-	await installSelfUpdate(() => {
+	const started = await installSelfUpdate(() => {
 		blocked = installBlock();
-		return blocked === null;
-	});
+		if (blocked !== null) return false;
+		onLaunch();
+		return true;
+	}, onLog);
 	if (blocked) await showBlockedInstall(blocked);
+	return started ? "started" : "blocked";
 }
 
 async function downloadAndInstall(latestVersion: string, ready = false) {
@@ -731,7 +744,7 @@ async function downloadAndInstall(latestVersion: string, ready = false) {
 		targetVersion: latestVersion,
 		mode: getActiveUpdateMode(),
 		phase: ready ? "installing" : "checking",
-		percent: ready ? 100 : -1,
+		percent: ready ? 90 : -1,
 		transferred: 0,
 		total: 0,
 		bytesPerSecond: 0,
@@ -740,11 +753,20 @@ async function downloadAndInstall(latestVersion: string, ready = false) {
 		state = { ...state, ...change, mode: getActiveUpdateMode() };
 		sendUpdateProgressState(state);
 	}
+	function pushLog(message: string) {
+		let percent = state.percent;
+		if (state.phase === "verifying") {
+			if (message.startsWith("压缩包校验通过")) percent = 92;
+			if (message.startsWith("解压完成")) percent = 96;
+		}
+		report({ logs: withUpdateLog(state, message), percent });
+	}
 	async function install() {
-		openUpdateProgressWindow({ ...state, phase: "installing", percent: 100 });
+		state = { ...state, phase: "installing", percent: ready ? 90 : 96 };
+		openUpdateProgressWindow(state);
 		await new Promise((resolve) => setTimeout(resolve, 350));
-		await installWhenReady();
-		closeUpdateProgressWindow();
+		const result = await installWhenReady(pushLog, () => report({ percent: 98 }));
+		if (result === "blocked") closeUpdateProgressWindow();
 	}
 	try {
 		if (ready) {
@@ -756,18 +778,24 @@ async function downloadAndInstall(latestVersion: string, ready = false) {
 			download: () =>
 				downloadSelfUpdate(
 					({ percent, transferred, total, bytesPerSecond }) =>
-						report({ percent, transferred, total, bytesPerSecond }),
+						report({
+							phase: "downloading",
+							percent: Math.min(85, Math.max(0, percent * 0.85)),
+							transferred,
+							total,
+							bytesPerSecond,
+						}),
 					(phase) => {
 						if (phase === "downloading") {
 							report({ phase, percent: -1, transferred: 0, total: 0, bytesPerSecond: 0 });
 						} else {
-							report({ phase, percent: 100, bytesPerSecond: 0 });
+							report({ phase, percent: 88, bytesPerSecond: 0 });
 						}
 					},
+					pushLog,
 				),
 			blocked: installBlock,
 			confirmRestart: async () => {
-				closeUpdateProgressWindow();
 				setUpdateBadge({ state: "ready", version: latestVersion });
 				const restart = await showMessageBox({
 					type: "info",
@@ -1336,9 +1364,17 @@ app.on("before-quit", (event) => {
 	// quit is deferred below: the user asked to leave, and a check they can re-run from the
 	// tray is not worth holding the helper's teardown behind.
 	updateCheckAbort?.abort();
-	if (sttShutdownFinished) return;
+	const progress = getUpdateProgressState();
+	if (sttShutdownFinished) {
+		if (progress?.phase === "installing") sendUpdateProgressState({ ...progress, percent: 100 });
+		return;
+	}
 	event.preventDefault();
 	if (sttShutdownPromise) return;
+	if (progress?.phase === "installing") {
+		sendUpdateProgressState({ ...progress, percent: 99 });
+		appendUpdateProgressLog("正在关闭后台语音服务并等待替换重启…");
+	}
 	// The one line that tells a quit from a crash in a pasted Terminal log. CLI runs report
 	// their own end on their own protocol.
 	if (!cliCommand) {

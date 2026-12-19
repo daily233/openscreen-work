@@ -3,7 +3,9 @@
 	inset: 0;
 	padding: 16px;
 	color: #f1f5f9;
-	font: 13px/1.4 system-ui, sans-serif;
+	font:
+		13px / 1.4 system-ui,
+		sans-serif;
 	font-variant-numeric: tabular-nums;
 	user-select: none;
 }
@@ -115,8 +117,17 @@
 	font-size: 15px;
 }
 
-.update-progress[data-indeterminate="true"] :is(b, .up-track div) {
+.update-progress[data-indeterminate="true"] b {
 	animation: up-pulse 1.4s ease-in-out infinite alternate;
+}
+
+@keyframes up-indeterminate {
+	from {
+		transform: translateX(-100%);
+	}
+	to {
+		transform: translateX(264%);
+	}
 }
 
 @keyframes up-pulse {
@@ -140,6 +151,11 @@
 	overflow: hidden;
 }
 
+.update-progress[data-indeterminate="true"] .up-track div {
+	width: 38%;
+	animation: up-indeterminate 1.35s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
 .up-track div::after {
 	content: "";
 	display: block;
@@ -151,6 +167,30 @@
 .update-progress footer {
 	justify-content: flex-end;
 	margin-top: 13px;
+}
+
+.up-logs {
+	box-sizing: border-box;
+	margin-top: 12px;
+	height: 84px;
+	padding: 8px 10px;
+	border-radius: 10px;
+	background: rgba(0, 0, 0, 0.34);
+	border: 1px solid rgba(255, 255, 255, 0.08);
+	font:
+		11px / 1.5 ui-monospace,
+		Consolas,
+		monospace;
+	color: rgba(226, 232, 240, 0.82);
+	overflow-y: auto;
+	overflow-wrap: anywhere;
+	user-select: text;
+	scrollbar-width: thin;
+	scrollbar-color: #ffffff30 transparent;
+}
+
+.up-logs > :last-child {
+	color: #a7f3d0;
 }
 
 @keyframes up-shimmer {
