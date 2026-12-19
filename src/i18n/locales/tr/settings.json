@@ -182,6 +182,8 @@
 		"editorAria": "{{filename}} dökümü",
 		"transcribeNow": "Şimdi dökümünü çıkar",
 		"transcribing": "Döküm çıkarılıyor…",
+		"retranscribe": "Yeniden yazıya dök",
+		"retranscribeTip": "Bu kanalı geçerli konuşma tanıma ayarlarıyla yeniden yazıya dök",
 		"trimSilence": "Sessizliği kırp ({{duration}} sn)",
 		"removeInserted": "\"{{word}}\" kelimesini sil",
 		"laneLabel": "Deşifreyi şuradan oku",

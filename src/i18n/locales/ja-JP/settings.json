@@ -182,6 +182,8 @@
 		"editorAria": "{{filename}} の文字起こし",
 		"transcribeNow": "今すぐ文字起こし",
 		"transcribing": "文字起こし中…",
+		"retranscribe": "再文字起こし",
+		"retranscribeTip": "現在の音声認識設定でこのトラックをもう一度文字起こしします",
 		"trimSilence": "無音をトリム（{{duration}} 秒）",
 		"removeInserted": "「{{word}}」を削除",
 		"laneLabel": "文字起こしの読み込み元",

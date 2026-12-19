@@ -6,10 +6,10 @@
 // there is nothing to press".
 
 import "@testing-library/jest-dom";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { I18nProvider } from "@/contexts/I18nContext";
-import type { AxcutAsset, AxcutClip } from "@/lib/ai-edition/schema";
+import type { AxcutAsset, AxcutClip, AxcutTranscript } from "@/lib/ai-edition/schema";
 import type { TranscriptGateReason } from "@/lib/ai-edition/transcription/status";
 import { TranscriptPane } from "./RightPanes";
 
@@ -42,6 +42,9 @@ const CLIPS: AxcutClip[] = [
 function renderPane(
 	overrides: {
 		isTranscribing?: boolean;
+		onRetranscribe?: (assetIds: readonly string[]) => void;
+		busyAssetIds?: string[];
+		transcripts?: AxcutTranscript[];
 		blocked?: { reason: TranscriptGateReason; message?: string };
 	} = {},
 ) {
@@ -50,10 +53,11 @@ function renderPane(
 			<TranscriptPane
 				clips={CLIPS}
 				audioTracks={[]}
-				transcripts={[]}
+				transcripts={overrides.transcripts ?? []}
 				assets={[ASSET]}
+				onRetranscribe={overrides.onRetranscribe}
 				trimRanges={[]}
-				busyAssetIds={[]}
+				busyAssetIds={overrides.busyAssetIds ?? []}
 				onSeek={vi.fn()}
 				onTrimTimelineSpan={vi.fn()}
 				onRemoveTrimRanges={vi.fn()}
@@ -74,6 +78,27 @@ afterEach(() => {
 });
 
 describe("transcript pane gating", () => {
+	it("re-transcribes the populated lane and disables the action while its asset is busy", () => {
+		const onRetranscribe = vi.fn();
+		const transcript: AxcutTranscript = {
+			assetId: ASSET.id,
+			language: "en",
+			words: [{ id: "w_1", segmentId: "seg_1", text: "hello", startSec: 0.2, endSec: 0.6 }],
+			segments: [
+				{ id: "seg_1", kind: "speech", startSec: 0, endSec: 1, text: "hello", wordIds: ["w_1"] },
+			],
+		};
+		const props = { onRetranscribe, transcripts: [transcript] };
+		const view = renderPane(props);
+		const button = () => screen.getByRole("button", { name: "Re-transcribe" });
+		fireEvent.click(button());
+		expect(onRetranscribe).toHaveBeenCalledWith(["asset_1"]);
+		view.unmount();
+
+		renderPane({ ...props, busyAssetIds: [ASSET.id] });
+		expect(button()).toBeDisabled();
+	});
+
 	it("offers the button while nothing has been attempted", () => {
 		renderPane();
 		expect(screen.getByRole("button", { name: "Transcribe now" })).toBeEnabled();

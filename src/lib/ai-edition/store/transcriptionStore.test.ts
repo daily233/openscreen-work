@@ -389,6 +389,29 @@ describe("useTranscriptionStore", () => {
 		expect(useTranscriptionStore.getState().jobs).toEqual({});
 	});
 
+	it("re-transcribes existing transcripts once and skips missing or silent assets", async () => {
+		transcribeMocks.transcribeAsset.mockResolvedValue(transcriptFor("voice"));
+		loadDocument({
+			...makeDoc(["voice", "silent"]),
+			assets: [
+				asset("voice"),
+				asset("silent", { transcriptionFailure: { kind: "no-audio", message: "silent" } }),
+			],
+			transcripts: [transcriptFor("voice")],
+		});
+
+		await useTranscriptionStore
+			.getState()
+			.retranscribeAssets(["voice", "silent", "voice", "missing"], "fr");
+
+		expect(transcribeMocks.transcribeAsset).toHaveBeenCalledTimes(1);
+		expect(transcribeMocks.transcribeAsset).toHaveBeenCalledWith(
+			expect.anything(),
+			"voice",
+			expect.objectContaining({ language: "fr" }),
+		);
+	});
+
 	it("requestTimelineTranscripts covers the timeline's media, skipping the silent ones", async () => {
 		// The pane button used to target `primaryAssetId` only — which in a
 		// recording project is the (often silent) screen capture, leaving the

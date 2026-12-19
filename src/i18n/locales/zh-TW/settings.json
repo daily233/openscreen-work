@@ -182,6 +182,8 @@
 		"editorAria": "{{filename}} 的逐字稿",
 		"transcribeNow": "立即產生逐字稿",
 		"transcribing": "轉錄中…",
+		"retranscribe": "重新轉錄",
+		"retranscribeTip": "依目前語音設定重新轉錄此軌道",
 		"trimSilence": "修剪靜音（{{duration}} 秒）",
 		"removeInserted": "刪除「{{word}}」",
 		"laneLabel": "轉錄文字讀取自",

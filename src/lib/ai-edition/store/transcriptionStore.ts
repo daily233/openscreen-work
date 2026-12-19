@@ -81,6 +81,7 @@ interface TranscriptionState {
 	sync: (document: AxcutDocument | null) => void;
 	/** Transcribe (or re-transcribe) one asset now. Resolves once the run settles. */
 	request: (assetId: string, language?: string) => Promise<void>;
+	retranscribeAssets: (assetIds: readonly string[], language?: string) => Promise<void>;
 	/**
 	 * What the panes' "Transcribe now" button asks for: every asset the timeline
 	 * plays that still has no transcript. NOT just the primary asset — a project
@@ -173,6 +174,20 @@ export const useTranscriptionStore = create<TranscriptionState>((set, get) => ({
 		}));
 		void pump();
 		return settled;
+	},
+
+	retranscribeAssets(assetIds, language = "auto") {
+		const document = useProjectStore.getState().document;
+		if (!document) return Promise.resolve();
+		get().sync(document);
+		const targets = [...new Set(assetIds)].filter((assetId) => {
+			const asset = document.assets.find((a) => a.id === assetId);
+			return asset && asset.transcriptionFailure?.kind !== "no-audio";
+		});
+		if (targets.length === 0) return Promise.resolve();
+		return Promise.all(targets.map((assetId) => get().request(assetId, language))).then(
+			() => undefined,
+		);
 	},
 
 	requestTimelineTranscripts() {

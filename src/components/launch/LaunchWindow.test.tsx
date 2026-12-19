@@ -291,6 +291,7 @@ function stubElectronAPI(getSelectedSource: Window["electronAPI"]["getSelectedSo
 		getRecordingsDir: vi.fn(async () => ({ path: "/old/videos", isDefault: true })),
 		chooseRecordingsDir: vi.fn(async () => ({ success: true, path: "/new/videos" })),
 		setHudOverlaySize: vi.fn(),
+		getHudOverlayRoomBelow: vi.fn().mockResolvedValue(0),
 		setHudOverlayContent: vi.fn(),
 		setHudOverlayIgnoreMouseEvents: vi.fn(),
 		onHudOverlayCursor: vi.fn((callback) => {
@@ -1554,6 +1555,44 @@ describe("LaunchWindow overlay sizing", () => {
 			Reflect.deleteProperty(window.screen, "height");
 			Reflect.deleteProperty(window.screen, "availHeight");
 		}
+	});
+
+	it.each([
+		{ room: "ample", roomBelow: 1312, verticalBottom: 70 },
+		{ room: "tight", roomBelow: 800, verticalBottom: 628 },
+	])("preserves the Windows HUD pivot over two flips back with $room room below", async ({
+		roomBelow,
+		verticalBottom,
+	}) => {
+		platformState.value = "win32";
+		vi.mocked(window.electronAPI.getHudOverlayRoomBelow).mockResolvedValue(roomBelow);
+		renderLaunchWindow();
+		const button = await screen.findByTestId("launch-tray-layout-button");
+		const bar = button.closest("[data-tray-layout]") as HTMLElement;
+		const anchor = bar.parentElement as HTMLElement;
+		const bottom = () => Number.parseFloat(anchor.style.getPropertyValue("--hud-bar-bottom"));
+		vi.spyOn(bar, "getBoundingClientRect").mockImplementation(() => {
+			const vertical = bar.dataset.trayLayout === "vertical";
+			const height = vertical ? 610 : 52;
+			return new DOMRect(0, window.innerHeight - bottom() - height, vertical ? 52 : 620, height);
+		});
+		await flushResizeObservers();
+		const [, height] = lastRequestedHudSize();
+		expect(height).toBe(1312);
+		vi.stubGlobal("innerHeight", height);
+		expect(bottom()).toBe(628);
+		vi.mocked(window.electronAPI.setHudOverlaySize).mockClear();
+		for (let round = 0; round < 2; round++) {
+			fireEvent.click(screen.getByTestId("launch-tray-layout-button"));
+			await flushResizeObservers();
+			expect(bar.dataset.trayLayout).toBe("vertical");
+			expect(bottom()).toBe(verticalBottom);
+			fireEvent.click(screen.getByTestId("launch-tray-layout-button"));
+			await flushResizeObservers();
+			expect(bar.dataset.trayLayout).toBe("horizontal");
+			expect(bottom()).toBe(628);
+		}
+		expect(window.electronAPI.setHudOverlaySize).not.toHaveBeenCalled();
 	});
 
 	it("keeps the Windows drag handle inside the viewport on a reduced-motion flip", async () => {
