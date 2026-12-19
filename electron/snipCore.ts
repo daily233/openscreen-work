@@ -8,7 +8,7 @@ export const defaults = {
 	model: "",
 	token: "",
 };
-export type Engine = "fast" | "ai";
+export type Engine = "google" | "fast" | "ai";
 export const languages = {
 	"zh-CN": "Simplified Chinese",
 	en: "English",

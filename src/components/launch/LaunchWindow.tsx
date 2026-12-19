@@ -171,31 +171,36 @@ function HudStrip({
 	);
 }
 
-type HudScreenRect = { x: number; y: number; width: number; height: number };
+type HudViewportRect = { x: number; y: number; width: number; height: number };
 
-function hudScreenRect(rect: DOMRect): HudScreenRect {
-	return {
-		x: Math.round(window.screenX + rect.left),
-		y: Math.round(window.screenY + rect.top),
-		width: Math.round(rect.width),
-		height: Math.round(rect.height),
-	};
+function hudViewportRect(rect: DOMRect): HudViewportRect {
+	return { x: rect.left, y: rect.top, width: rect.width, height: rect.height };
 }
 
-function waitForHudResize() {
+// The resize event can precede the invoke reply. Commit the CSS change in that event,
+// or on acknowledgement for a move that leaves the viewport dimensions unchanged.
+function resizeHud(
+	width: number,
+	height: number,
+	content: HudViewportRect,
+	anchor: HudViewportRect,
+	commit: () => void,
+) {
 	return new Promise<void>((resolve) => {
-		let frame = 0;
+		let committed = false;
 		const done = () => {
+			if (committed) return;
+			committed = true;
 			window.removeEventListener("resize", done);
-			window.clearTimeout(timeout);
-			cancelAnimationFrame(frame);
+			commit();
 			resolve();
 		};
-		const timeout = window.setTimeout(done, 80);
 		window.addEventListener("resize", done, { once: true });
-		frame = requestAnimationFrame(() => {
-			frame = requestAnimationFrame(done);
-		});
+		void window.electronAPI
+			.setHudOverlaySizeSync(width, height, content, anchor)
+			.then(({ resized }) => {
+				if (!resized) done();
+			}, done);
 	});
 }
 
@@ -204,11 +209,9 @@ function recordFrame(controls: HTMLElement | null) {
 	if (!button) return;
 	const rect = button.getBoundingClientRect();
 	if (!rect.width || !rect.height) return;
-	const { backgroundColor } = getComputedStyle(button);
 	return {
 		button,
 		rect,
-		backgroundColor,
 		timer: button.querySelector("[data-hud-timer]")?.textContent ?? "",
 	};
 }
@@ -321,7 +324,6 @@ function glideRecord(
 		left: `calc(50% + ${left - window.innerWidth / 2}px)`,
 		top: `calc(100% + ${top - window.innerHeight}px)`,
 		borderRadius: "9999px",
-		backgroundColor: to.backgroundColor,
 	});
 	const dot = document.createElement("span");
 	dot.className = "absolute rounded-full bg-[#f43f5e]";
@@ -355,7 +357,8 @@ function glideRecord(
 		hero.style.width = `${width}px`;
 		hero.style.height = `${height}px`;
 		hero.style.transform = `translate(${dx * (1 - p)}px, ${dy * (1 - p)}px)`;
-		hero.style.backgroundColor = `color-mix(in srgb, ${from.backgroundColor}, ${to.backgroundColor} ${p * 100}%)`;
+		hero.style.backgroundColor = `rgba(248, 113, 113, ${(0.12 + 0.18 * active).toFixed(3)})`;
+		dot.style.backgroundColor = `rgb(${Math.round(248 - 4 * active)}, ${Math.round(113 - 50 * active)}, ${Math.round(113 - 19 * active)})`;
 		hero.style.boxShadow =
 			ringT <= 0.001
 				? "none"
@@ -483,7 +486,7 @@ export function LaunchWindow() {
 	 */
 	const portalOwnsSource = usePortalOwnsSource();
 	const takeUiStarted =
-		recording || (starting && (hasSelectedSource || portalOwnsSource || Boolean(region)));
+		recording || saving || (starting && (hasSelectedSource || portalOwnsSource || Boolean(region)));
 
 	const isVertical = trayLayout === "vertical";
 	const [sourceOpen, setSourceOpen] = useState(false);
@@ -746,8 +749,8 @@ export function LaunchWindow() {
 
 	const previousTake = useRef(takeUiStarted);
 	const measureHudSize = useCallback(
-		(settledScreenRect?: HudScreenRect) => {
-			if (morphFreezeRef.current) return;
+		(anchorViewport?: HudViewportRect, onResize?: () => void) => {
+			if (morphFreezeRef.current && !anchorViewport) return;
 			if (previousTake.current === takeUiStartedRef.current) captureBarDims();
 			const barEl = hudBarRef.current;
 			if (!barEl || !window.electronAPI?.setHudOverlaySize) return;
@@ -869,7 +872,7 @@ export function LaunchWindow() {
 			const currentContent = contentFor(allocated);
 			const grantedContent = contentFor(granted);
 
-			if (!needsResize && !settledScreenRect) {
+			if (!needsResize && !anchorViewport) {
 				const last = lastSentHudContentRef.current;
 				const contentChanged =
 					!last ||
@@ -889,11 +892,14 @@ export function LaunchWindow() {
 			allocated.width = granted.width;
 			allocated.height = granted.height;
 			lastSentHudContentRef.current = grantedContent;
+			if (anchorViewport && onResize) {
+				return resizeHud(granted.width, granted.height, grantedContent, anchorViewport, onResize);
+			}
 			window.electronAPI.setHudOverlaySize(
 				granted.width,
 				granted.height,
 				grantedContent,
-				settledScreenRect,
+				anchorViewport,
 			);
 		},
 		[below, captureBarDims, isVertical, trayLayout, windowsHud],
@@ -1559,16 +1565,8 @@ export function LaunchWindow() {
 		}
 
 		const rect = bar.getBoundingClientRect();
-		const screenRect = hudScreenRect(rect);
-		const heroW = button.offsetWidth;
-		const heroH = button.offsetHeight;
-		const availTop = (window.screen as Screen & { availTop?: number }).availTop ?? 0;
-		const availBottom = availTop + window.screen.availHeight;
-		const topAnchored = isVertical || availBottom - screenRect.y >= 680;
-		const needW = Math.max(window.innerWidth, 760);
-		const needH = topAnchored
-			? Math.max(window.innerHeight, Math.ceil(rect.top + 700))
-			: Math.max(window.innerHeight, 760);
+		const viewportRect = hudViewportRect(rect);
+		const { width: heroW, height: heroH } = button.getBoundingClientRect();
 
 		cancelSpring.current?.();
 		cancelGlide.current?.();
@@ -1584,21 +1582,30 @@ export function LaunchWindow() {
 			anchor.style.flexDirection = "";
 			morphFreezeRef.current = false;
 			hudResizeObserverRef.current?.observe(bar);
-			latestMeasure.current(screenRect);
+			latestMeasure.current(hudViewportRect(bar.getBoundingClientRect()));
 		};
+		const roomBelow = isVertical
+			? 0
+			: await window.electronAPI.getHudOverlayRoomBelow().catch(() => 0);
+		const topAnchored = isVertical || roomBelow - rect.top >= 680;
+		if (cancelled) return;
+		const needW = Math.max(window.innerWidth, 760);
+		const needH = topAnchored
+			? Math.max(window.innerHeight, Math.ceil(rect.top + 700))
+			: Math.max(window.innerHeight, 760);
 		if (windowsHud && (needW > window.innerWidth || needH > window.innerHeight)) {
 			const tempContent = {
 				x: (needW - rect.width) / 2,
-				y: topAnchored ? Math.max(40, rect.top) : needH - 40 - rect.height,
+				y: topAnchored ? Math.max(40, Math.round(rect.top)) : needH - 40 - Math.round(rect.height),
 				width: rect.width,
 				height: rect.height,
 			};
-			anchor.style.bottom = "auto";
-			anchor.style.top = `${tempContent.y}px`;
-			anchor.style.flexDirection = "column";
-			const ready = waitForHudResize();
-			window.electronAPI.setHudOverlaySize(needW, needH, tempContent, screenRect);
-			await ready;
+			await resizeHud(needW, needH, tempContent, viewportRect, () => {
+				if (cancelled) return;
+				anchor.style.bottom = "auto";
+				anchor.style.top = `${tempContent.y}px`;
+				anchor.style.flexDirection = "column";
+			});
 			if (cancelled) return;
 		}
 
@@ -1630,7 +1637,7 @@ export function LaunchWindow() {
 		for (const child of button.children) hero.append(child.cloneNode(true));
 		anchor.append(hero);
 		const paint = (x: number, y: number, rotation: number, halo: number) => {
-			hero.style.transform = `translate(${x}px, ${y}px) rotate(${rotation}deg)`;
+			hero.style.transform = `translate3d(${x}px, ${y}px, 0) rotate(${rotation}deg)`;
 			hero.style.setProperty("--orient-halo", String(halo));
 		};
 
@@ -1646,34 +1653,26 @@ export function LaunchWindow() {
 		let stop: (() => void) | undefined;
 		const fades: Animation[] = [];
 		const cleanup = (complete: boolean) => {
-			cancelOrientation.current = undefined;
 			stop?.();
 			for (const fade of fades) fade.cancel();
 			activeButton.style.visibility = "";
 			hero.remove();
 			bar.style.width = "";
 			bar.style.height = "";
-			const settled = bar.getBoundingClientRect();
-			const settledScreen = hudScreenRect(settled);
 			delete bar.dataset.orienting;
 			bar.style.justifyContent = "";
+			const settledViewport = hudViewportRect(bar.getBoundingClientRect());
 			const unpin = () => {
+				if (cancelOrientation.current !== unpin) return;
+				cancelOrientation.current = undefined;
 				anchor.style.bottom = "";
 				anchor.style.top = "";
 				anchor.style.flexDirection = "";
+				morphFreezeRef.current = false;
+				if (hudBarRef.current) hudResizeObserverRef.current?.observe(hudBarRef.current);
 			};
-			morphFreezeRef.current = false;
-			const current = hudBarRef.current;
-			if (!complete || !current) unpin();
-			if (current) {
-				latestMeasure.current(settledScreen);
-				hudResizeObserverRef.current?.observe(current);
-				if (complete) {
-					void waitForHudResize().then(() => {
-						if (!cancelOrientation.current) unpin();
-					});
-				}
-			}
+			cancelOrientation.current = unpin;
+			if (!complete || !latestMeasure.current(settledViewport, unpin)) unpin();
 		};
 		cancelOrientation.current = () => cleanup(false);
 		for (const child of controls.children) {
@@ -1713,16 +1712,12 @@ export function LaunchWindow() {
 			for (const child of target.children) hero.append(child.cloneNode(true));
 			paint(0, 0, 0, 1);
 
-			const targetW = row.offsetWidth;
-			const targetH = row.offsetHeight;
-			let x = target.offsetWidth / 2;
-			let y = target.offsetHeight / 2;
-			let node: HTMLElement | null = target;
-			while (node && node !== row) {
-				x += node.offsetLeft;
-				y += node.offsetTop;
-				node = node.offsetParent instanceof HTMLElement ? node.offsetParent : null;
-			}
+			const rowRect = row.getBoundingClientRect();
+			const targetRect = target.getBoundingClientRect();
+			const targetW = rowRect.width;
+			const targetH = rowRect.height;
+			const x = targetRect.left - rowRect.left + targetRect.width / 2;
+			const y = targetRect.top - rowRect.top + targetRect.height / 2;
 			const targetDx = x - targetW / 2;
 			const targetDy = topAnchored ? y - circleHalf : y - targetH + circleHalf;
 			stop = animateCapsuleSpring(
@@ -2189,8 +2184,7 @@ export function LaunchWindow() {
 					</div>
 				)}
 				<HudLayoutProvider value={hudLayout}>
-					<motion.div
-						initial={false}
+					<div
 						ref={setHudBarEl}
 						data-hud-interactive="true"
 						data-tray-layout={trayLayout}
@@ -2364,7 +2358,7 @@ export function LaunchWindow() {
 								)}
 							</HudStrip>
 						</div>
-					</motion.div>
+					</div>
 				</HudLayoutProvider>
 
 				{(isPopoverOpen || hasNotices) && (

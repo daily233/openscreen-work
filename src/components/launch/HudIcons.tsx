@@ -3,12 +3,10 @@ import { BsPauseCircle, BsPlayCircle } from "react-icons/bs";
 import { FaFolderOpen } from "react-icons/fa6";
 import { FiMinus, FiX } from "react-icons/fi";
 import { MdCancel, MdRestartAlt, MdVideoFile } from "react-icons/md";
-import { RxDragHandleDots2 } from "react-icons/rx";
 
 export const ICON_SIZE = 20;
 
 const ICON_CONFIG = {
-	drag: { icon: RxDragHandleDots2, size: ICON_SIZE },
 	pause: { icon: BsPauseCircle, size: ICON_SIZE },
 	resume: { icon: BsPlayCircle, size: ICON_SIZE },
 	restart: { icon: MdRestartAlt, size: ICON_SIZE },
@@ -26,6 +24,28 @@ export type IconName = keyof typeof ICON_CONFIG;
 export function getIcon(name: IconName, className?: string) {
 	const { icon: Icon, size } = ICON_CONFIG[name];
 	return <Icon size={size} className={className} />;
+}
+
+export function DragHandleIcon({ vertical, className }: { vertical: boolean; className?: string }) {
+	return (
+		<svg
+			aria-hidden="true"
+			className={className}
+			width={vertical ? 18 : 12}
+			height={vertical ? 12 : 18}
+			viewBox={vertical ? "0 0 18 12" : "0 0 12 18"}
+			fill="currentColor"
+		>
+			<g transform={vertical ? "translate(18 0) rotate(90)" : undefined}>
+				<circle cx="4" cy="4" r="1.1" />
+				<circle cx="8" cy="4" r="1.1" />
+				<circle cx="4" cy="9" r="1.1" />
+				<circle cx="8" cy="9" r="1.1" />
+				<circle cx="4" cy="14" r="1.1" />
+				<circle cx="8" cy="14" r="1.1" />
+			</g>
+		</svg>
+	);
 }
 
 // Custom glyphs matching the Claude Design "OpenScreen Recording Widget"

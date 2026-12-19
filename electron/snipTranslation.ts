@@ -1,4 +1,5 @@
 import {
+	type Engine,
 	languages,
 	type Preferences,
 	providerEndpoint,
@@ -7,8 +8,9 @@ import {
 	target,
 } from "./snipCore";
 
-export function engineFor(config: Preferences) {
-	return config.base && config.model && config.engine !== "fast" ? "ai" : "fast";
+export function engineFor(config: Preferences): Engine {
+	if (config.engine === "google" || config.engine === "fast") return config.engine;
+	return config.base && config.model ? "ai" : "fast";
 }
 
 export function numbered(text: string, count: number) {
@@ -42,8 +44,8 @@ async function parallel(
 	return results;
 }
 
-async function fast(lines: string[], to: string, request: typeof fetch) {
-	if (to !== "zh-CN" && to !== "zh-TW") return fastGroup(lines, to, "auto", request);
+async function fast(lines: string[], to: string, request: typeof fetch, engine: "google" | "fast") {
+	if (to !== "zh-CN" && to !== "zh-TW") return fastGroup(lines, to, "auto", request, engine);
 	const english: string[] = [];
 	const whole: string[] = [];
 	const runs = /[A-Za-z]+(?:['’-][A-Za-z]+)*(?: [A-Za-z]+(?:['’-][A-Za-z]+)*)*/g;
@@ -65,8 +67,8 @@ async function fast(lines: string[], to: string, request: typeof fetch) {
 		return (parts: string[]) =>
 			chunks.map((chunk) => (typeof chunk === "number" ? parts[chunk] : chunk)).join("");
 	});
-	const parts = await fastGroup(english, to, "en", request);
-	const full = await fastGroup(whole, to, "auto", request);
+	const parts = await fastGroup(english, to, "en", request, engine);
+	const full = await fastGroup(whole, to, "auto", request, engine);
 	return plans.map((render) => render(parts, full));
 }
 
@@ -75,6 +77,7 @@ async function fastGroup(
 	to: string,
 	source: "auto" | "en",
 	request: typeof fetch,
+	engine: "google" | "fast",
 ) {
 	if (!lines.some((line) => line.trim())) return lines;
 	async function google(input: string): Promise<string> {
@@ -103,6 +106,7 @@ async function fastGroup(
 		}
 		return await parallel(lines, 6, async (line) => (await google(line)).trim());
 	} catch (error) {
+		if (engine === "google") throw Error(`Google 翻译失败：${String(error)}`);
 		errors.push(String(error));
 	}
 	try {
@@ -183,7 +187,8 @@ export async function translateBatch(
 	request = fetch,
 ) {
 	const to = target(config.targetLang);
-	if (engineFor(config) === "fast") return fast(lines, to, request);
+	const engine = engineFor(config);
+	if (engine !== "ai") return fast(lines, to, request, engine);
 	const input = lines
 		.map((line, i) => "[" + (i + 1) + "] " + line.replace(/[\r\n]+/g, " "))
 		.join("\n");
