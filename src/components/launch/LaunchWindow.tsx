@@ -89,6 +89,7 @@ const AVAILABLE_LOCALES = getAvailableLocales();
 
 // Used only when the renderer can't see a real display (tests, headless).
 const FALLBACK_SCREEN_HEIGHT = 1080;
+const WINDOWS_VERTICAL_BAR_RESERVE = 660;
 const WINDOWS_BELOW_RESERVE = HUD_MODAL_MAX_HEIGHT + HUD_EDGE_SLACK;
 
 /**
@@ -102,6 +103,14 @@ function getAvailableScreenHeight(): number {
 	const screen = typeof window === "undefined" ? undefined : window.screen;
 	const available = screen ? computeHudAvailableHeight(screen, getPlatform()) : 0;
 	return available > 0 ? available : FALLBACK_SCREEN_HEIGHT;
+}
+
+function clampHudBottom(bottom: number, height: number): number {
+	const maxBottom = Math.max(
+		HUD_BAR_BOTTOM,
+		Math.floor(window.innerHeight - height - HUD_EDGE_SLACK),
+	);
+	return Math.min(maxBottom, Math.max(HUD_BAR_BOTTOM, Math.round(bottom)));
 }
 
 function hudBarMaxHeightCss(): string {
@@ -464,6 +473,7 @@ export function LaunchWindow() {
 	// picking a different device — and checking it actually works — happens in the
 	// settings panel. Overloading one button with both jobs is what made turning a
 	// camera on take two clicks.
+	const [skipSttVad, setSkipSttVad] = useState(false);
 	const [isDeviceSettingsOpen, setIsDeviceSettingsOpen] = useState(false);
 	const [isLanguageMenuOpen, setIsLanguageMenuOpen] = useState(false);
 	// True between the Record click and the take starting.
@@ -754,6 +764,10 @@ export function LaunchWindow() {
 	useLayoutEffect(() => {
 		const anchor = hudAnchorRef.current;
 		if (!anchor) return;
+		if (windowsHud && barBottomPxRef.current !== null && !morphFreezeRef.current) {
+			const height = hudBarRef.current?.getBoundingClientRect().height || 0;
+			barBottomPxRef.current = clampHudBottom(barBottomPxRef.current, height);
+		}
 		const bottom = windowsHud ? (barBottomPxRef.current ?? HUD_BAR_BOTTOM + below) : HUD_BAR_BOTTOM;
 		anchor.style.setProperty("--hud-bar-bottom", `${bottom}px`);
 		anchor.style.setProperty("--hud-popover-gap", `${HUD_POPOVER_GAP}px`);
@@ -813,11 +827,14 @@ export function LaunchWindow() {
 				// of the horizontal bar's pivot, even before the first orientation change.
 				const sidePopoverWidth = 52 + 2 * 480;
 				const belowReserve = WINDOWS_BELOW_RESERVE;
-				const verticalBar = Math.min(580, computeHudBarMaxHeight(availableHeight));
+				const verticalBar = Math.min(
+					WINDOWS_VERTICAL_BAR_RESERVE,
+					computeHudBarMaxHeight(availableHeight),
+				);
 				const modal = computeHudModalMaxHeight(52, availableHeight);
 				const horizontalRequiredHeight =
 					modal + HUD_POPOVER_GAP + HUD_EDGE_SLACK + 52 + HUD_BAR_BOTTOM + belowReserve;
-				const verticalRequiredHeight = verticalBar + HUD_BAR_BOTTOM + belowReserve;
+				const verticalRequiredHeight = verticalBar + HUD_EDGE_SLACK + HUD_BAR_BOTTOM + belowReserve;
 				for (const size of [required, granted]) {
 					size.width = Math.max(size.width, sidePopoverWidth);
 					size.height = Math.max(horizontalRequiredHeight, verticalRequiredHeight);
@@ -1596,7 +1613,9 @@ export function LaunchWindow() {
 			if (windowsHud && bar) {
 				const rect = bar.getBoundingClientRect();
 				const bottom = isVertical && rect.top >= 320 ? rect.top + 52 : rect.bottom;
-				barBottomPxRef.current = Math.max(HUD_BAR_BOTTOM, Math.round(window.innerHeight - bottom));
+				// Estimate the target now, then check its actual height in the layout effect.
+				const height = isVertical ? 52 : WINDOWS_VERTICAL_BAR_RESERVE;
+				barBottomPxRef.current = clampHudBottom(window.innerHeight - bottom, height);
 			}
 			flip();
 			return;
@@ -1624,7 +1643,9 @@ export function LaunchWindow() {
 		const roomBelow = isVertical
 			? 0
 			: await window.electronAPI.getHudOverlayRoomBelow().catch(() => 0);
-		const vertFitBelow = roomBelow - rect.top >= 600 && window.innerHeight - rect.top >= 580;
+		const vertFitBelow =
+			roomBelow - rect.top >= WINDOWS_VERTICAL_BAR_RESERVE &&
+			window.innerHeight - rect.top >= WINDOWS_VERTICAL_BAR_RESERVE;
 		const topAnchored = windowsHud
 			? isVertical
 				? rect.top >= 320
@@ -1696,10 +1717,8 @@ export function LaunchWindow() {
 			};
 			cancelOrientation.current = unpin;
 			if (complete && windowsHud) {
-				const nextBottom = Math.max(
-					HUD_BAR_BOTTOM,
-					Math.round(window.innerHeight - settled.bottom),
-				);
+				const nextBottom = clampHudBottom(window.innerHeight - settled.bottom, settled.height);
+				settledViewport.y = window.innerHeight - nextBottom - settled.height;
 				barBottomPxRef.current = nextBottom;
 				anchor.style.setProperty("--hud-bar-bottom", `${nextBottom}px`);
 				unpin();
@@ -1907,6 +1926,29 @@ export function LaunchWindow() {
 		},
 		[controlsLocked, persistRecordingPrefs, setCaptureFps],
 	);
+
+	useEffect(() => {
+		if (!isDeviceSettingsOpen) return;
+		let active = true;
+		window.electronAPI?.stt
+			?.getSettings?.()
+			.then(({ skipVad }) => {
+				if (active) setSkipSttVad(skipVad);
+			})
+			.catch((error) => console.warn("[stt] Could not load settings", error));
+		return () => {
+			active = false;
+		};
+	}, [isDeviceSettingsOpen]);
+
+	const handleSelectSkipSttVad = useCallback(async (skipVad: boolean) => {
+		try {
+			const settings = await window.electronAPI?.stt?.setSettings?.({ skipVad });
+			if (settings) setSkipSttVad(settings.skipVad);
+		} catch (error) {
+			console.warn("[stt] Could not change silence filtering", error);
+		}
+	}, []);
 
 	// Applies to the NEXT take, exactly like the frame rate: the current one is already being
 	// written. No lock on the control — flipping it mid-take is harmless, it just takes effect
@@ -2143,6 +2185,10 @@ export function LaunchWindow() {
 				30: t("deviceSettings.captureFps30"),
 				60: t("deviceSettings.captureFps60"),
 			},
+			sttVad: t("deviceSettings.sttVad"),
+			sttVadFilter: t("deviceSettings.sttVadFilter"),
+			sttVadSkip: t("deviceSettings.sttVadSkip"),
+			sttVadHint: t("deviceSettings.sttVadHint"),
 			recordingAudioFormat: t("deviceSettings.recordingAudioFormat"),
 			recordingAudioFormatOptions: {
 				none: t("deviceSettings.recordingAudioNone"),
@@ -2455,6 +2501,8 @@ export function LaunchWindow() {
 								captureFps={captureFps}
 								onSelectCaptureFps={handleSelectCaptureFps}
 								recordingAudioFormat={recordingAudioFormat}
+								skipSttVad={skipSttVad}
+								onSelectSkipSttVad={handleSelectSkipSttVad}
 								onSelectRecordingAudioFormat={handleSelectRecordingAudioFormat}
 								onSelectCameraQuality={handleSelectCameraQuality}
 								onSelectMic={handleSelectMicDevice}

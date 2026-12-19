@@ -193,7 +193,7 @@ export const HudDragHandle = memo(function HudDragHandle({
 	return (
 		<div
 			data-testid="hud-drag-handle"
-			className={`group flex ${vertical ? "h-4 w-7" : "w-5 h-7"} shrink-0 cursor-grab items-center justify-center active:cursor-grabbing ${
+			className={`group flex ${vertical ? "h-5 w-7" : "w-5 h-7"} shrink-0 cursor-grab items-center justify-center active:cursor-grabbing ${
 				nativeDrag ? styles.electronDrag : styles.electronNoDrag
 			}`}
 			onPointerDown={onPointerDown}
@@ -203,7 +203,7 @@ export const HudDragHandle = memo(function HudDragHandle({
 		>
 			<DragHandleIcon
 				vertical={vertical}
-				className="text-white/[0.22] transition-colors duration-150 group-hover:text-white/50"
+				className="text-white/[0.32] transition-colors duration-150 group-hover:text-white/60"
 			/>
 		</div>
 	);

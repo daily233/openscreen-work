@@ -615,6 +615,10 @@ interface Window {
 		onRequestCloseConfirm: (callback: () => void) => () => void;
 		sendCloseConfirmResponse: (choice: "save" | "discard" | "cancel") => void;
 		stt: {
+			getSettings: () => Promise<import("./stt/transcriptionContract").SttSettings>;
+			setSettings: (
+				patch: Partial<import("./stt/transcriptionContract").SttSettings>,
+			) => Promise<import("./stt/transcriptionContract").SttSettings>;
 			transcribe: (
 				request: import("./stt/transcriptionContract").SttTranscribeRequest,
 			) => Promise<import("./stt/transcriptionContract").SttTranscribeResponse>;

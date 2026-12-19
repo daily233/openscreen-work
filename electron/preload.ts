@@ -21,6 +21,7 @@ import {
 import type { HudUpdateStatus, UpdateBadge, UpdateProgressState } from "./background-update";
 import type { RecordingPrefs } from "./ipc/handlers";
 import type {
+	SttSettings,
 	SttStatusEvent,
 	SttTranscribeRequest,
 	SttTranscribeResponse,
@@ -788,6 +789,10 @@ contextBridge.exposeInMainWorld("electronAPI", {
 		ipcRenderer.send(AI_EDITION_OPEN_PROJECT_CHANNEL, projectId);
 	},
 	stt: {
+		getSettings: (): Promise<SttSettings> =>
+			ipcRenderer.invoke("stt:get-settings") as Promise<SttSettings>,
+		setSettings: (patch: Partial<SttSettings>): Promise<SttSettings> =>
+			ipcRenderer.invoke("stt:set-settings", patch) as Promise<SttSettings>,
 		transcribe: (request: SttTranscribeRequest): Promise<SttTranscribeResponse> => {
 			return ipcRenderer.invoke("stt:transcribe", request) as Promise<SttTranscribeResponse>;
 		},

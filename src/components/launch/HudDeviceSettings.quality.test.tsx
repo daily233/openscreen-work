@@ -78,6 +78,26 @@ function renderPanel(overrides: Partial<Parameters<typeof HudDeviceSettings>[0]>
 	return { onSelectCameraQuality };
 }
 
+describe("HudDeviceSettings transcription", () => {
+	it("offers both silence filtering modes when configured", () => {
+		const onSelectSkipSttVad = vi.fn();
+		renderPanel({ skipSttVad: true, onSelectSkipSttVad });
+		const filter = screen.getByTestId("stt-vad-filter");
+		const skip = screen.getByTestId("stt-vad-skip");
+		expect(filter.getAttribute("aria-checked")).toBe("false");
+		expect(skip.getAttribute("aria-checked")).toBe("true");
+		fireEvent.click(filter);
+		fireEvent.click(skip);
+		expect(onSelectSkipSttVad.mock.calls).toEqual([[false], [true]]);
+	});
+
+	it("hides the controls without a settings callback", () => {
+		renderPanel();
+		expect(screen.queryByTestId("stt-vad-filter")).toBeNull();
+		expect(screen.queryByTestId("stt-vad-skip")).toBeNull();
+	});
+});
+
 describe("HudDeviceSettings camera quality", () => {
 	it("offers every preset the capture pipeline knows about", () => {
 		renderPanel();
