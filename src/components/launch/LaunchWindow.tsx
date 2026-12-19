@@ -523,6 +523,7 @@ export function LaunchWindow() {
 	const below = windowsHud && !isVertical ? WINDOWS_BELOW_RESERVE : 0;
 	const barBottomPxRef = useRef<number | null>(null);
 	const verticalBarHeightRef = useRef<number | null>(null);
+	const pendingVerticalTopRef = useRef<number | null>(null);
 	const verticalFlipTopAnchoredRef = useRef<boolean | null>(null);
 	const controlsLocked = recording || saving || recordArmed;
 	const audioLocked = saving || (recordArmed && !recording);
@@ -771,16 +772,6 @@ export function LaunchWindow() {
 		if (!anchor) return;
 		if (windowsHud && barBottomPxRef.current !== null && !morphFreezeRef.current) {
 			const height = hudBarRef.current?.getBoundingClientRect().height || 0;
-			// On an instant flip the first estimate may exceed the rendered tray height.
-			if (isVertical && verticalFlipTopAnchoredRef.current && height > 0) {
-				const estimate =
-					verticalBarHeightRef.current ??
-					Math.min(
-						WINDOWS_VERTICAL_BAR_RESERVE,
-						computeHudBarMaxHeight(getAvailableScreenHeight()),
-					);
-				barBottomPxRef.current += estimate - height;
-			}
 			barBottomPxRef.current = clampHudBottom(barBottomPxRef.current, height);
 		}
 		const bottom = windowsHud ? (barBottomPxRef.current ?? HUD_BAR_BOTTOM + below) : HUD_BAR_BOTTOM;
@@ -810,7 +801,20 @@ export function LaunchWindow() {
 			const barHeight = isVertical
 				? Math.min(naturalHeight, computeHudBarMaxHeight(availableHeight))
 				: naturalHeight;
-			if (isVertical && barHeight > 0) verticalBarHeightRef.current = Math.ceil(barHeight);
+			if (isVertical && barHeight > 0) {
+				verticalBarHeightRef.current = Math.ceil(barHeight);
+				// The bar ref measures before layout effects. Resolve the instant flip here
+				// so the first content rect and CSS both use the original horizontal top.
+				if (pendingVerticalTopRef.current !== null) {
+					const bottom = clampHudBottom(
+						window.innerHeight - pendingVerticalTopRef.current - barHeight,
+						barHeight,
+					);
+					pendingVerticalTopRef.current = null;
+					barBottomPxRef.current = bottom;
+					hudAnchorRef.current?.style.setProperty("--hud-bar-bottom", `${bottom}px`);
+				}
+			}
 			const noticeEl = hudNoticesRef.current;
 			const noticeHeight = windowsHud
 				? 0
@@ -1608,6 +1612,7 @@ export function LaunchWindow() {
 		if (takeUiStartedRef.current || cancelOrientation.current) return;
 		closePopovers();
 		const nextLayout = isVertical ? "horizontal" : "vertical";
+		pendingVerticalTopRef.current = null;
 		const flip = (topAnchored: boolean) => {
 			if (windowsHud) verticalFlipTopAnchoredRef.current = isVertical ? null : topAnchored;
 			saveUserPreferences({ trayLayout: nextLayout });
@@ -1656,6 +1661,7 @@ export function LaunchWindow() {
 					cancelOrientation.current = undefined;
 				}
 				topAnchored = shouldAnchorTop(roomBelow);
+				if (!isVertical && topAnchored) pendingVerticalTopRef.current = rect.top;
 				const height = isVertical ? 52 : expectedVerticalHeight;
 				const bottom = topAnchored ? rect.top + height : rect.bottom;
 				barBottomPxRef.current = clampHudBottom(window.innerHeight - bottom, height);
@@ -2100,6 +2106,7 @@ export function LaunchWindow() {
 			dragOriginRef.current = { x: event.screenX, y: event.screenY };
 			lastDragDeltaRef.current = { x: 0, y: 0 };
 			isDraggingHudRef.current = true;
+			pendingVerticalTopRef.current = null;
 			verticalFlipTopAnchoredRef.current = null;
 			setDragging(true);
 			window.electronAPI?.beginHudOverlayDrag?.();

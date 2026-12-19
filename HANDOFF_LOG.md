@@ -20,6 +20,19 @@ Cross-agent change & handoff log for `daily233/openscreen-work` (Windows x64 for
 
 ---
 
+## 2026-12-19 — v2.5.14 Windows HUD pivot follow-up
+- **Agent / PR / Commit**: Codex · PR #31 · local partial checkout
+- **Summary & Why**: Resolve instant expansion from the original top before sending content. Stop disconnected test observers from measuring a horizontal bar as vertical on round two.
+- **Files Changed**:
+  - `src/components/launch/LaunchWindow.tsx` — consume the pending top once at first positive vertical measurement.
+  - `src/components/launch/LaunchWindow.test.tsx` — unregister disconnected callbacks and assert first vertical IPC geometry each round.
+  - `HANDOFF_LOG.md` — record diagnosis and checks.
+- **New Invariants / Do Not Regress**: Keep CSS and first content rect aligned without resizing the HWND. Preserve the pivot separately from the height cache.
+- **Verification & Release**: Standalone Biome passed both files. No npm/npx, dependencies or TypeScript configs in this workspace. No native rebuild needed. No release.
+- **Open Follow-ups**: Rerun full lint, both typechecks, Vitest and PR CI in a full checkout.
+
+---
+
 ## 2026-12-19 — v2.5.14
 - **Agent / PR / Commit**: Codex · staged files only
 - **Summary & Why**: Restore downward Windows HUD expansion and preserve the pivot across round trips. Let editors re-transcribe a populated lane with current speech settings.

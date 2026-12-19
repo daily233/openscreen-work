@@ -25,7 +25,7 @@ const platformState = vi.hoisted(() => ({ value: "darwin" as NativePlatform }));
 // A macOS whose ScreenCaptureKit captures the microphone, unless a test says otherwise.
 const systemVersionState = vi.hoisted(() => ({ value: "15.5" }));
 const linuxHelperAvailable = vi.hoisted(() => ({ value: true }));
-const resizeCallbacks = vi.hoisted(() => [] as Array<ResizeObserverCallback>);
+const resizeCallbacks = vi.hoisted(() => new Set<ResizeObserverCallback>());
 
 class StubResizeObserver {
 	observe() {
@@ -40,9 +40,17 @@ class StubResizeObserver {
 }
 
 class CapturingResizeObserver extends StubResizeObserver {
+	private readonly callback: ResizeObserverCallback;
+
 	constructor(callback: ResizeObserverCallback) {
 		super();
-		resizeCallbacks.push(callback);
+		this.callback = callback;
+		resizeCallbacks.add(callback);
+	}
+
+	override disconnect() {
+		resizeCallbacks.delete(this.callback);
+		return undefined;
 	}
 }
 
@@ -1391,7 +1399,7 @@ describe("LaunchWindow overlay sizing", () => {
 	beforeEach(() => {
 		platformState.value = "darwin";
 		resetLaunchMocks();
-		resizeCallbacks.length = 0;
+		resizeCallbacks.clear();
 		vi.stubGlobal("ResizeObserver", CapturingResizeObserver);
 	});
 
@@ -1583,10 +1591,16 @@ describe("LaunchWindow overlay sizing", () => {
 		expect(bottom()).toBe(628);
 		vi.mocked(window.electronAPI.setHudOverlaySize).mockClear();
 		for (let round = 0; round < 2; round++) {
+			vi.mocked(window.electronAPI.setHudOverlayContent).mockClear();
 			fireEvent.click(screen.getByTestId("launch-tray-layout-button"));
 			await flushResizeObservers();
 			expect(bar.dataset.trayLayout).toBe("vertical");
 			expect(bottom()).toBe(verticalBottom);
+			expect(window.electronAPI.setHudOverlayContent).toHaveBeenNthCalledWith(
+				1,
+				expect.objectContaining({ y: height - verticalBottom - 610, height: 610 }),
+				true,
+			);
 			fireEvent.click(screen.getByTestId("launch-tray-layout-button"));
 			await flushResizeObservers();
 			expect(bar.dataset.trayLayout).toBe("horizontal");
