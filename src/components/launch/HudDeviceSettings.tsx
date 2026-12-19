@@ -46,6 +46,10 @@ export interface HudDeviceSettingsLabels {
 	cameraQualityOptions: Record<WebcamQualityId, string>;
 	captureFps: string;
 	captureFpsOptions: Record<CaptureFps, string>;
+	sttVad?: string;
+	sttVadFilter?: string;
+	sttVadSkip?: string;
+	sttVadHint?: string;
 	recordingAudioFormat: string;
 	recordingAudioFormatOptions: Record<RecordingAudioFormat, string>;
 }
@@ -126,6 +130,8 @@ export const HudDeviceSettings = memo(function HudDeviceSettings({
 	onSelectCaptureFps,
 	recordingAudioFormat,
 	onSelectRecordingAudioFormat,
+	skipSttVad,
+	onSelectSkipSttVad,
 	onSelectMic,
 	onSelectCamera,
 	onClose,
@@ -150,6 +156,8 @@ export const HudDeviceSettings = memo(function HudDeviceSettings({
 	onSelectCameraQuality: (quality: WebcamQualityId) => void;
 	captureFps: CaptureFps;
 	onSelectCaptureFps: (fps: CaptureFps) => void;
+	skipSttVad?: boolean;
+	onSelectSkipSttVad?: (skipVad: boolean) => void;
 	recordingAudioFormat: RecordingAudioFormat;
 	onSelectRecordingAudioFormat: (format: RecordingAudioFormat) => void;
 	onSelectMic: (device: MicrophoneDevice) => void;
@@ -449,6 +457,38 @@ export const HudDeviceSettings = memo(function HudDeviceSettings({
 							<span aria-hidden="true">⇄</span>
 						</button>
 					</div>
+					{onSelectSkipSttVad && (
+						<>
+							<div className={styles.hudMenuSectionLabel}>
+								{labels.sttVad ?? "Transcription VAD"}
+							</div>
+							<div className={styles.segments}>
+								<button
+									type="button"
+									role="menuitemradio"
+									aria-checked={!skipSttVad}
+									data-testid="stt-vad-filter"
+									className={styles.languageMenuItem}
+									onClick={() => onSelectSkipSttVad(false)}
+								>
+									{labels.sttVadFilter ?? "Filter silence"}
+								</button>
+								<button
+									type="button"
+									role="menuitemradio"
+									aria-checked={Boolean(skipSttVad)}
+									data-testid="stt-vad-skip"
+									className={styles.languageMenuItem}
+									onClick={() => onSelectSkipSttVad(true)}
+								>
+									{labels.sttVadSkip ?? "Skip · Singing/BGM"}
+								</button>
+							</div>
+							<div className={styles.hudModalHint}>
+								{labels.sttVadHint ?? "Skip when transcribing singing or loud BGM"}
+							</div>
+						</>
+					)}
 					{language && <div className="mt-2 flex items-center justify-between">{language}</div>}
 				</div>
 			</div>

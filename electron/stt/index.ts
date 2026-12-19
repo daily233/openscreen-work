@@ -1,3 +1,4 @@
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { app, type IpcMain, net } from "electron";
 import { planChunks } from "./chunking";
@@ -12,6 +13,7 @@ import {
 } from "./modelManager";
 import type {
 	SttPhraseSegment,
+	SttSettings,
 	SttStatusEvent,
 	SttTiming,
 	SttTranscribeRequest,
@@ -56,6 +58,11 @@ import { WhisperServerManager } from "./whisperServer";
 
 /** What `extractMono16kPcm` decodes to (see `extractAudio.ts`). */
 const SAMPLE_RATE = 16_000;
+const SIMPLIFIED_CHINESE_PROMPT = "以下是普通话的句子，包含标点符号。";
+
+function settingsPath(): string {
+	return path.join(app.getPath("userData"), "stt-settings.json");
+}
 
 /** Attempts per chunk before the whole transcription fails. */
 const CHUNK_ATTEMPTS = 3;
@@ -108,6 +115,8 @@ export interface SttManagerInitOptions {
 export class SttManager {
 	private readonly server = new WhisperServerManager();
 	private shuttingDown = false;
+	private settings: SttSettings | null = null;
+	private resetting: Promise<void> | null = null;
 	private modelsBaseDir: string | null = null;
 	private readonly statusSinks = new Set<(event: SttStatusEvent) => void>();
 	private initPromise: Promise<void> | null = null;
@@ -203,6 +212,51 @@ export class SttManager {
 		};
 	}
 
+	getSettings(): SttSettings {
+		if (!this.settings) {
+			this.settings = { skipVad: false };
+			try {
+				const file = settingsPath();
+				if (existsSync(file)) {
+					this.settings.skipVad = JSON.parse(readFileSync(file, "utf8"))?.skipVad === true;
+				}
+			} catch {
+				// Missing or unreadable preferences keep silence filtering enabled.
+			}
+		}
+		return { ...this.settings };
+	}
+
+	async setSettings(patch: Partial<SttSettings>): Promise<SttSettings> {
+		const current = this.getSettings();
+		if (typeof patch.skipVad !== "boolean" || patch.skipVad === current.skipVad) return current;
+		this.settings = { skipVad: patch.skipVad };
+		try {
+			const file = settingsPath();
+			mkdirSync(path.dirname(file), { recursive: true });
+			writeFileSync(file, JSON.stringify(this.settings), "utf8");
+		} catch (error) {
+			console.warn("[stt] Could not save settings", error);
+		}
+
+		// Drain any pending start before stopping it. New callers wait for the reset.
+		this.cancel();
+		if (!this.resetting) {
+			this.resetting = this.resetServer().finally(() => {
+				this.resetting = null;
+			});
+		}
+		await this.resetting;
+		return this.getSettings();
+	}
+
+	private async resetServer(): Promise<void> {
+		await this.initPromise?.catch(() => undefined);
+		this.initPromise = null;
+		this.vadModelPath = null;
+		await this.server.stop();
+	}
+
 	private emit(event: SttStatusEvent): void {
 		for (const sink of this.statusSinks) sink(event);
 	}
@@ -228,6 +282,7 @@ export class SttManager {
 	 */
 	init(options: SttManagerInitOptions = {}): Promise<void> {
 		if (this.shuttingDown) return Promise.reject(cancelledError());
+		if (this.resetting) return this.resetting.then(() => this.init(options));
 		if (options.statusSink) this.addStatusSink(options.statusSink);
 		if (options.modelsBaseDir) this.modelsBaseDir = options.modelsBaseDir;
 		if (!this.initPromise) {
@@ -261,10 +316,12 @@ export class SttManager {
 			);
 		}
 		if (this.shuttingDown) throw cancelledError();
+		const { skipVad } = this.getSettings();
 		const modelsDir = this.getModelsDir();
 		this.emit({ phase: "model", model: "whisper", downloadedBytes: 0, totalBytes: 0 });
 		await ensureModels({
 			baseDir: modelsDir,
+			...(skipVad ? { only: ["whisper" as const] } : {}),
 			fetcher: fetchThroughChromium,
 			onProgress: (event) => {
 				this.emit({
@@ -279,13 +336,13 @@ export class SttManager {
 
 		const paths = modelPaths(modelsDir);
 		this.modelPath = paths.whisper;
-		this.vadModelPath = paths["silero-vad"];
+		this.vadModelPath = skipVad ? null : paths["silero-vad"];
 		try {
 			await this.server.start({
 				binaryPath: binary.path,
 				backend: binary.backend,
 				modelPath: paths.whisper,
-				vadModelPath: paths["silero-vad"],
+				vadModelPath: this.vadModelPath,
 			});
 		} catch (error) {
 			if (this.shuttingDown) throw cancelledError();
@@ -318,9 +375,10 @@ export class SttManager {
 		language: string | undefined,
 		prompt: string | undefined,
 	): Promise<Awaited<ReturnType<WhisperServerManager["transcribe"]>>> {
+		const epoch = this.cancelEpoch;
 		let lastError: unknown;
 		for (let attempt = 1; attempt <= CHUNK_ATTEMPTS; attempt++) {
-			if (this.shuttingDown) throw cancelledError();
+			if (this.shuttingDown || this.cancelEpoch !== epoch) throw cancelledError();
 			try {
 				return await this.server.transcribe({
 					samples,
@@ -330,7 +388,7 @@ export class SttManager {
 				});
 			} catch (error) {
 				lastError = error;
-				if (this.shuttingDown) throw cancelledError();
+				if (this.shuttingDown || this.cancelEpoch !== epoch) throw cancelledError();
 				if (attempt === CHUNK_ATTEMPTS) break;
 				if (this.modelPath) {
 					await this.server
@@ -362,9 +420,10 @@ export class SttManager {
 	}
 
 	async transcribe(req: SttTranscribeRequest): Promise<SttTranscribeResponse> {
-		await this.init();
-
 		const epoch = this.cancelEpoch;
+		await this.init();
+		if (this.cancelEpoch !== epoch) throw cancelledError();
+
 		this.alignersFailed.clear();
 		// Extraction is part of the run, and on a long file it is the part the user used
 		// to watch the editor freeze through. Doing it here means the renderer hands over
@@ -418,7 +477,7 @@ export class SttManager {
 			const result = await this.transcribeChunk(
 				samples.subarray(chunk.startSample, chunk.endSample),
 				language,
-				req.prompt,
+				language === "zh" && !req.prompt?.trim() ? SIMPLIFIED_CHINESE_PROMPT : req.prompt,
 			).catch((error) => {
 				if (error instanceof Error && error.name === "AbortError") throw error;
 				// Say where it died. Without this the user gets "Transcription
@@ -591,6 +650,10 @@ export function registerSttIpc(ipcMain: IpcMain): void {
 				detach();
 			}
 		},
+	);
+	ipcMain.handle("stt:get-settings", () => manager.getSettings());
+	ipcMain.handle("stt:set-settings", (_event, patch: Partial<SttSettings>) =>
+		manager.setSettings(patch ?? {}),
 	);
 	ipcMain.handle("stt:cancel", () => {
 		manager.cancel();

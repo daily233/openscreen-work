@@ -1,3 +1,6 @@
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, type MockInstance, vi } from "vitest";
 
 import { planChunks } from "./chunking";
@@ -24,7 +27,8 @@ const fakeWhisperServer = {
 };
 
 const netFetch = vi.hoisted(() => vi.fn(async () => new Response("model")));
-vi.mock("electron", () => ({ app: { getPath: () => "/tmp" }, net: { fetch: netFetch } }));
+const getPath = vi.hoisted(() => vi.fn<() => string>());
+vi.mock("electron", () => ({ app: { getPath }, net: { fetch: netFetch } }));
 
 vi.mock("./whisperServer", () => {
 	class FakeWhisperServerManager {
@@ -43,6 +47,7 @@ vi.mock("./modelManager", () => ({
 	cachedAligner: vi.fn(async () => null),
 	alignerPath: vi.fn((base: string, language: string): string | null => `${base}/${language}.gguf`),
 	modelPaths: (base: string) => ({
+		"silero-vad": `${base}/silero.bin`,
 		whisper: `${base}/whisper-ggml/ggml-large-v3-turbo-q5_0.bin`,
 	}),
 }));
@@ -62,6 +67,7 @@ describe("SttManager", () => {
 	let warnSpy: MockInstance<typeof console.warn>;
 
 	beforeEach(() => {
+		getPath.mockReturnValue(mkdtempSync(path.join(tmpdir(), "openscreen-stt-")));
 		fakeWhisperServer.start.mockClear();
 		fakeWhisperServer.transcribe.mockClear();
 		fakeWhisperServer.stop.mockClear();
@@ -83,8 +89,69 @@ describe("SttManager", () => {
 
 	afterEach(() => {
 		_resetSttManagerForTests();
+		rmSync(getPath(), { recursive: true, force: true });
 		infoSpy.mockRestore();
 		warnSpy.mockRestore();
+	});
+
+	it("restarts without Silero on the next run and remembers the selection", async () => {
+		const mgr = new SttManager();
+		const samples = new Float32Array(16000);
+		await mgr.transcribe({ samples });
+		expect(fakeWhisperServer.start).toHaveBeenCalledWith(
+			expect.objectContaining({ vadModelPath: expect.stringContaining("silero.bin") }),
+		);
+
+		await mgr.setSettings({ skipVad: true });
+		await mgr.setSettings({ skipVad: true });
+		expect(fakeWhisperServer.stop).toHaveBeenCalledTimes(1);
+		expect(fakeWhisperServer.shutdown).not.toHaveBeenCalled();
+		expect(new SttManager().getSettings()).toEqual({ skipVad: true });
+		await mgr.transcribe({ samples });
+		expect(ensureModels).toHaveBeenLastCalledWith(expect.objectContaining({ only: ["whisper"] }));
+		expect(fakeWhisperServer.start).toHaveBeenCalledTimes(2);
+		expect(fakeWhisperServer.start).toHaveBeenLastCalledWith(
+			expect.objectContaining({ vadModelPath: null }),
+		);
+
+		await mgr.setSettings({ skipVad: false });
+		await mgr.init();
+		expect(fakeWhisperServer.start).toHaveBeenLastCalledWith(
+			expect.objectContaining({ vadModelPath: expect.stringContaining("silero.bin") }),
+		);
+	});
+
+	it("keeps silence filtering enabled for corrupt preferences", () => {
+		writeFileSync(path.join(getPath(), "stt-settings.json"), "{");
+		expect(new SttManager().getSettings()).toEqual({ skipVad: false });
+	});
+
+	it("defaults to Simplified Chinese only for Chinese without a custom prompt", async () => {
+		const mgr = new SttManager();
+		const samples = new Float32Array(16000);
+		await mgr.transcribe({ samples, language: "zh", prompt: " " });
+		await mgr.transcribe({ samples, language: "zh", prompt: "OpenScreen" });
+		await mgr.transcribe({ samples, language: "en" });
+		expect(fakeWhisperServer.transcribe.mock.calls.map(([req]) => req.prompt)).toEqual([
+			"以下是普通话的句子，包含标点符号。",
+			"OpenScreen",
+			undefined,
+		]);
+	});
+
+	it("waits for Chinese detection before prompting later chunks", async () => {
+		fakeWhisperServer.transcribe.mockResolvedValueOnce({
+			segments: [],
+			wordSegments: [],
+			detectedLanguage: "zh",
+		});
+		await new SttManager().transcribe({ samples: new Float32Array(200 * 16000), language: "auto" });
+		const calls = fakeWhisperServer.transcribe.mock.calls;
+		expect(calls[0][0].prompt).toBeUndefined();
+		expect(calls[1][0]).toMatchObject({
+			language: "zh",
+			prompt: "以下是普通话的句子，包含标点符号。",
+		});
 	});
 
 	it("reports a missing helper before downloading models and allows a retry", async () => {

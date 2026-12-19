@@ -9,6 +9,8 @@ import type { NativePlatform } from "@/native/contracts";
 import { TooltipProvider } from "../ui/tooltip";
 import {
 	HUD_BAR_BOTTOM,
+	HUD_EDGE_SLACK,
+	HUD_MODAL_MAX_HEIGHT,
 	HUD_POPOVER_GAP,
 	HUD_POPOVER_MAX_HEIGHT,
 	HUD_UNREPORTED_PANELS_ALLOWANCE,
@@ -1552,6 +1554,34 @@ describe("LaunchWindow overlay sizing", () => {
 			Reflect.deleteProperty(window.screen, "height");
 			Reflect.deleteProperty(window.screen, "availHeight");
 		}
+	});
+
+	it("keeps the Windows drag handle inside the viewport on a reduced-motion flip", async () => {
+		platformState.value = "win32";
+		renderLaunchWindow();
+		const button = await screen.findByTestId("launch-tray-layout-button");
+		const bar = button.closest("[data-tray-layout]") as HTMLElement;
+		const anchor = bar.parentElement as HTMLElement;
+		stubBox(bar, 620, 52);
+		await flushResizeObservers();
+		const [, height] = lastRequestedHudSize();
+		expect(height).toBeGreaterThanOrEqual(
+			660 + HUD_BAR_BOTTOM + HUD_MODAL_MAX_HEIGHT + 2 * HUD_EDGE_SLACK,
+		);
+		vi.stubGlobal("innerHeight", height);
+		// Reproduce the old pivot at y=580 with a fully populated vertical tray.
+		vi.spyOn(bar, "getBoundingClientRect").mockImplementation(() =>
+			bar.dataset.trayLayout === "vertical"
+				? new DOMRect(0, -30, 52, 610)
+				: new DOMRect(0, 528, 620, 52),
+		);
+		fireEvent.click(button);
+		await flushResizeObservers();
+		expect(bar.dataset.trayLayout).toBe("vertical");
+		const bottom = Number.parseFloat(anchor.style.getPropertyValue("--hud-bar-bottom"));
+		expect(bottom).toBeGreaterThanOrEqual(HUD_BAR_BOTTOM);
+		expect(height - bottom - 610).toBeGreaterThanOrEqual(HUD_EDGE_SLACK);
+		expect(screen.getByTestId("hud-drag-handle")).toBeInTheDocument();
 	});
 
 	it("keeps one Windows overlay allocation across both tray orientations", async () => {

@@ -20,6 +20,23 @@ Cross-agent change & handoff log for `daily233/openscreen-work` (Windows x64 for
 
 ---
 
+## [2026-12-19] v2.5.12 — Windows HUD drag handle and transcription settings
+- **Agent / PR / Commit**: Codex · staged changes
+- **Summary & Why**:
+  - Reserve 660 px plus edge clearance and clamp both Windows orientation paths to keep the grip reachable.
+  - Allow full-audio transcription for singing and BGM. Prompt Chinese chunks in Simplified Chinese after language resolution unless the caller supplied a prompt.
+- **Files Changed**:
+  - `src/components/launch/{LaunchWindow,HudControls,HudDeviceSettings}.tsx` and both launch tests — geometry, grip, VAD selector and coverage.
+  - `electron/stt/{index,index.test,transcriptionContract}.ts`, `electron/preload.ts` — settings, server lifecycle, prompt and tests.
+  - `src/i18n/locales/{en,zh-CN}/launch.json`, `package.json`, `HANDOFF_LOG.md` — labels and release metadata.
+- **New Invariants / Do Not Regress**:
+  - Filtering defaults on. Changing modes cancels active transcription and stops the helper for a fresh start. Keep auto detection unprompted on the first chunk.
+- **Verification & Release**:
+  - Node smoke checks passed for settings, mocked STT, prompts, HUD bounds and JSON. No native edits. Target Windows x64 hot-update from v2.5.11.
+- **Open Follow-ups**: Run Vitest, typecheck and Biome in the full checkout. Verify Windows flips, singing transcription and matching `runtimeHash` before publishing.
+
+---
+
 ## [2026-12-19] v2.5.11 — Local Whisper `large-v3-turbo-q5_0`, HUD Tooltip Fixes & Record Press Feedback
 - **Agent / PR / Commit**: Antigravity + Codex (`gpt-6.3-astra · medium`) · PR #28 · `38e26c46f0b40a2aa8382b7a2f27a580031aea30`
 - **Summary & Why**:

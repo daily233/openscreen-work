@@ -10,6 +10,10 @@
  * contract and don't need to move.
  */
 
+export interface SttSettings {
+	skipVad: boolean;
+}
+
 /** A word-level segment with timestamps from whisper.cpp's native DTW token
  *  timestamps (`t_dtw`, computed with the SMALL aheads preset — see
  *  technical-documentation/architecture/transcription-and-captions.md § Decision rationale). Absolute seconds
