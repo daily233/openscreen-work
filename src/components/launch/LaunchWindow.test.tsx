@@ -1532,6 +1532,25 @@ describe("LaunchWindow overlay sizing", () => {
 		}
 	});
 
+	it("keeps one Windows overlay allocation across both tray orientations", async () => {
+		platformState.value = "win32";
+		renderLaunchWindow();
+		const button = await screen.findByTestId("launch-tray-layout-button");
+		const bar = button.closest("[data-tray-layout]") as HTMLElement;
+		stubBox(bar, 620, 52);
+		await flushResizeObservers();
+		expect(lastRequestedHudSize()[0]).toBe(1012);
+		vi.mocked(window.electronAPI.setHudOverlaySize).mockClear();
+
+		fireEvent.click(button);
+		stubBox(bar, 52, 520);
+		await flushResizeObservers();
+		expect(window.electronAPI.setHudOverlayContent).toHaveBeenCalledWith(expect.any(Object), true);
+		fireEvent.click(screen.getByTestId("launch-tray-layout-button"));
+		await flushResizeObservers();
+		expect(window.electronAPI.setHudOverlaySize).not.toHaveBeenCalled();
+	});
+
 	it("floats Windows notices below a top-edge bar without resizing the overlay", async () => {
 		platformState.value = "win32";
 		i18nState.value.systemLocaleSuggestion = "zh-CN";

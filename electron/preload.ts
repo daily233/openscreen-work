@@ -162,8 +162,11 @@ contextBridge.exposeInMainWorld("electronAPI", {
 		anchorViewportRect?: { x: number; y: number; width: number; height: number },
 	) => ipcRenderer.invoke("hud-overlay-set-size-sync", width, height, content, anchorViewportRect),
 	getHudOverlayRoomBelow: () => ipcRenderer.invoke("hud-overlay-room-below"),
-	setHudOverlayContent: (content: { x: number; y: number; width: number; height: number }) => {
-		ipcRenderer.send("hud-overlay-content", content);
+	setHudOverlayContent: (
+		content: { x: number; y: number; width: number; height: number },
+		updateHome?: boolean,
+	) => {
+		ipcRenderer.send("hud-overlay-content", content, updateHome);
 	},
 	getSources: async (opts: Electron.SourcesOptions) => {
 		return await ipcRenderer.invoke("get-sources", opts);

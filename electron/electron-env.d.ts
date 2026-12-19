@@ -597,12 +597,10 @@ interface Window {
 		getHudOverlayRoomBelow: () => Promise<number>;
 		/** The visible stack's rect changed without a resize (a popover opened, the bar
 		 *  grew into its reserve); the overlay is re-clamped by it. */
-		setHudOverlayContent: (content: {
-			x: number;
-			y: number;
-			width: number;
-			height: number;
-		}) => void;
+		setHudOverlayContent: (
+			content: { x: number; y: number; width: number; height: number },
+			updateHome?: boolean,
+		) => void;
 		showCountdownOverlay: (value: number, runId: number) => Promise<void>;
 		setCountdownOverlayValue: (value: number, runId: number) => Promise<void>;
 		hideCountdownOverlay: (runId: number) => Promise<void>;

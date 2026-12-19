@@ -135,6 +135,15 @@ function drag(steps: number, stepX: number, stepY: number) {
 }
 
 describe("HUD drag at 125 % scaling (#1004)", () => {
+	it("adopts the new bar home without moving on the flip or the next measurement", () => {
+		const win = openHud();
+		const move = vi.spyOn(win, "setBounds");
+		const bar = { x: 446, y: 100, width: 52, height: 520 };
+		send("hud-overlay-content", bar, true);
+		send("hud-overlay-content", { ...bar, y: 80, height: 540 });
+		expect(move).not.toHaveBeenCalled();
+	});
+
 	it("anchors from the native origin and reports only size changes", () => {
 		const win = openHud();
 		const [x, y] = win.getPosition();
