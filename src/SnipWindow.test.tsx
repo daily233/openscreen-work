@@ -8,6 +8,18 @@ afterEach(() => {
 	cleanup();
 	vi.unstubAllGlobals();
 });
+it("saves Google as the translation engine", async () => {
+	const snip = vi.fn().mockResolvedValue({ state: { mode: "settings", config: defaults } });
+	vi.stubGlobal("electronAPI", { snip });
+	render(<SnipWindow />);
+	fireEvent.change(await screen.findByLabelText("翻译引擎"), { target: { value: "google" } });
+	fireEvent.click(screen.getByRole("button", { name: "保存设置" }));
+	expect(snip).toHaveBeenCalledWith({
+		action: "configure",
+		config: { ...defaults, engine: "google" },
+	});
+});
+
 it("discovers models, refreshes, and keeps manual input after provider failure", async () => {
 	const snip = vi
 		.fn()
@@ -71,6 +83,10 @@ it("translates edited OCR in a pin and copies through the Electron bridge", asyn
 	);
 	expect(copyToClipboard).toHaveBeenCalledWith("hello");
 	await screen.findByText("已复制");
+	fireEvent.click(screen.getByRole("button", { name: "Google 翻译" }));
+	expect(snip).toHaveBeenCalledWith(
+		expect.objectContaining({ action: "submit", engine: "google", batch: ["你好"] }),
+	);
 	fireEvent.click(screen.getByRole("button", { name: "AI 精翻" }));
 	expect(snip).toHaveBeenCalledWith(
 		expect.objectContaining({ action: "submit", engine: "ai", batch: ["你好"] }),

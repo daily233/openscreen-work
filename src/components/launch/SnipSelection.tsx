@@ -1,17 +1,50 @@
 import { Check, X } from "lucide-react";
-import { type CSSProperties, useEffect, useRef, useState } from "react";
+import { type CSSProperties, useEffect, useMemo, useRef, useState } from "react";
 import type { Engine, OcrLine, PinAction, TargetLang } from "../../../electron/snipCore";
 import { adjust } from "../../../electron/snipGeometry";
 import "../../snip.css";
 import { Choice } from "./SnipPicker";
 import { IconButton, SnipToolbar, sizeShortcut } from "./SnipToolbar";
-import type { Transform } from "./snipDrawing";
+import type { Tool, Transform } from "./snipDrawing";
 import { type SharedInk, useSnipInk } from "./useSnipInk";
 export type Rect = { x: number; y: number; width: number; height: number };
 const edges = ["nw", "n", "ne", "e", "se", "s", "sw", "w"];
 const clamp = (v: number, min: number, max: number) => Math.max(min, Math.min(max, v));
 
 export { adjust } from "../../../electron/snipGeometry";
+
+const engineLabels: Record<Engine, string> = {
+	google: "Google 翻译",
+	fast: "极速翻译",
+	ai: "AI 精翻",
+};
+
+export function toolCursor(tool: Tool | null, width: number, color: string, crop: boolean) {
+	if (crop) return "crosshair";
+	if (!tool) return "move";
+	if (tool === "text") return "text";
+	if (tool !== "brush" && tool !== "highlight" && tool !== "erase") return "crosshair";
+
+	const brush = tool === "brush";
+	const diameter = clamp(Math.round(brush ? width : width * 5), brush ? 6 : 10, 116);
+	const size = diameter + 4;
+	const center = size / 2;
+	const hotspot = Math.round(center);
+	const ink = /^#(?:[\da-f]{3}|[\da-f]{6})$/i.test(color) ? color : "#ffffff";
+	const ring = `cx="${center}" cy="${center}" r="${diameter / 2}"`;
+	const fill = tool === "highlight" ? ink : "#ffffff";
+	const opacity = tool === "highlight" ? 0.28 : 0.12;
+	const dot =
+		brush && diameter >= 12 ? `<circle cx="${center}" cy="${center}" r="2" fill="${ink}"/>` : "";
+	const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}">
+		<circle ${ring} fill="none" stroke="rgba(0,0,0,0.65)" stroke-width="2"/>
+		<circle ${ring} fill="${brush ? "none" : fill}" fill-opacity="${opacity}"
+			stroke="#ffffff" stroke-width="1.25"/>
+		${brush && diameter < 12 ? `<circle ${ring} fill="none" stroke="${ink}" stroke-width="0.8"/>` : ""}
+		${dot}
+	</svg>`;
+	return `url("data:image/svg+xml,${encodeURIComponent(svg)}") ${hotspot} ${hotspot}, crosshair`;
+}
 
 type Translation = { source: string; result: string; lines: OcrLine[]; results?: string[] };
 const boxStyle = (box: Rect) => ({
@@ -167,6 +200,10 @@ export function SnipSelection({
 	const [toolbar, setToolbar] = useState(!pin);
 	const [optionsHeight, setOptionsHeight] = useState(60);
 	const [crop, setCrop] = useState<Rect | null>(null);
+	const canvasCursor = useMemo(
+		() => toolCursor(tool, width, color, !!crop),
+		[tool, width, color, crop],
+	);
 	const [ocr, setOcr] = useState<Recognition | null>(null);
 	const [comparison, setComparison] = useState(false);
 	const [translation, setTranslation] = useState<Translation | null>(null);
@@ -519,7 +556,7 @@ export function SnipSelection({
 					top: y,
 					width: viewWidth,
 					height: viewHeight,
-					cursor: tool || crop ? "crosshair" : "move",
+					cursor: canvasCursor,
 				}}
 				data-move-pin={pin && !tool && !crop && !reading ? "true" : undefined}
 				onContextMenu={async (e) => {
@@ -734,7 +771,7 @@ export function SnipSelection({
 											);
 										}}
 									/>
-									{(["fast", "ai"] as const).map((choice) => (
+									{(["google", "fast", "ai"] as const).map((choice) => (
 										<button
 											key={choice}
 											type="button"
@@ -751,7 +788,7 @@ export function SnipSelection({
 												);
 											}}
 										>
-											{choice === "ai" ? "AI 精翻" : "极速翻译"}
+											{engineLabels[choice]}
 										</button>
 									))}
 									<button

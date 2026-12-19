@@ -1,6 +1,6 @@
 import { Eye, EyeOff, X } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
-import type { Preferences, SnipCommand, SnipState } from "../electron/snipCore";
+import type { Engine, Preferences, SnipCommand, SnipState } from "../electron/snipCore";
 import "./snip.css";
 import { PinWindow } from "./components/launch/PinWindow";
 import { ModelField } from "./ModelField";
@@ -95,11 +95,10 @@ export function SnipWindow() {
 								id="engine"
 								aria-label="翻译引擎"
 								value={config.engine ?? (config.base && config.model ? "ai" : "fast")}
-								onChange={(e) =>
-									setConfig({ ...config, engine: e.target.value === "ai" ? "ai" : "fast" })
-								}
+								onChange={(e) => setConfig({ ...config, engine: e.target.value as Engine })}
 							>
-								<option value="fast">极速翻译</option>
+								<option value="google">Google 翻译</option>
+								<option value="fast">极速翻译（自动回退）</option>
 								<option value="ai">AI 精翻</option>
 							</select>
 						</div>
@@ -107,8 +106,8 @@ export function SnipWindow() {
 						{field("key")}
 						<ModelField config={config} change={(model) => setConfig({ ...config, model })} />
 						<p>
-							OCR 在 Windows 本机运行。极速翻译优先使用微软，失败时依次尝试 Google 和 MyMemory。AI
-							精翻使用自定义接口。
+							OCR 在 Windows 本机运行。支持 Google 翻译、极速翻译（自动回退）以及自定义 AI
+							精翻接口。
 						</p>
 					</section>
 					<section className="snip-card">

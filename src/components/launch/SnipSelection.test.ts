@@ -1,6 +1,8 @@
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
+import { defaults } from "../../../electron/snipCore";
+import { translateBatch } from "../../../electron/snipTranslation";
 import { resizePin } from "./PinWindow";
-import { adjust } from "./SnipSelection";
+import { adjust, toolCursor } from "./SnipSelection";
 
 const rect = { x: 50, y: 70, width: 80, height: 90 };
 const display = { x: 10, y: 20, width: 200, height: 200 };
@@ -30,4 +32,31 @@ it.each([
 	expect(result.y).toBe(edge.includes("n") ? 50 : 70);
 	expect(result.width + result.x).toBe(edge.includes("e") ? 110 : 130);
 	expect(result.height + result.y).toBe(edge.includes("s") ? 140 : 160);
+});
+
+it("centers circular cursors and limits their diameters", () => {
+	const cursor = (tool: "brush" | "highlight" | "erase", width: number) =>
+		decodeURIComponent(toolCursor(tool, width, "#ff0000", false));
+	expect(cursor("brush", 1)).toContain('r="3"');
+	expect(cursor("brush", 13)).toContain(") 9 9, crosshair");
+	expect(cursor("highlight", 4)).toContain('r="10"');
+	expect(cursor("erase", 30)).toContain('r="58"');
+	expect(toolCursor("brush", 8, "#ff0000", true)).toBe("crosshair");
+});
+
+it("only falls back to MyMemory in fast mode", async () => {
+	const request = vi.fn(async (url: Parameters<typeof fetch>[0]) =>
+		String(url).includes("googleapis.com")
+			? new Response(null, { status: 503 })
+			: Response.json({ responseData: { translatedText: "世界" } }),
+	);
+	const translate = (engine: "google" | "fast") =>
+		translateBatch(["你好 world"], { ...defaults, engine }, vi.fn(), request);
+	await expect(translate("google")).rejects.toThrow(/Google.*503/);
+	expect(request).toHaveBeenCalledTimes(1);
+	expect(request).toHaveBeenCalledWith(
+		expect.stringContaining("sl=en"),
+		expect.objectContaining({ body: new URLSearchParams({ q: "world" }) }),
+	);
+	await expect(translate("fast")).resolves.toEqual(["你好 世界"]);
 });

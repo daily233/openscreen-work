@@ -363,6 +363,7 @@ function resetLaunchMocks() {
 	recorderState.value.softwareEncoderFallbackNoticeVisible = false;
 	recorderState.value.dismissSoftwareEncoderFallbackNotice.mockClear();
 	recorderState.value.recording = false;
+	recorderState.value.saving = false;
 	recorderState.value.canPauseRecording = false;
 	recorderState.value.microphoneEnabled = false;
 	recorderState.value.setMicrophoneEnabled.mockClear();
@@ -1037,11 +1038,22 @@ describe("LaunchWindow record button", () => {
 		expect(recorderState.value.toggleRecording).toHaveBeenCalledTimes(2);
 
 		recorderState.value.recording = false;
+		recorderState.value.saving = true;
 		view.rerender(
 			<TooltipProvider>
 				<LaunchWindow />
 			</TooltipProvider>,
 		);
+		expect(screen.getByTestId("launch-record-button")).toBeDisabled();
+		expect(screen.queryByTestId("launch-tray-layout-button")).toBeNull();
+
+		recorderState.value.saving = false;
+		view.rerender(
+			<TooltipProvider>
+				<LaunchWindow />
+			</TooltipProvider>,
+		);
+		expect(screen.getByTestId("launch-tray-layout-button")).toBeInTheDocument();
 		fireEvent.click(await screen.findByRole("button", { name: "Start recording" }));
 		expect(recorderState.value.toggleRecording).toHaveBeenCalledTimes(3);
 	});

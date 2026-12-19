@@ -30,6 +30,7 @@ import { Tooltip } from "../ui/tooltip";
 import {
 	CameraIcon,
 	CursorIcon,
+	DragHandleIcon,
 	getIcon,
 	ICON_SIZE,
 	MicIcon,
@@ -170,7 +171,7 @@ export const HudDragHandle = memo(function HudDragHandle({
 	return (
 		<div
 			data-testid="hud-drag-handle"
-			className={`flex ${vertical ? "h-6 w-8" : "h-8 w-7"} shrink-0 cursor-grab items-center justify-center active:cursor-grabbing ${
+			className={`group flex ${vertical ? "h-4 w-7" : "w-5 h-7"} shrink-0 cursor-grab items-center justify-center active:cursor-grabbing ${
 				nativeDrag ? styles.electronDrag : styles.electronNoDrag
 			}`}
 			onPointerDown={onPointerDown}
@@ -178,7 +179,10 @@ export const HudDragHandle = memo(function HudDragHandle({
 			onPointerUp={onPointerEnd}
 			onPointerCancel={onPointerEnd}
 		>
-			{getIcon("drag", "text-[#5c6672]")}
+			<DragHandleIcon
+				vertical={vertical}
+				className="text-white/[0.22] transition-colors duration-150 group-hover:text-white/50"
+			/>
 		</div>
 	);
 });
@@ -462,7 +466,7 @@ export const HudRecordButton = memo(function HudRecordButton({
 					busy
 						? "bg-[rgba(248,113,113,0.30)] ring-2 ring-[#f87171] shadow-[0_0_0_4px_rgba(248,113,113,0.18)]"
 						: "bg-[rgba(248,113,113,0.12)] hover:bg-[rgba(248,113,113,0.22)]"
-				} ${paused ? "text-amber-400" : "text-[#f87171]"} disabled:opacity-60`}
+				} ${paused ? "text-amber-400" : "text-[#f87171]"}`}
 				onClick={starting && !recording ? undefined : onClick}
 				aria-label={label}
 			>

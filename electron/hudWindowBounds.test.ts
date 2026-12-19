@@ -324,8 +324,25 @@ describe("snapHudBounds", () => {
 		expect(snapped.x).toBe(nearBottom.x);
 	});
 
-	it("snaps a bar near the left edge without moving it vertically", () => {
-		const content = { x: 3, y: 300, width: 560, height: 64 };
+	it.each([
+		[5, 200, 560, 64],
+		[1355, 200, 560, 64],
+		[200, 5, 64, 560],
+		[200, 467, 64, 560],
+	])("ignores perpendicular edges at (%i, %i)", (x, y, width, height) => {
+		const bounds = { ...WINDOW, x, y };
+		const content = { x: 0, y: 0, width, height };
+		expect(hudDockEdge({ x, y, width, height }, WORK_AREA)).toBeNull();
+		expect(snapHudBounds(bounds, content, WORK_AREA)).toEqual(bounds);
+	});
+
+	it("clamps the perpendicular axis while snapping", () => {
+		const bounds = { ...WINDOW, x: -BAR.x - 5, y: 5 - BAR.y };
+		expect(barOnScreen(snapHudBounds(bounds, BAR, WORK_AREA))).toMatchObject({ left: 0, top: 0 });
+	});
+
+	it("snaps a vertical bar near the left edge without moving it vertically", () => {
+		const content = { x: 3, y: 100, width: 64, height: 560 };
 		// Bar's screen x = 2 + 3 = 5, inside the 16px threshold of the work area's left edge.
 		const bounds = { x: 2, y: 200, width: 930, height: 696 };
 		const snapped = snapHudBounds(bounds, content, WORK_AREA);
@@ -351,22 +368,24 @@ describe("HUD docking on a secondary display", () => {
 	const area = { x: -1600, y: -200, width: 1600, height: 900 };
 	it.each([
 		["left", -1584, 100, -1600, 100],
-		["right", -575, 100, -560, 100],
+		["right", -79, 100, -64, 100],
 		["top", -900, -184, -900, -200],
 		["bottom", -900, 620, -900, 636],
 	] as const)("anchors the visible bar at the %s edge", (edge, x, y, left, top) => {
 		const bounds = { ...WINDOW, x: x - BAR.x, y: y - BAR.y };
-		const dock = hudDockEdge({ ...BAR, x, y }, area);
+		const bar = edge === "left" || edge === "right" ? { ...BAR, width: 64, height: 560 } : BAR;
+		const dock = hudDockEdge({ ...bar, x, y }, area);
 		expect(dock).toBe(edge);
-		const next = dockHudBounds(bounds, BAR, area, dock);
+		const next = dockHudBounds(bounds, bar, area, dock);
 		expect(barOnScreen(next)).toMatchObject({ left, top });
-		expect(next).toEqual(snapHudBounds(bounds, BAR, area));
-		expect(dockHudBounds(next, BAR, area, dock)).toEqual(next);
+		expect(next).toEqual(snapHudBounds(bounds, bar, area));
+		expect(dockHudBounds(next, bar, area, dock)).toEqual(next);
 	});
 	it("undocks outside the threshold and preserves the right edge after a resize", () => {
-		expect(hudDockEdge({ ...BAR, x: -579, y: 100 }, area)).toBeNull();
+		const vertical = { ...BAR, width: 64, height: 560 };
+		expect(hudDockEdge({ ...vertical, x: -83, y: 100 }, area)).toBeNull();
 		expect(dockHudBounds(WINDOW, BAR, area, null)).toEqual(WINDOW);
-		const smaller = { ...BAR, width: 200 };
+		const smaller = { ...vertical, height: 200 };
 		const next = dockHudBounds(WINDOW, smaller, area, "right");
 		expect(next.x + smaller.x + smaller.width).toBe(0);
 	});

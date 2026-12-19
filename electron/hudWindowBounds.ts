@@ -23,7 +23,7 @@ import {
 	type DisplayWorkArea,
 	type EditorWindowRect,
 } from "./editorWindowState";
-import { HUD_SNAP_THRESHOLD, snapBarToEdges } from "./hudWindowPlacement";
+import { HUD_SNAP_THRESHOLD } from "./hudWindowPlacement";
 
 /** The HUD's own floor, matching `minWidth`/`minHeight` at construction. */
 export const HUD_WINDOW_MIN = { width: 120, height: 80 };
@@ -170,13 +170,9 @@ export function snapHudBounds(
 ): EditorWindowRect {
 	if (!content) return bounds;
 	const bar = hudContentScreenRect(bounds, content);
-	const snapped = snapBarToEdges(bar, workArea, threshold);
-	if (sameRect(snapped, bar)) return bounds;
-	return {
-		...bounds,
-		x: Math.round(snapped.x - content.x) | 0,
-		y: Math.round(snapped.y - content.y) | 0,
-	};
+	const edge = hudDockEdge(bar, workArea, threshold);
+	const snapped = dockHudBounds(bounds, content, workArea, edge);
+	return clampHudContentToWorkArea(snapped, content, workArea);
 }
 
 /**
@@ -233,7 +229,13 @@ export function hudDragDestination(input: {
 export type HudEdge = "left" | "right" | "top" | "bottom";
 
 // Resolve the nearest edge before rounding the native position, including at corners.
-export function hudDockEdge(bar: EditorWindowRect, area: DisplayWorkArea): HudEdge | null {
+export function hudDockEdge(
+	bar: EditorWindowRect,
+	area: DisplayWorkArea,
+	threshold = HUD_SNAP_THRESHOLD,
+): HudEdge | null {
+	const vertical = bar.height > bar.width;
+	const edges: HudEdge[] = vertical ? ["left", "right"] : ["top", "bottom"];
 	const gaps = {
 		left: Math.abs(bar.x - area.x),
 		right: Math.abs(bar.x + bar.width - area.x - area.width),
@@ -241,9 +243,8 @@ export function hudDockEdge(bar: EditorWindowRect, area: DisplayWorkArea): HudEd
 		bottom: Math.abs(bar.y + bar.height - area.y - area.height),
 	};
 	let nearest: HudEdge | null = null;
-	for (const edge of Object.keys(gaps) as HudEdge[]) {
-		if (gaps[edge] <= HUD_SNAP_THRESHOLD && (!nearest || gaps[edge] < gaps[nearest]))
-			nearest = edge;
+	for (const edge of edges) {
+		if (gaps[edge] <= threshold && (!nearest || gaps[edge] < gaps[nearest])) nearest = edge;
 	}
 	return nearest;
 }

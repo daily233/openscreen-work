@@ -439,11 +439,11 @@ ipcMain.on("hud-overlay-drag-end", () => {
 // snaps anyway — tweening the window across 10 frames just meant 10 frames of the
 // bar sitting at an offset that didn't match the content it was drawn with.
 function setHudOverlaySize(
-	_event: Electron.IpcMainEvent,
+	_event: Electron.IpcMainEvent | Electron.IpcMainInvokeEvent,
 	width: number,
 	height: number,
 	content: unknown,
-	settledScreenRect?: HudContentRect,
+	anchorViewportRect?: HudContentRect,
 ) {
 	// An empty size is refused too: it would be stored as the HUD's own size and re-applied by
 	// every later move.
@@ -455,27 +455,28 @@ function setHudOverlaySize(
 		width <= 0 ||
 		height <= 0
 	) {
-		return;
+		return { resized: false };
 	}
 
 	// A resize re-anchors from the window's current bounds, which would fight the
 	// position an in-flight drag is applying. The renderer re-measures on release,
 	// which re-sends the rect that matched the size actually in force.
 	if (hudDragOrigin) {
-		return;
+		return { resized: false };
 	}
 
 	const bounds = hudBounds(hudOverlayWindow);
 	const nextContent = HUD_CLAMPS_CONTENT ? parseHudContentRect(content) : null;
 	hudBarHome ??= hudBarAnchor(bounds, hudContentRect);
 	const workArea = hudWorkAreaFor(bounds);
-	const settled = parseHudContentRect(settledScreenRect);
+	const anchorViewport = parseHudContentRect(anchorViewportRect);
 	let next: Electron.Rectangle;
-	if (settled && nextContent) {
+	if (anchorViewport && nextContent) {
+		const screenAnchor = hudContentScreenRect(bounds, anchorViewport);
 		next = clampHudBoundsToWorkArea(
 			{
-				x: Math.round(settled.x - nextContent.x),
-				y: Math.round(settled.y - nextContent.y),
+				x: Math.round(screenAnchor.x - nextContent.x),
+				y: Math.round(screenAnchor.y - nextContent.y),
 				width: Math.round(width),
 				height: Math.round(height),
 			},
@@ -498,6 +499,15 @@ function setHudOverlaySize(
 			nextContent,
 			workArea,
 		});
+		// Reduced motion skips the pinned animation and goes straight to this resize.
+		if (hudEdge && nextContent && hudContentRect) {
+			const vertical = nextContent.height > nextContent.width;
+			const wasVertical = hudContentRect.height > hudContentRect.width;
+			if (vertical !== wasVertical) {
+				hudEdge = hudDockEdge(hudContentScreenRect(clamped, nextContent), workArea);
+				hudOverlayWindow.webContents.send("hud-overlay-dock", hudEdge);
+			}
+		}
 		next = dockHudBounds(clamped, nextContent, workArea, hudEdge);
 	}
 	// A malformed rect must not clobber the last good one: the stored rect is
@@ -511,9 +521,17 @@ function setHudOverlaySize(
 		hudOverlayWindow.setBounds(next, false);
 	}
 	reassertAlwaysOnTop(hudOverlayWindow);
+	return { resized: next.width !== bounds.width || next.height !== bounds.height };
 }
 
 ipcMain.on("hud-overlay-set-size", setHudOverlaySize);
+ipcMain.handle("hud-overlay-set-size-sync", setHudOverlaySize);
+ipcMain.handle("hud-overlay-room-below", () => {
+	if (!hudOverlayWindow || hudOverlayWindow.isDestroyed()) return 0;
+	const bounds = hudBounds(hudOverlayWindow);
+	const area = hudWorkAreaFor(bounds);
+	return area.y + area.height - bounds.y;
+});
 
 // The visible stack changed without a resize: the bar grew into its reserve, or a
 // popover or notice opened above it. Re-clamp so none of it is left off screen.

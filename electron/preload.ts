@@ -151,10 +151,17 @@ contextBridge.exposeInMainWorld("electronAPI", {
 		width: number,
 		height: number,
 		content: { x: number; y: number; width: number; height: number },
-		settledScreenRect?: { x: number; y: number; width: number; height: number },
+		anchorViewportRect?: { x: number; y: number; width: number; height: number },
 	) => {
-		ipcRenderer.send("hud-overlay-set-size", width, height, content, settledScreenRect);
+		ipcRenderer.send("hud-overlay-set-size", width, height, content, anchorViewportRect);
 	},
+	setHudOverlaySizeSync: (
+		width: number,
+		height: number,
+		content: { x: number; y: number; width: number; height: number },
+		anchorViewportRect?: { x: number; y: number; width: number; height: number },
+	) => ipcRenderer.invoke("hud-overlay-set-size-sync", width, height, content, anchorViewportRect),
+	getHudOverlayRoomBelow: () => ipcRenderer.invoke("hud-overlay-room-below"),
 	setHudOverlayContent: (content: { x: number; y: number; width: number; height: number }) => {
 		ipcRenderer.send("hud-overlay-content", content);
 	},

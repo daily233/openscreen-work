@@ -78,6 +78,8 @@ vi.mock("electron", () => ({
 	app: {},
 	BrowserWindow: electron.FakeWindow,
 	ipcMain: {
+		handle: (channel: string, handler: (event: unknown, ...args: unknown[]) => void) =>
+			electron.handlers.set(channel, handler),
 		on: (channel: string, handler: (event: unknown, ...args: unknown[]) => void) =>
 			electron.handlers.set(channel, handler),
 	},
@@ -133,6 +135,17 @@ function drag(steps: number, stepX: number, stepY: number) {
 }
 
 describe("HUD drag at 125 % scaling (#1004)", () => {
+	it("anchors from the native origin and reports only size changes", () => {
+		const win = openHud();
+		const [x, y] = win.getPosition();
+		const anchor = { x: 192, y: 621, width: 560, height: 64 };
+		const content = { ...anchor, y: 721 };
+		const channel = "hud-overlay-set-size-sync";
+		expect(send(channel, 944, 805, content, anchor)).toEqual({ resized: true });
+		expect(win.getPosition()).toEqual([x, y - 100]);
+		expect(send(channel, 944, 805, content, content)).toEqual({ resized: false });
+	});
+
 	it("keeps the window's size", () => {
 		const win = openHud();
 		const { width, height } = win.pixels;

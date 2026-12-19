@@ -586,8 +586,15 @@ interface Window {
 			width: number,
 			height: number,
 			content: { x: number; y: number; width: number; height: number },
-			settledScreenRect?: { x: number; y: number; width: number; height: number },
+			anchorViewportRect?: { x: number; y: number; width: number; height: number },
 		) => void;
+		setHudOverlaySizeSync: (
+			width: number,
+			height: number,
+			content: import("./hudWindowBounds").HudContentRect,
+			anchorViewportRect?: import("./hudWindowBounds").HudContentRect,
+		) => Promise<{ resized: boolean }>;
+		getHudOverlayRoomBelow: () => Promise<number>;
 		/** The visible stack's rect changed without a resize (a popover opened, the bar
 		 *  grew into its reserve); the overlay is re-clamped by it. */
 		setHudOverlayContent: (content: {
