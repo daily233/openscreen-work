@@ -260,9 +260,7 @@ export async function installSelfUpdate(
 		return true;
 	}
 	if (process.platform === "win32") {
-		const { installWindowsUpdate, assertWindowsUpdateIdle, isWindowsUpdatePending } = await import(
-			"./windows-update"
-		);
+		const { installWindowsUpdate, assertWindowsUpdateIdle } = await import("./windows-update");
 		// A concurrent check must not fall back to quitting while another UAC is pending.
 		assertWindowsUpdateIdle();
 		const installed = { HKLM: nsisInstallStatus("HKLM"), HKCU: nsisInstallStatus("HKCU") };
@@ -271,8 +269,10 @@ export async function installSelfUpdate(
 		}
 		silent = installsSilently("win32", (hive) => installed[hive] === 0);
 		if (silent && installed.HKLM === 0) {
-			await installWindowsUpdate(() => downloadInstaller(autoUpdater), prepareLaunch);
-			return isWindowsUpdatePending();
+			return installWindowsUpdate(
+				() => downloadInstaller(autoUpdater),
+				onLog ? prepareLaunch : canInstall,
+			);
 		}
 	}
 	if (!prepareLaunch()) return false;

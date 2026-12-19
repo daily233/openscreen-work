@@ -20,7 +20,7 @@ export function assertWindowsUpdateIdle(): void {
 export async function installWindowsUpdate(
 	downloadInstaller: () => Promise<string[]>,
 	canInstall: () => boolean = () => true,
-): Promise<void> {
+): Promise<boolean> {
 	assertWindowsUpdateIdle();
 	updatePending = true;
 	let handedOver = false;
@@ -29,10 +29,11 @@ export async function installWindowsUpdate(
 		const [installerPath] = await downloadInstaller();
 		if (!installerPath) throw new Error("No downloaded Windows update installer");
 		// No await between this late readiness check and disabling the current windows.
-		if (!canInstall()) return;
+		if (!canInstall()) return false;
 		// Pin the confirmed machine copy even if an HKCU install appears during UAC.
 		const args = [installerPath, "--updated", "/S", "--force-run", "/allusers"];
 		handedOver = await elevateInstaller(args);
+		return handedOver;
 	} finally {
 		// An accepted handoff remains pending through asynchronous before-quit cleanup.
 		if (!handedOver) updatePending = false;
