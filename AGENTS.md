@@ -22,6 +22,9 @@ This repository is a personal **Windows x64–only** fork (`v2.x`). Where anythi
   - Open a PR against `main`; do not push code directly to `main`. Wait for all 6 CI jobs (`Lint`, `Type Check`, `Typecheck (tests)`, `Build`, `Test`, `Rust check (Windows compositor)`) to pass, then squash-merge. (In Linux cloud containers like Codex Cloud, run the 5 Node/Vitest/Vite checks locally and rely on GitHub Actions for `Rust check (Windows compositor)` and Windows packaging.)
   - Bump `"version"` in `package.json` for every release and push matching tag `vX.Y.Z` to trigger `Build Windows x64`.
   - **Hot-update vs full NSIS update (`scripts/after-pack.cjs`)**: Pure JS/TS/CSS changes (`src/`, non-native `electron/*.ts`) keep `runtimeHash` identical and ship as a ~4 MB `app-win-x64.asar.gz` hot-update; changing `crates/`, `electron/native/`, `electron-builder.json5`, `scripts/stage-*`, or static assets changes `runtimeHash` and triggers a full NSIS installer update.
+- **Cross-agent handoff log (`HANDOFF_LOG.md`) — MANDATORY**:
+  - The owner alternates between **Codex** and **Antigravity**. Before starting a task, read the top entries of `HANDOFF_LOG.md` to see recent changes and active invariants.
+  - On **every** PR or code change, **prepend** a concise entry at the top of `HANDOFF_LOG.md` (newest first, following the template at the top of that file) recording: date, version/PR, what changed & why, exact modified files, any new invariants/gotchas not to regress, verification status (local checks / CI / native rebuild / release status), and any open follow-ups. Keep PR descriptions and commit messages equally explicit.
 
 ## Setup commands
 

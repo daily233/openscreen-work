@@ -1,0 +1,59 @@
+# HANDOFF_LOG.md
+
+Cross-agent change & handoff log for `daily233/openscreen-work` (Windows x64 fork).
+**Rule**: Every agent (Codex or Antigravity) MUST **prepend** a new entry right below the template on every PR / code change so the next agent can pick up with zero lost context.
+
+## Entry Template
+
+```markdown
+## [YYYY-MM-DD] vX.Y.Z (or Unreleased) — Short Title
+- **Agent / PR / Commit**: Codex (or Antigravity) · PR #XX · `commit-sha`
+- **Summary & Why**: 1–3 bullets explaining what changed and why.
+- **Files Changed**:
+  - `path/to/file.ts` — brief note
+- **New Invariants / Do Not Regress**:
+  - Key constraints or subtle edge cases introduced/fixed.
+- **Verification & Release**:
+  - Local checks / CI status / native rebuild (`whisper-stt`?) / hot-update vs full NSIS / Release URL.
+- **Open Follow-ups**: None (or list remaining items).
+```
+
+---
+
+## [2026-12-19] v2.5.11 — Local Whisper `large-v3-turbo-q5_0`, HUD Tooltip Fixes & Record Press Feedback
+- **Agent / PR / Commit**: Antigravity + Codex (`gpt-6.3-astra · medium`) · PR #28 · `38e26c46f0b40a2aa8382b7a2f27a580031aea30`
+- **Summary & Why**:
+  - Replaced low-accuracy `ggml-small-q8_0.bin` directly with pinned `ggml-large-v3-turbo-q5_0.bin` (574 MB, SHA-256 `394221709cd5ad1f40c46e6031ca61bce88931e6e088c188294c6d5a55ffa7e2`), kept in user's `stt-models/whisper-ggml/` directory (NOT bundled in NSIS installer), with automatic `hf-mirror.com` fallback on network/5xx/stall errors and automatic cleanup of legacy `ggml-small-q8_0.bin` after verified download.
+  - Updated native `whisper-stt-server.exe` to auto-detect `dtw_aheads_preset` from model filename (`WHISPER_AHEADS_LARGE_V3_TURBO`, etc.) instead of hardcoding `WHISPER_AHEADS_SMALL`.
+  - Fixed double hover tooltips (removed duplicate native `title=` on Recordings Folder / Region / Snip buttons) and fixed click-triggered extra tooltip pop / placement jump in `HudTooltip` + `TooltipContent`.
+  - Added tactile `:active` scale + halo press feedback on `HudRecordButton` (and HUD secondary buttons) while preserving unscaled layout geometry in `recordFrame()`.
+- **Files Changed**:
+  - `electron/native/whisper-stt/src/main.cpp` — auto-detect `dtw_aheads_preset` from model filename + log `dtw_preset=...`.
+  - `electron/stt/modelManager.ts`, `modelManager.test.ts`, `index.ts`, `index.test.ts` — switched to `ggml-large-v3-turbo-q5_0.bin`, added `hf-mirror.com` fallback, legacy `small-q8_0` cleanup.
+  - `src/components/ui/tooltip.tsx` — forwarded `onPointerDownCapture` / `onPointerLeave`, added `pointer-events-none` on `TooltipContent`.
+  - `src/components/launch/HudControls.tsx`, `HudRecordButton.countdown.test.tsx`, `LaunchWindow.tsx`, `LaunchWindow.test.tsx` — removed duplicate `title=`, fixed `HudTooltip` click suppression & close placement, added record button press feedback & unscaled `recordFrame()`.
+  - `package.json` — bumped to `2.5.11`.
+- **New Invariants / Do Not Regress**:
+  - Never put native `title=` attributes on buttons wrapped in `<HudTooltip>` / `<Tooltip>`.
+  - Never reset `placement` to `undefined` on tooltip close in `HudTooltip` (causes exit jump).
+  - Keep `recordFrame()` normalizing scaled bounds via `offsetWidth` × `offsetHeight` so `active:scale-[0.88]` never breaks `glideRecord`.
+- **Verification & Release**:
+  - CI 6/6 green; `Build whisper-stt binaries` (`run 50486286006`) succeeded and updated `whisper-stt-win32-x64.zip` before tagging.
+  - `Build Windows x64` (`run 50487256679`) succeeded; Release `v2.5.11` live (`https://github.com/daily233/openscreen-work/releases/tag/v2.5.11`), `runtimeHash = 2c67cc51165810ffe1bead0db7b281c7d16dffe0353331b93aada4cc10338fd7` (one-time full NSIS update due to `main.cpp` change; future JS/TS/CSS releases resume ~4 MB hot-updates).
+- **Open Follow-ups**: None.
+
+## [2026-12-19] v2.5.10 — Zero-`setBounds` Windows HUD Orientation Flip & Deterministic `runtimeHash`
+- **Agent / PR / Commit**: Antigravity + Codex · PR #27 · `6fc33f7b41f2eb31689f3cd6c6e3713b5791ddf8`
+- **Summary & Why**:
+  - Eliminated Windows HUD Horz ↔ Vert toggle jumping by unifying the transparent overlay dimensions and updating `--hud-bar-bottom` + `setHudOverlayContent(rect, true)` in place with zero `win.setBounds()` calls.
+  - Made `scripts/after-pack.cjs` compute `runtimeHash` from deterministic repo source inputs (instead of timestamp-polluted compiled binaries), verified identical across separate CI runners so pure JS/TS/CSS releases reliably trigger ~4 MB hot-updates.
+- **New Invariants / Do Not Regress**:
+  - Do not reintroduce `win.setBounds()` during Windows HUD orientation toggle.
+  - Keep `computeWindowsRuntimeHash` in `scripts/after-pack.cjs` hashing deterministic source inputs.
+
+## [2026-12-19] v2.5.8–v2.5.9 — Hot-Updater, Frameless Snip Settings, F3 Smart Pin, Google Translate, Dynamic Brush Cursor & Edge Docking
+- **Agent / PR / Commit**: Antigravity + Codex · PR #25 (`f1ee52c`), PR #26 (`5c1b56c`)
+- **Summary & Why**:
+  - Added content-based `app.asar` hot-updater (`electron/hot-updater.ts`) + Obsidian frosted centered Update Progress window (`UpdateProgressWindow.tsx`).
+  - Redesigned Screenshot Settings into frameless Obsidian glass; upgraded F3 Pin to pin active selection / clipboard image / rendered clipboard text card with native Windows DWM shadow (`transparent: false, hasShadow: true`, `show: false` + `pin-ready`).
+  - Added explicit `Google 翻译` (`google`) engine alongside `fast` and `ai`; added dynamic dual-ring circle cursor for brush/highlight/eraser; locked HUD edge docking by orientation (horizontal docks top/bottom only, vertical docks left/right only) with smooth collapse/expand CSS transitions.
