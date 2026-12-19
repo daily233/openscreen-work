@@ -2,6 +2,27 @@
 
 OpenScreen is a free, open-source screen recorder and video editor (Electron + React + TypeScript, with a native Rust compositor) maintained as a continuation of the original v1.5.0 release. This file is the canonical guide for any AI coding agent working in this repo.
 
+## Fork rules (`daily233/openscreen-work` — Windows x64)
+
+This repository is a personal **Windows x64–only** fork (`v2.x`). Where anything below differs from upstream sections later in this file, **follow this section**:
+
+- **Target platform**: Windows x64 only. Do not spend effort on macOS/Linux packaging or Store (`appx`) targets.
+- **TypeScript target is ES2020**: Never use ES2022+ APIs that fail `npx tsc --noEmit`, including `Object.hasOwn(...)`, `new Error(msg, { cause })`, or untyped `Intl.Segmenter`.
+- **Mandatory local checks before finishing**: Run `npm run lint` (`biome check .`), `npx tsc --noEmit`, `npx tsc -p tsconfig.test.json --noEmit`, and `npm run test` (or focused `npx vitest --run <path>` + full suite). Keep new props/fields on shared components, IPC responses, and label objects **optional** with safe fallbacks so existing `*.test.tsx` fixtures stay green; guard new `ipcMain.handle` calls when existing unit test mocks only stub `ipcMain.on`.
+- **UI & Windows invariants (do not regress)**:
+  - Never use `transition: all` or transition `width: auto` / `height: auto`.
+  - **Windows HUD orientation flip (`LaunchWindow.tsx` / `electron/windows.ts`)**: Keep the unified transparent overlay size and in-place `--hud-bar-bottom` + `setHudOverlayContent(rect, true)` transform with **zero `win.setBounds()` calls** during Horz ↔ Vert toggle (calling `setBounds()` on Windows DWM desyncs HWND movement from Chromium repaint and causes window jumps).
+  - **HUD tooltips (`HudControls.tsx` / `tooltip.tsx`)**: Never add native `title=` attributes onto buttons wrapped in `<HudTooltip>` or `<Tooltip>`. Keep `HudTooltip` click-suppression (`onPointerDownCapture`) and preserve last `placement` during close animation.
+  - **Record button press animation (`HudControls.tsx` / `LaunchWindow.tsx`)**: Keep tactile `:active` feedback and keep `recordFrame()` normalizing scaled bounds back to `offsetWidth` × `offsetHeight` so `glideRecord` never snaps.
+  - **Snip & Pin windows (`electron/snips.ts`)**: Never set `win.setContentProtection(true)` on the screenshot overlay; keep Pin windows `transparent: false, hasShadow: true` (with `show: false` + `pin-ready` 0-frame reveal) so Windows DWM drop shadow stays intact.
+- **Local STT (`electron/stt/` & `electron/native/whisper-stt/`)**:
+  - Uses `ggml-large-v3-turbo-q5_0.bin` (with `ggml-silero-v6.2.0.bin` VAD) downloaded on demand into the user's `stt-models/whisper-ggml/` directory with `hf-mirror.com` fallback — **never bundle large `.bin` models into the NSIS installer**.
+  - **Never delete the `whisper-stt-win32-x64` prerelease** (`scripts/stage-whisper-stt.sh` downloads `whisper-stt-server.exe` from it). If `electron/native/whisper-stt/**` is modified, merge to `main` and **wait for `Build whisper-stt binaries` to succeed and upload `whisper-stt-win32-x64.zip` before tagging a release**.
+- **PR, CI & Release flow (overrides upstream RC flow)**:
+  - Open a PR against `main`; do not push code directly to `main`. Wait for all 6 CI jobs (`Lint`, `Type Check`, `Typecheck (tests)`, `Build`, `Test`, `Rust check (Windows compositor)`) to pass, then squash-merge. (In Linux cloud containers like Codex Cloud, run the 5 Node/Vitest/Vite checks locally and rely on GitHub Actions for `Rust check (Windows compositor)` and Windows packaging.)
+  - Bump `"version"` in `package.json` for every release and push matching tag `vX.Y.Z` to trigger `Build Windows x64`.
+  - **Hot-update vs full NSIS update (`scripts/after-pack.cjs`)**: Pure JS/TS/CSS changes (`src/`, non-native `electron/*.ts`) keep `runtimeHash` identical and ship as a ~4 MB `app-win-x64.asar.gz` hot-update; changing `crates/`, `electron/native/`, `electron-builder.json5`, `scripts/stage-*`, or static assets changes `runtimeHash` and triggers a full NSIS installer update.
+
 ## Setup commands
 
 - Install deps: `npm install` (Node 22.22.1, npm 10.9.4 — see `package.json#engines`)
