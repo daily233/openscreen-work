@@ -42,6 +42,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <cctype>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
@@ -320,6 +321,35 @@ std::string base64(const void* data, size_t n) {
 	return out;
 }
 
+// Match the most specific filenames first. Turbo has fewer decoder layers than large-v3.
+constexpr struct {
+	const char* name;
+	whisper_alignment_heads_preset preset;
+} dtw_presets[] = {
+	{"large-v3-turbo", WHISPER_AHEADS_LARGE_V3_TURBO},
+	{"large-v3", WHISPER_AHEADS_LARGE_V3},
+	{"medium.en", WHISPER_AHEADS_MEDIUM_EN},
+	{"medium", WHISPER_AHEADS_MEDIUM},
+	{"small.en", WHISPER_AHEADS_SMALL_EN},
+};
+
+whisper_alignment_heads_preset detect_dtw_aheads_preset(const std::string& model_path) {
+	std::string filename = model_path.substr(model_path.find_last_of("/\\") + 1);
+	std::transform(filename.begin(), filename.end(), filename.begin(),
+	               [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+	for (const auto& entry : dtw_presets) {
+		if (filename.find(entry.name) != std::string::npos) return entry.preset;
+	}
+	return WHISPER_AHEADS_SMALL;
+}
+
+const char* dtw_aheads_preset_name(whisper_alignment_heads_preset preset) {
+	for (const auto& entry : dtw_presets) {
+		if (entry.preset == preset) return entry.name;
+	}
+	return "small";
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -388,7 +418,7 @@ int main(int argc, char** argv) {
 	                             // /inference handler still runs, but skipping
 	                             // the request is wasted work.
 	cparams.dtw_token_timestamps = true;
-	cparams.dtw_aheads_preset    = WHISPER_AHEADS_SMALL;
+	cparams.dtw_aheads_preset = detect_dtw_aheads_preset(model_path);
 	whisper_context* ctx = whisper_init_from_file_with_params(model_path.c_str(), cparams);
 	if (!ctx && cparams.use_gpu) {
 		// Metal/Vulkan allocation can fail transiently when the editor or another
@@ -403,7 +433,8 @@ int main(int argc, char** argv) {
 		return 3;
 	}
 	const std::string active_backend = cparams.use_gpu ? detect_active_backend() : "whispercpp-cpu";
-	log("model loaded; backend=" + active_backend);
+	log("model loaded; backend=" + active_backend +
+	    " dtw_preset=" + dtw_aheads_preset_name(cparams.dtw_aheads_preset));
 
 	// ---- Init VAD context (Silero VAD v6.2.0) ----
 	// On the CPU, always. Asked for the GPU on Vulkan, whisper.cpp 1.9.1 puts the

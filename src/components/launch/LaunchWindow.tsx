@@ -208,7 +208,18 @@ function resizeHud(
 function recordFrame(controls: HTMLElement | null) {
 	const button = controls?.querySelector<HTMLElement>('[data-testid="launch-record-button"]');
 	if (!button) return;
-	const rect = button.getBoundingClientRect();
+	// The press animation scales the visual bounds around the layout center.
+	const bounds = button.getBoundingClientRect();
+	const { offsetWidth: width, offsetHeight: height } = button;
+	const rect =
+		width > 0 && height > 0
+			? {
+					left: bounds.left + (bounds.width - width) / 2,
+					top: bounds.top + (bounds.height - height) / 2,
+					width,
+					height,
+				}
+			: bounds;
 	if (!rect.width || !rect.height) return;
 	return {
 		button,

@@ -24,6 +24,33 @@ function renderButton(props: Partial<Parameters<typeof HudRecordButton>[0]> = {}
 }
 
 describe("HudRecordButton instant start", () => {
+	it("presses the idle button and glyph inward with a stronger halo", () => {
+		renderButton();
+		const button = screen.getByTestId("launch-record-button");
+		for (const token of [
+			"group",
+			"cursor-pointer",
+			"disabled:cursor-not-allowed",
+			"transition-[background-color,box-shadow,opacity,transform]",
+			"duration-150",
+			"active:scale-[0.88]",
+			"active:bg-[rgba(248,113,113,0.32)]",
+			"active:shadow-[0_0_0_4px_rgba(248,113,113,0.24)]",
+		]) {
+			expect(button.classList.contains(token)).toBe(true);
+		}
+		expect(
+			button.getElementsByClassName(
+				"transition-[opacity,transform] duration-150 group-hover:scale-105 group-active:scale-90",
+			),
+		).toHaveLength(1);
+	});
+
+	it("disables press feedback while saving", () => {
+		renderButton({ saving: true });
+		expect(screen.getByTestId("launch-record-button").className).not.toContain("active:scale-");
+	});
+
 	it("shows the recording pill immediately while capture opens", () => {
 		renderButton({ starting: true });
 		const button = screen.getByTestId("launch-record-button");
@@ -84,6 +111,7 @@ describe("HudRecordButton instant start", () => {
 		expect(button.textContent).toBe("00:00");
 		const live = button.className;
 		for (const token of [
+			"active:scale-[0.94]",
 			"ring-2",
 			"ring-[#f87171]",
 			"shadow-[0_0_0_4px_rgba(248,113,113,0.18)]",

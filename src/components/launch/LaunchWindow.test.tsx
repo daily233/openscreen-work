@@ -655,7 +655,10 @@ describe("LaunchWindow record button", () => {
 				"launch-cursor-mode-button",
 				"launch-record-button",
 				"launch-open-studio-button",
+				"launch-recordings-folder-button",
+				"launch-region-button",
 			].map((testId) => screen.getByTestId(testId)),
+			screen.getByRole("button", { name: "截屏" }),
 			screen.getByRole("button", { name: "Hide HUD" }),
 			screen.getByRole("button", { name: "Close App" }),
 		];
@@ -677,6 +680,25 @@ describe("LaunchWindow record button", () => {
 		expect(screen.getAllByRole("tooltip")).toHaveLength(1);
 		expect(screen.getByRole("tooltip")).toHaveTextContent("Start recording");
 		expect(recordButton).not.toHaveAttribute("title");
+	});
+
+	it("dismisses on press and suppresses hover until the pointer leaves the button", async () => {
+		renderLaunchWindow();
+		const button = await screen.findByTestId("launch-system-audio-button");
+		fireEvent.pointerMove(button, { pointerType: "mouse" });
+		await screen.findByRole("tooltip");
+
+		fireEvent.pointerDown(button);
+		expect(screen.queryByRole("tooltip")).toBeNull();
+		fireEvent.pointerUp(button);
+		fireEvent.click(button);
+		fireEvent.pointerMove(button, { pointerType: "mouse" });
+		expect(screen.queryByRole("tooltip")).toBeNull();
+
+		fireEvent.pointerOut(button, { relatedTarget: button.parentElement });
+		fireEvent.pointerOver(button);
+		fireEvent.pointerMove(button, { pointerType: "mouse" });
+		expect(await screen.findByRole("tooltip")).toBeTruthy();
 	});
 
 	it("dismisses an open tooltip when the pointer leaves the HUD", async () => {
