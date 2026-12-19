@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { createReadStream, existsSync } from "node:fs";
+import { createReadStream, createWriteStream, existsSync } from "node:fs";
 import { mkdir, rm, stat } from "node:fs/promises";
 import path from "node:path";
 import { Readable } from "node:stream";
@@ -15,8 +15,8 @@ import { renameWithRetry } from "../atomic-rename";
  * `ggml-org/whisper.cpp` on HuggingFace is a different, access-gated repo
  * and returns 401 on every file including README.md — confirmed by curl).
  * whisper.cpp bakes precision into the file, so
- * there is no runtime `--int8` flag; OpenScreen ships the q8_0 quantized
- * `small` multilingual model by default.
+ * there is no runtime `--int8` flag; OpenScreen downloads the q5_0 quantized
+ * multilingual large-v3-turbo model on demand.
  *
  * The file is verified by SHA-256 and written atomically (via .partial rename)
  * to prevent partial downloads from being treated as complete.
@@ -31,7 +31,7 @@ import { renameWithRetry } from "../atomic-rename";
 export type SttModelId = "whisper" | "silero-vad";
 
 export interface SttModelFile {
-	/** Relative path within the model directory (e.g. "ggml-small-q8_0.bin"). */
+	/** Relative path within the model directory (e.g. "ggml-large-v3-turbo-q5_0.bin"). */
 	name: string;
 	/** HuggingFace resolve URL for this file. */
 	url: string;
@@ -58,7 +58,7 @@ const MODEL_BASE = "https://huggingface.co";
 // long-standing public model-file repo that never moved when the engine's
 // GitHub org was renamed.
 const MODEL_REPO = "ggerganov/whisper.cpp";
-const MODEL_FILE = "ggml-small-q8_0.bin";
+const MODEL_FILE = "ggml-large-v3-turbo-q5_0.bin";
 // Pinned to a commit rather than `main` so `expectedSha256` is an invariant and
 // not a bet: `main` is a mutable branch pointer, and a re-upload under it would
 // now invalidate every cache in the field at once instead of merely breaking new
@@ -78,8 +78,8 @@ export const STT_MODELS: Record<SttModelId, SttModelDescriptor> = {
 			{
 				name: MODEL_FILE,
 				url: `${MODEL_BASE}/${MODEL_REPO}/resolve/${MODEL_REVISION}/${MODEL_FILE}`,
-				expectedSha256: "49C8FB02B65E6049D5FA6C04F81F53B867B5EC9540406812C643F177317F779F",
-				approximateBytes: 264_000_000,
+				expectedSha256: "394221709cd5ad1f40c46e6031ca61bce88931e6e088c188294c6d5a55ffa7e2",
+				approximateBytes: 574_041_195,
 			},
 		],
 	},
@@ -218,6 +218,9 @@ export async function sha256OfFile(filePath: string): Promise<string> {
 const MAX_ATTEMPTS = 6;
 const RETRYABLE_STATUS = new Set([408, 425, 429, 500, 502, 503, 504]);
 
+// Only transport failures and server errors can switch download hosts.
+class MirrorRequired extends Error {}
+
 function sleep(ms: number, signal?: AbortSignal): Promise<void> {
 	return new Promise((resolve, reject) => {
 		if (signal?.aborted) return reject(signal.reason);
@@ -250,40 +253,36 @@ function backoffMs(attempt: number, retryAfter: string | null): number {
 async function fetchWithRetry(
 	url: string,
 	fetcher: typeof fetch,
+	hasMirror: boolean,
 	signal?: AbortSignal,
 	waiting: (yes: boolean) => void = () => undefined,
 ): Promise<Response> {
-	let lastErr: unknown;
 	const backoff = async (ms: number) => {
 		waiting(true);
 		await sleep(ms, signal);
 		waiting(false);
 	};
-	for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
+	for (let attempt = 1; ; attempt++) {
+		let res: Response;
 		try {
-			const res = await fetcher(url, {
+			res = await fetcher(url, {
 				headers: { "user-agent": "openscreen-stt" },
 				signal,
 			});
-			if (res.ok && res.body) return res;
-			if (res.status >= 400 && res.status < 500 && !RETRYABLE_STATUS.has(res.status)) {
-				throw new Error(`Failed to download ${url}: HTTP ${res.status} ${res.statusText}`);
-			}
-			if (RETRYABLE_STATUS.has(res.status) && attempt < MAX_ATTEMPTS) {
-				await backoff(backoffMs(attempt, res.headers.get("retry-after")));
-				continue;
-			}
-			throw new Error(`Failed to download ${url}: HTTP ${res.status} ${res.statusText}`);
-		} catch (err) {
-			lastErr = err;
-			if (err instanceof Error && err.message.startsWith("Failed to download")) {
-				throw err;
-			}
-			if (signal?.aborted || attempt >= MAX_ATTEMPTS) throw signal?.reason ?? err;
+		} catch (error) {
+			if (signal?.aborted) throw signal.reason ?? error;
+			if (hasMirror) throw new MirrorRequired();
+			if (attempt >= MAX_ATTEMPTS) throw error;
 			await backoff(backoffMs(attempt, null));
+			continue;
 		}
+		if (res.ok && res.body) return res;
+		if (hasMirror && res.status >= 500) throw new MirrorRequired();
+		if (!RETRYABLE_STATUS.has(res.status) || attempt >= MAX_ATTEMPTS) {
+			throw new Error(`Failed to download ${url}: HTTP ${res.status} ${res.statusText}`);
+		}
+		await backoff(backoffMs(attempt, res.headers.get("retry-after")));
 	}
-	throw lastErr;
 }
 
 export interface DownloadOptions {
@@ -321,19 +320,48 @@ async function ensureFile(
 			// would buy nothing — the rename at the end of this function is already
 			// atomic, so there is no window to close — while costing the user their
 			// only model if the replacement never lands (offline, HF 5xx, ENOSPC)
-			// and stranding 264 MB that nothing ever cleans up.
+			// and stranding 574 MB that nothing ever cleans up.
 		}
 	}
 
 	await mkdir(path.dirname(filePath), { recursive: true });
 
-	const fetcher = options.fetcher ?? fetch;
 	const tmp = `${filePath}.partial`;
+	const mirror = fileUrl.startsWith(`${MODEL_BASE}/`)
+		? fileUrl.replace(MODEL_BASE, "https://hf-mirror.com")
+		: null;
+	try {
+		await downloadPartial(tmp, fileUrl, options, mirror !== null);
+	} catch (error) {
+		if (!mirror || options.signal?.aborted || !(error instanceof MirrorRequired)) throw error;
+		await downloadPartial(tmp, mirror, options, false);
+	}
+
+	if (expectedSha256) {
+		const actual = await sha256OfFile(tmp);
+		if (actual.toLowerCase() !== expectedSha256.toLowerCase()) {
+			// Keep the live copy and preserve the mismatch error even if Windows locks the partial.
+			await rm(tmp, { force: true }).catch(() => undefined);
+			throw new Error(
+				`SHA-256 mismatch for ${path.basename(filePath)}: expected ${expectedSha256}, got ${actual}`,
+			);
+		}
+	}
+	await renameWithRetry(tmp, filePath);
+}
+
+async function downloadPartial(
+	tmp: string,
+	fileUrl: string,
+	options: DownloadOptions,
+	hasMirror: boolean,
+): Promise<void> {
+	if (options.signal?.aborted) throw options.signal.reason;
+	const fetcher = options.fetcher ?? fetch;
 	// One controller for the caller's abort and the stall timer: a connection that
 	// stops sending leaves `pipeline` pending forever, with nothing else to end it.
 	const controller = new AbortController();
 	const onAbort = () => controller.abort(options.signal?.reason);
-	if (options.signal?.aborted) onAbort();
 	options.signal?.addEventListener("abort", onAbort, { once: true });
 	let stall: ReturnType<typeof setTimeout> | undefined;
 	const arm = (on = true) => {
@@ -345,9 +373,10 @@ async function ensureFile(
 			ms,
 		);
 	};
+	let readFailed = false;
 	try {
 		arm();
-		const res = await fetchWithRetry(fileUrl, fetcher, controller.signal, (waiting) =>
+		const res = await fetchWithRetry(fileUrl, fetcher, hasMirror, controller.signal, (waiting) =>
 			arm(!waiting),
 		);
 		let downloaded = 0;
@@ -357,35 +386,28 @@ async function ensureFile(
 			downloaded += chunk.length;
 			options.onProgress?.(downloaded);
 		});
-		const { createWriteStream } = await import("node:fs");
-		await pipeline(source, createWriteStream(tmp), { signal: controller.signal });
+		const destination = createWriteStream(tmp);
+		source.once("error", () => {
+			// Pipeline also destroys the source on disk errors. Those cannot benefit from a mirror.
+			readFailed = !destination.destroyed;
+		});
+		await pipeline(source, destination, { signal: controller.signal });
 	} catch (error) {
+		arm(false);
 		await rm(tmp, { force: true }).catch(() => undefined);
-		throw controller.signal.aborted ? (controller.signal.reason ?? error) : error;
+		if (options.signal?.aborted) throw options.signal.reason ?? error;
+		if (hasMirror && (controller.signal.aborted || readFailed)) throw new MirrorRequired();
+		if (controller.signal.aborted) throw controller.signal.reason ?? error;
+		throw error;
 	} finally {
 		arm(false);
 		options.signal?.removeEventListener("abort", onAbort);
 	}
-
-	if (expectedSha256) {
-		const actual = await sha256OfFile(tmp);
-		if (actual.toLowerCase() !== expectedSha256.toLowerCase()) {
-			// Drop the bad download and keep whatever was already on disk: when both
-			// copies mismatch, the bytes the user has been running are exactly the
-			// ones worth diagnosing. The cleanup is guarded because a Windows AV
-			// scanner still holding the handle raises EPERM/EBUSY, and that bare
-			// errno would escape in place of the mismatch message below.
-			await rm(tmp, { force: true }).catch(() => undefined);
-			throw new Error(
-				`SHA-256 mismatch for ${path.basename(filePath)}: expected ${expectedSha256}, got ${actual}`,
-			);
-		}
-	}
-	await renameWithRetry(tmp, filePath);
 }
 
 export interface EnsureModelsOptions {
 	baseDir: string;
+	signal?: AbortSignal;
 	/** Models to ensure; defaults to all (`whisper`, `silero-vad`). */
 	only?: SttModelId[];
 	onProgress?: (event: {
@@ -421,7 +443,13 @@ export async function ensureModels(opts: EnsureModelsOptions): Promise<void> {
 					totalBytes: file.approximateBytes,
 				}),
 			fetcher: opts.fetcher,
+			signal: opts.signal,
 			stallMs: MODEL_STALL_MS,
 		});
+		if (id === "whisper" && file.expectedSha256 && existsSync(filePath)) {
+			const legacy = path.join(path.dirname(filePath), "ggml-small-q8_0.bin");
+			await rm(legacy, { force: true }).catch(() => undefined);
+			await rm(`${legacy}.partial`, { force: true }).catch(() => undefined);
+		}
 	}
 }

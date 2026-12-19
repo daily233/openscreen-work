@@ -28,15 +28,14 @@ describe("modelManager", () => {
 		expect(STT_MODELS.whisper.cacheDir).toBe("whisper-ggml");
 		expect(STT_MODELS.whisper.repoId).toBe("ggerganov/whisper.cpp");
 		expect(STT_MODELS.whisper.files.length).toBe(1);
-		expect(STT_MODELS.whisper.files[0].name).toBe("ggml-small-q8_0.bin");
-		expect(STT_MODELS.whisper.files[0].expectedSha256).not.toBeNull();
-		for (const f of STT_MODELS.whisper.files) {
-			expect(f.approximateBytes).toBeGreaterThan(0);
-			expect(f.url).toContain("huggingface.co");
-			// Pinned to an immutable commit: resolving through `main` would let a
-			// re-upload invalidate every cached model in the field at once.
-			expect(f.url).toMatch(/\/resolve\/[0-9a-f]{40}\//);
-		}
+		expect(STT_MODELS.whisper.files[0].name).toBe("ggml-large-v3-turbo-q5_0.bin");
+		expect(STT_MODELS.whisper.files[0].expectedSha256).toBe(
+			"394221709cd5ad1f40c46e6031ca61bce88931e6e088c188294c6d5a55ffa7e2",
+		);
+		expect(STT_MODELS.whisper.files[0].approximateBytes).toBe(574_041_195);
+		expect(STT_MODELS.whisper.files[0].url).toBe(
+			"https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-large-v3-turbo-q5_0.bin",
+		);
 	});
 
 	it("exposes the silero-vad model descriptor with a single GGML file", () => {
@@ -56,7 +55,7 @@ describe("modelManager", () => {
 
 	it("modelPaths places the GGML file under the cache directory", () => {
 		const paths = modelPaths(dir);
-		expect(paths.whisper).toBe(path.join(dir, "whisper-ggml", "ggml-small-q8_0.bin"));
+		expect(paths.whisper).toBe(path.join(dir, "whisper-ggml", "ggml-large-v3-turbo-q5_0.bin"));
 		expect(paths["silero-vad"]).toBe(path.join(dir, "whisper-ggml", "ggml-silero-v6.2.0.bin"));
 	});
 
@@ -120,7 +119,7 @@ describe("modelManager", () => {
 			expect(fetches).toBe(1);
 			expect(await readFile(paths.whisper)).toEqual(replacement);
 			// The stale copy is displaced by the atomic rename, not quarantined
-			// beside it: a `.bad` sibling would strand 264 MB nothing ever reaps.
+			// beside it: a `.bad` sibling would strand 574 MB nothing ever reaps.
 			expect(existsSync(`${paths.whisper}.bad`)).toBe(false);
 			expect(existsSync(`${paths.whisper}.partial`)).toBe(false);
 		} finally {
@@ -135,12 +134,17 @@ describe("modelManager", () => {
 			.update("the-weights-we-asked-for")
 			.digest("hex");
 		const served = Buffer.from("truncated-or-tampered-weights");
-		const fetcher: typeof fetch = async () => new Response(served, { status: 200 });
+		let fetches = 0;
+		const fetcher: typeof fetch = async () => {
+			fetches++;
+			return new Response(served);
+		};
 
 		try {
 			await expect(ensureModels({ baseDir: dir, only: ["whisper"], fetcher })).rejects.toThrow(
 				/SHA-256 mismatch/,
 			);
+			expect(fetches).toBe(1);
 			expect(existsSync(paths.whisper)).toBe(false);
 			expect(existsSync(`${paths.whisper}.partial`)).toBe(false);
 		} finally {
@@ -208,10 +212,62 @@ describe("modelManager", () => {
 			const s = await stat(paths.whisper);
 			expect(s.size).toBeGreaterThan(0);
 			expect(progressCalls.length).toBeGreaterThanOrEqual(1);
-			expect(progressCalls[0].file).toBe("ggml-small-q8_0.bin");
+			expect(progressCalls[0].file).toBe("ggml-large-v3-turbo-q5_0.bin");
 		} finally {
 			STT_MODELS.whisper.files[0].expectedSha256 = originalSha;
 		}
+	});
+
+	it("uses the pinned mirror after network failure and cleans up only after verification", async () => {
+		const file = STT_MODELS.whisper.files[0];
+		const originalSha = file.expectedSha256;
+		const target = modelPaths(dir).whisper;
+		const legacy = path.join(path.dirname(target), "ggml-small-q8_0.bin");
+		await mkdir(path.dirname(target), { recursive: true });
+		await writeFile(legacy, "old");
+		await writeFile(`${legacy}.partial`, "partial");
+		const urls: string[] = [];
+		let body = "corrupt";
+		const fetcher: typeof fetch = async (input) => {
+			urls.push(String(input));
+			if (String(input) === file.url) throw new TypeError("fetch failed");
+			return new Response(body);
+		};
+		const ensure = () => ensureModels({ baseDir: dir, only: ["whisper"], fetcher });
+		file.expectedSha256 = createHash("sha256").update("verified").digest("hex");
+		try {
+			await expect(ensure()).rejects.toThrow(/SHA-256 mismatch/);
+			expect(urls).toEqual([file.url, file.url.replace("huggingface.co", "hf-mirror.com")]);
+			expect(existsSync(target)).toBe(false);
+			expect(existsSync(legacy)).toBe(true);
+			expect(existsSync(`${legacy}.partial`)).toBe(true);
+
+			body = "verified";
+			await ensure();
+			expect(await readFile(target, "utf8")).toBe(body);
+			expect(existsSync(legacy)).toBe(false);
+			expect(existsSync(`${legacy}.partial`)).toBe(false);
+		} finally {
+			file.expectedSha256 = originalSha;
+		}
+	});
+
+	it("does not contact the mirror after caller cancellation", async () => {
+		const controller = new AbortController();
+		let fetches = 0;
+		await expect(
+			ensureModels({
+				baseDir: dir,
+				only: ["whisper"],
+				signal: controller.signal,
+				fetcher: async () => {
+					fetches++;
+					controller.abort(new Error("cancelled"));
+					throw new TypeError("fetch failed");
+				},
+			}),
+		).rejects.toThrow("cancelled");
+		expect(fetches).toBe(1);
 	});
 
 	it("ensureModels surfaces 4xx errors immediately instead of retrying", async () => {

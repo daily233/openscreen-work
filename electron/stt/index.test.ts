@@ -43,7 +43,7 @@ vi.mock("./modelManager", () => ({
 	cachedAligner: vi.fn(async () => null),
 	alignerPath: vi.fn((base: string, language: string): string | null => `${base}/${language}.gguf`),
 	modelPaths: (base: string) => ({
-		whisper: `${base}/whisper-ggml/ggml-small-q8_0.bin`,
+		whisper: `${base}/whisper-ggml/ggml-large-v3-turbo-q5_0.bin`,
 	}),
 }));
 
@@ -479,7 +479,7 @@ describe("SttManager", () => {
 	});
 
 	it("retries setup after a failed one instead of caching the rejection", async () => {
-		// First run downloads a 264 MB model. Caching a rejected `prepare()` meant
+		// First run downloads a 574 MB model. Caching a rejected `prepare()` meant
 		// one dropped connection failed every later transcription in the session —
 		// including the retry the editor offers — until the app was restarted.
 		const { ensureModels } = await import("./modelManager");
