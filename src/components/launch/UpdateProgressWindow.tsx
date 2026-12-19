@@ -1,6 +1,6 @@
 import "./UpdateProgressWindow.css";
 import { X } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { UpdateProgressState } from "../../../electron/background-update";
 import openscreenMark from "../../assets/openscreen-mark.png";
 import { useI18n } from "../../contexts/I18nContext";
@@ -29,6 +29,11 @@ export function UpdateProgressWindow() {
 			unsubscribe();
 		};
 	}, []);
+	const logsRef = useRef<HTMLDivElement>(null);
+	useEffect(() => {
+		const box = logsRef.current;
+		if (state?.logs?.length && box) box.scrollTop = box.scrollHeight;
+	}, [state?.logs]);
 	if (!state) return null;
 
 	const t = (cn: string, tw: string, en: string) =>
@@ -96,7 +101,12 @@ export function UpdateProgressWindow() {
 				) : (
 					<>
 						<div className="up-track">
-							<div style={{ width: percent < 0 ? "100%" : `${percent}%` }} />
+							<div
+								className="up-bar"
+								style={
+									percent < 0 ? undefined : { width: `${Math.max(2, Math.min(100, percent))}%` }
+								}
+							/>
 						</div>
 						<footer>
 							<span>{total ? `${bytes(transferred)} / ${bytes(total)}` : "—"}</span>
@@ -104,6 +114,14 @@ export function UpdateProgressWindow() {
 						</footer>
 					</>
 				)}
+				<div className="up-logs" ref={logsRef} role="log">
+					{state.logs?.length
+						? state.logs.map((line, index) => (
+								// biome-ignore lint/suspicious/noArrayIndexKey: retries can repeat a timestamped line
+								<div key={index}>{line}</div>
+							))
+						: label}
+				</div>
 			</section>
 		</main>
 	);

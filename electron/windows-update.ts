@@ -20,7 +20,7 @@ export function assertWindowsUpdateIdle(): void {
 export async function installWindowsUpdate(
 	downloadInstaller: () => Promise<string[]>,
 	canInstall: () => boolean = () => true,
-): Promise<void> {
+): Promise<boolean> {
 	assertWindowsUpdateIdle();
 	updatePending = true;
 	let handedOver = false;
@@ -29,29 +29,30 @@ export async function installWindowsUpdate(
 		const [installerPath] = await downloadInstaller();
 		if (!installerPath) throw new Error("No downloaded Windows update installer");
 		// No await between this late readiness check and disabling the current windows.
-		if (!canInstall()) return;
+		if (!canInstall()) return false;
 		// Pin the confirmed machine copy even if an HKCU install appears during UAC.
 		const args = [installerPath, "--updated", "/S", "--force-run", "/allusers"];
 		handedOver = await elevateInstaller(args);
+		return handedOver;
 	} finally {
 		// An accepted handoff remains pending through asynchronous before-quit cleanup.
 		if (!handedOver) updatePending = false;
 	}
 }
 
-export async function runWindowsHandoff(args: string[]): Promise<boolean> {
+export async function runWindowsHandoff(args: string[], env?: NodeJS.ProcessEnv): Promise<boolean> {
 	assertWindowsUpdateIdle();
 	updatePending = true;
 	let handedOver = false;
 	try {
-		handedOver = await elevateInstaller(args);
+		handedOver = await elevateInstaller(args, env);
 		return handedOver;
 	} finally {
 		if (!handedOver) updatePending = false;
 	}
 }
 
-async function elevateInstaller(args: string[]): Promise<boolean> {
+async function elevateInstaller(args: string[], env?: NodeJS.ProcessEnv): Promise<boolean> {
 	const windows = BrowserWindow.getAllWindows().map((window) => ({
 		window,
 		enabled: window.isEnabled(),
@@ -68,6 +69,7 @@ async function elevateInstaller(args: string[]): Promise<boolean> {
 				detached: true,
 				stdio: ["ignore", "ignore", "pipe"],
 				windowsHide: true,
+				...(env ? { env } : {}),
 			});
 			let stderr = "";
 			child.stderr.setEncoding("utf8");

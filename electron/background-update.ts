@@ -10,6 +10,7 @@ export interface UpdateProgressState {
 	transferred: number;
 	total: number;
 	bytesPerSecond: number;
+	logs?: string[];
 	message?: string;
 	error?: string;
 }

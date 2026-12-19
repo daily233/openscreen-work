@@ -199,6 +199,7 @@ export async function downloadHotUpdate(
 	preferredMirror: number,
 	onProgress?: (progress: HotUpdateProgress) => void,
 	onPhase?: (phase: "downloading" | "verifying") => void,
+	onLog?: (message: string) => void,
 ): Promise<StagedHotUpdate> {
 	if (!parseHotUpdateManifest(manifest)) throw new Error("Invalid hot update");
 	const { version, asarFile, gzSize, gzSha256, asarSize, asarSha256 } = manifest;
@@ -213,22 +214,31 @@ export async function downloadHotUpdate(
 	for (const index of sources) {
 		try {
 			onPhase?.("downloading");
+			onLog?.(index === 0 ? "正在连接 GitHub 官方源…" : `正在连接加速镜像 #${index}…`);
 			const response = await fetchAsset(asarFile, token, index, AbortSignal.timeout(60000));
+			onLog?.(`开始下载 ${asarFile} (${(gzSize / 1048576).toFixed(1)} MB)…`);
 			if (!response.body) throw new Error("Missing update body");
 			const body = response.body as unknown as AsyncIterable<Uint8Array>;
 			await pipeline(limited(body, gzSize, onProgress), createWriteStream(gzip, { flags: "wx" }));
 			onPhase?.("verifying");
+			onLog?.("下载完成，正在校验压缩包 SHA-256…");
 			await verify(gzip, gzSha256);
+			onLog?.(`压缩包校验通过，正在解压核心包 (${(asarSize / 1048576).toFixed(1)} MB)…`);
 			await pipeline(
 				createReadStream(gzip),
 				createGunzip(),
 				(source: AsyncIterable<Buffer>) => limited(source, asarSize),
 				createWriteStream(stagingAsarPath, { flags: "wx" }),
 			);
+			onLog?.("解压完成，正在校验核心包 SHA-256…");
 			await verify(stagingAsarPath, asarSha256);
+			onLog?.("热更新包校验通过，准备替换核心包");
 			return { version, stagingAsarPath, asarSha256 };
 		} catch (error) {
 			failure = error;
+			onLog?.(
+				`当前源下载失败：${error instanceof Error ? error.message : String(error)}，尝试备用源…`,
+			);
 			await rm(stagingAsarPath, { force: true });
 		} finally {
 			await rm(gzip, { force: true });
@@ -237,7 +247,7 @@ export async function downloadHotUpdate(
 	throw failure;
 }
 
-export function buildHotApplyPowerShellScript(opts: {
+export function buildHotApplyNodeScript(opts: {
 	pid: number;
 	stagingAsar: string;
 	targetAsar: string;
@@ -245,53 +255,100 @@ export function buildHotApplyPowerShellScript(opts: {
 	elevated: boolean;
 	asarSha256?: string;
 }): string {
-	const quote = (value: string) => `'${value.replace(/'/g, "''")}'`;
-	const launch = opts.elevated
-		? 'Start-Process -FilePath "$env:WINDIR\\explorer.exe" -ArgumentList @($exePath)'
-		: "Start-Process -FilePath $exePath";
-	return `$ErrorActionPreference = 'Stop'
-$parentId = ${opts.pid}
-$stagingAsar = ${quote(opts.stagingAsar)}
-$targetAsar = ${quote(opts.targetAsar)}
-$exePath = ${quote(opts.exePath)}
-$expected = ${quote(opts.asarSha256 ?? "")}
-$new = "$targetAsar.new"
-$bak = "$targetAsar.bak"
-$timer = [Diagnostics.Stopwatch]::StartNew()
-while (Get-Process -Id $parentId -ErrorAction SilentlyContinue) {
-	if ($timer.Elapsed.TotalSeconds -ge 20) { exit 1 }
-	Start-Sleep -Milliseconds 120
+	return String.raw`process.noAsar = true;
+const fs = require("node:fs");
+const crypto = require("node:crypto");
+const { spawn } = require("node:child_process");
+const path = require("node:path");
+const {
+	pid: parentId, stagingAsar, targetAsar, exePath, elevated, asarSha256,
+} = ${JSON.stringify(opts)};
+const newPath = targetAsar + ".new";
+const bakPath = targetAsar + ".bak";
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+function remove(file) {
+	try {
+		fs.rmSync(file, { force: true });
+	} catch {}
 }
-Start-Sleep -Milliseconds 250
-try {
-	[IO.File]::Copy($stagingAsar, $new, $true)
-	if ($expected -and (Get-FileHash -LiteralPath $new -Algorithm SHA256).Hash -ne $expected) {
-		throw 'Invalid staged update'
-	}
-	for ($i = 0; $i -lt 25; $i++) {
+
+function logError(err) {
+	try {
+		fs.writeFileSync(
+			path.join(path.dirname(stagingAsar), "last-error.log"),
+			String(err && err.stack ? err.stack : err),
+		);
+	} catch {}
+}
+
+async function apply() {
+	const deadline = Date.now() + 30000;
+	while (true) {
 		try {
-			[IO.File]::Replace($new, $targetAsar, $bak)
-			break
-		} catch {
-			if (![IO.File]::Exists($targetAsar) -and [IO.File]::Exists($bak)) {
-				[IO.File]::Move($bak, $targetAsar)
+			process.kill(parentId, 0);
+		} catch (err) {
+			if (err.code === "ESRCH") break;
+		}
+		const remaining = deadline - Date.now();
+		if (remaining <= 0) {
+			logError("Timed out waiting for parent process to exit after 30 seconds");
+			process.exit(1);
+		}
+		await sleep(Math.min(120, remaining));
+	}
+	await sleep(250);
+
+	try {
+		fs.copyFileSync(stagingAsar, newPath);
+		if (asarSha256) {
+			const hash = crypto.createHash("sha256").update(fs.readFileSync(newPath)).digest("hex");
+			if (hash !== asarSha256.toLowerCase()) throw new Error("Invalid staged update");
+		}
+		for (let attempt = 0; attempt < 25; attempt++) {
+			try {
+				remove(bakPath);
+				fs.renameSync(targetAsar, bakPath);
+				fs.renameSync(newPath, targetAsar);
+				remove(bakPath);
+				break;
+			} catch (err) {
+				if (!fs.existsSync(targetAsar) && fs.existsSync(bakPath)) {
+					fs.renameSync(bakPath, targetAsar);
+				}
+				if (attempt === 24) throw err;
+				await sleep(200);
 			}
-			if ($i -eq 24) { throw }
-			Start-Sleep -Milliseconds 200
+		}
+	} catch (err) {
+		logError(err);
+	} finally {
+		remove(newPath);
+		remove(stagingAsar);
+		remove(__filename);
+		const relaunchEnv = { ...process.env };
+		delete relaunchEnv.ELECTRON_RUN_AS_NODE;
+		const options = { detached: true, stdio: "ignore", env: relaunchEnv };
+		if (elevated) {
+			const explorer = path.join(process.env.WINDIR || "C:\\Windows", "explorer.exe");
+			spawn(explorer, [exePath], options).unref();
+		} else {
+			spawn(exePath, [], options).unref();
 		}
 	}
-	Remove-Item -LiteralPath $bak -Force -ErrorAction SilentlyContinue
-} finally {
-	Remove-Item -LiteralPath $new, $stagingAsar -Force -ErrorAction SilentlyContinue
-	${launch}
-}`;
+}
+
+apply();
+`;
 }
 
 export async function applyStagedHotUpdate(
 	staged: StagedHotUpdate,
 	canInstall: () => boolean,
+	onLog?: (message: string) => void,
 ): Promise<boolean> {
 	const { stagingAsarPath, version, asarSha256 } = staged;
+	onLog?.("正在二次校验暂存更新包…");
 	await verify(stagingAsarPath, asarSha256);
 	const probe = path.join(process.resourcesPath, `.hot-update-probe-${process.pid}`);
 	let elevated = false;
@@ -301,7 +358,7 @@ export async function applyStagedHotUpdate(
 	} catch {
 		elevated = true;
 	}
-	const script = buildHotApplyPowerShellScript({
+	const script = buildHotApplyNodeScript({
 		pid: process.pid,
 		stagingAsar: stagingAsarPath,
 		targetAsar: path.join(process.resourcesPath, "app.asar"),
@@ -309,18 +366,22 @@ export async function applyStagedHotUpdate(
 		elevated,
 		asarSha256,
 	});
-	const file = path.join(path.dirname(stagingAsarPath), `apply-${version}.ps1`);
+	const file = path.join(path.dirname(stagingAsarPath), `apply-${version}.cjs`);
 	await rm(file, { force: true });
-	await writeFile(file, "\uFEFF" + script, { flag: "wx" });
-	const policy = ["-NoProfile", "-ExecutionPolicy", "Bypass"];
-	const args = [...policy, "-WindowStyle", "Hidden", "-File", file];
+	onLog?.("正在生成热更新替换脚本…");
+	await writeFile(file, script, { flag: "wx", encoding: "utf8" });
+	const nodeEnv = { ...process.env, ELECTRON_RUN_AS_NODE: "1" };
 	if (!canInstall()) return false;
-	if (elevated) return runWindowsHandoff(["powershell.exe", ...args]);
+	onLog?.(
+		elevated ? "需要管理员权限，正在请求授权并交接更新…" : "已启动后台热更新进程，正在退出并重启…",
+	);
+	if (elevated) return runWindowsHandoff([process.execPath, file], nodeEnv);
 	await new Promise<void>((resolve, reject) => {
-		const child = spawn("powershell.exe", args, {
+		const child = spawn(process.execPath, [file], {
 			detached: true,
 			stdio: "ignore",
 			windowsHide: true,
+			env: nodeEnv,
 		});
 		child.once("error", reject);
 		child.once("spawn", () => {
