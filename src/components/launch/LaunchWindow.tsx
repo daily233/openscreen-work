@@ -89,6 +89,7 @@ const AVAILABLE_LOCALES = getAvailableLocales();
 
 // Used only when the renderer can't see a real display (tests, headless).
 const FALLBACK_SCREEN_HEIGHT = 1080;
+const WINDOWS_BELOW_RESERVE = HUD_MODAL_MAX_HEIGHT + HUD_EDGE_SLACK;
 
 /**
  * Work-area height of the display, which is what the HUD's vertical budget is
@@ -495,7 +496,8 @@ export function LaunchWindow() {
 	const isPopoverOpen = sourceOpen || isLanguageMenuOpen || isDeviceSettingsOpen;
 	const windowsHud = getPlatform() === "win32";
 	// Reserve both directions before opening a panel. Only the bar is clamped by main.
-	const below = windowsHud && !isVertical ? HUD_MODAL_MAX_HEIGHT + HUD_EDGE_SLACK : 0;
+	const below = windowsHud && !isVertical ? WINDOWS_BELOW_RESERVE : 0;
+	const barBottomPxRef = useRef<number | null>(null);
 	const controlsLocked = recording || saving || recordArmed;
 	const audioLocked = saving || (recordArmed && !recording);
 
@@ -741,11 +743,12 @@ export function LaunchWindow() {
 	useLayoutEffect(() => {
 		const anchor = hudAnchorRef.current;
 		if (!anchor) return;
-		anchor.style.setProperty("--hud-bar-bottom", `${HUD_BAR_BOTTOM + below}px`);
+		const bottom = windowsHud ? (barBottomPxRef.current ?? HUD_BAR_BOTTOM + below) : HUD_BAR_BOTTOM;
+		anchor.style.setProperty("--hud-bar-bottom", `${bottom}px`);
 		anchor.style.setProperty("--hud-popover-gap", `${HUD_POPOVER_GAP}px`);
 		anchor.style.setProperty("--hud-stack-gap", `${HUD_STACK_GAP}px`);
 		anchor.style.setProperty("--hud-bar-max-h", hudBarMaxHeightCss());
-	}, [below]);
+	}, [below, windowsHud]);
 
 	const previousTake = useRef(takeUiStarted);
 	const measureHudSize = useCallback(
@@ -795,10 +798,18 @@ export function LaunchWindow() {
 			});
 
 			if (windowsHud) {
+				// Both layouts live in one HWND. Reserve the vertical bar on either side
+				// of the horizontal bar's pivot, even before the first orientation change.
+				const sidePopoverWidth = 52 + 2 * 480;
+				const belowReserve = WINDOWS_BELOW_RESERVE;
+				const verticalBar = Math.min(580, computeHudBarMaxHeight(availableHeight));
+				const modal = computeHudModalMaxHeight(52, availableHeight);
+				const horizontalRequiredHeight =
+					modal + HUD_POPOVER_GAP + HUD_EDGE_SLACK + 52 + HUD_BAR_BOTTOM + belowReserve;
+				const verticalRequiredHeight = verticalBar + HUD_BAR_BOTTOM + belowReserve;
 				for (const size of [required, granted]) {
-					size.height += below;
-					// The 448px source grid and its margins must fit on either side.
-					if (isVertical) size.width = Math.max(size.width, Math.ceil(barWidth) + 2 * 480);
+					size.width = Math.max(size.width, sidePopoverWidth);
+					size.height = Math.max(horizontalRequiredHeight, verticalRequiredHeight);
 				}
 			}
 
@@ -808,8 +819,6 @@ export function LaunchWindow() {
 				granted.width = Math.max(granted.width, allocated.width);
 				granted.height = Math.max(granted.height, allocated.height);
 			}
-			// A different orientation is a different shape entirely (wide-short vs
-			// narrow-tall), so the previous allocation says nothing useful.
 			const orientationChanged = allocated.orientation !== trayLayout;
 			// Grow the moment the content stops fitting. Shrink only once the content
 			// has fallen a whole reserve below what was granted — that asymmetry is the
@@ -818,7 +827,7 @@ export function LaunchWindow() {
 			// while a one-off bad reading (an unstyled first paint in dev, say) can't
 			// leave the overlay permanently oversized.
 			const needsResize =
-				orientationChanged ||
+				(!windowsHud && orientationChanged) ||
 				required.width > allocated.width ||
 				required.height > allocated.height ||
 				granted.width + HUD_GROWTH_RESERVE < allocated.width ||
@@ -848,7 +857,13 @@ export function LaunchWindow() {
 				: stackRect.width || barWidth;
 			// Toasts sit above the stack, and they are just as visible: a toast pushed off the top
 			// of the screen is an error nobody reads.
-			setHudToastBottom(computeHudToastBottom(stackHeight) + below);
+			const effectiveBottom =
+				windowsHud && barBottomPxRef.current !== null
+					? barBottomPxRef.current
+					: HUD_BAR_BOTTOM + below;
+			setHudToastBottom(
+				computeHudToastBottom(stackHeight) + Math.max(0, effectiveBottom - HUD_BAR_BOTTOM),
+			);
 			const visible = addHudToastsToStack(
 				{ width: stackWidth, height: stackHeight },
 				hudToastsHeightRef.current,
@@ -861,7 +876,7 @@ export function LaunchWindow() {
 			}
 			const contentFor = (size: { width: number; height: number }) => ({
 				x: (size.width - visible.width) / 2,
-				y: size.height - below - HUD_BAR_BOTTOM - visible.height,
+				y: size.height - effectiveBottom - visible.height,
 				width: visible.width,
 				height: visible.height,
 			});
@@ -880,6 +895,13 @@ export function LaunchWindow() {
 					last.height !== currentContent.height ||
 					Math.abs(last.x - currentContent.x) >= 1 ||
 					Math.abs(last.y - currentContent.y) >= 1;
+				if (windowsHud && orientationChanged) {
+					// Reduced motion skips the spring and its cleanup.
+					allocated.orientation = trayLayout;
+					lastSentHudContentRef.current = currentContent;
+					window.electronAPI.setHudOverlayContent(currentContent, true);
+					return;
+				}
 				if (!contentChanged) return;
 				// No resize, but the stack changed inside the reserve (the bar grew, a
 				// popover opened), and the main process must keep it on screen.
@@ -1560,12 +1582,16 @@ export function LaunchWindow() {
 			!bar.animate ||
 			window.matchMedia?.("(prefers-reduced-motion: reduce)").matches
 		) {
+			if (windowsHud && bar) {
+				const rect = bar.getBoundingClientRect();
+				const bottom = isVertical && rect.top >= 320 ? rect.top + 52 : rect.bottom;
+				barBottomPxRef.current = Math.max(HUD_BAR_BOTTOM, Math.round(window.innerHeight - bottom));
+			}
 			flip();
 			return;
 		}
 
 		const rect = bar.getBoundingClientRect();
-		const viewportRect = hudViewportRect(rect);
 		const { width: heroW, height: heroH } = button.getBoundingClientRect();
 
 		cancelSpring.current?.();
@@ -1582,33 +1608,18 @@ export function LaunchWindow() {
 			anchor.style.flexDirection = "";
 			morphFreezeRef.current = false;
 			hudResizeObserverRef.current?.observe(bar);
-			latestMeasure.current(hudViewportRect(bar.getBoundingClientRect()));
+			latestMeasure.current(windowsHud ? undefined : hudViewportRect(bar.getBoundingClientRect()));
 		};
 		const roomBelow = isVertical
 			? 0
 			: await window.electronAPI.getHudOverlayRoomBelow().catch(() => 0);
-		const topAnchored = isVertical || roomBelow - rect.top >= 680;
+		const vertFitBelow = roomBelow - rect.top >= 600 && window.innerHeight - rect.top >= 580;
+		const topAnchored = windowsHud
+			? isVertical
+				? rect.top >= 320
+				: vertFitBelow
+			: isVertical || roomBelow - rect.top >= 680;
 		if (cancelled) return;
-		const needW = Math.max(window.innerWidth, 760);
-		const needH = topAnchored
-			? Math.max(window.innerHeight, Math.ceil(rect.top + 700))
-			: Math.max(window.innerHeight, 760);
-		if (windowsHud && (needW > window.innerWidth || needH > window.innerHeight)) {
-			const tempContent = {
-				x: (needW - rect.width) / 2,
-				y: topAnchored ? Math.max(40, Math.round(rect.top)) : needH - 40 - Math.round(rect.height),
-				width: rect.width,
-				height: rect.height,
-			};
-			await resizeHud(needW, needH, tempContent, viewportRect, () => {
-				if (cancelled) return;
-				anchor.style.bottom = "auto";
-				anchor.style.top = `${tempContent.y}px`;
-				anchor.style.flexDirection = "column";
-			});
-			if (cancelled) return;
-		}
-
 		const curRect = bar.getBoundingClientRect();
 		anchor.style.bottom = topAnchored ? "auto" : `${window.innerHeight - curRect.bottom}px`;
 		anchor.style.top = topAnchored ? `${curRect.top}px` : "auto";
@@ -1661,7 +1672,8 @@ export function LaunchWindow() {
 			bar.style.height = "";
 			delete bar.dataset.orienting;
 			bar.style.justifyContent = "";
-			const settledViewport = hudViewportRect(bar.getBoundingClientRect());
+			const settled = bar.getBoundingClientRect();
+			const settledViewport = hudViewportRect(settled);
 			const unpin = () => {
 				if (cancelOrientation.current !== unpin) return;
 				cancelOrientation.current = undefined;
@@ -1672,6 +1684,20 @@ export function LaunchWindow() {
 				if (hudBarRef.current) hudResizeObserverRef.current?.observe(hudBarRef.current);
 			};
 			cancelOrientation.current = unpin;
+			if (complete && windowsHud) {
+				const nextBottom = Math.max(
+					HUD_BAR_BOTTOM,
+					Math.round(window.innerHeight - settled.bottom),
+				);
+				barBottomPxRef.current = nextBottom;
+				anchor.style.setProperty("--hud-bar-bottom", `${nextBottom}px`);
+				unpin();
+				hudAllocatedSizeRef.current.orientation = nextLayout;
+				lastSentHudContentRef.current = settledViewport;
+				window.electronAPI.setHudOverlayContent(settledViewport, true);
+				latestMeasure.current();
+				return;
+			}
 			if (!complete || !latestMeasure.current(settledViewport, unpin)) unpin();
 		};
 		cancelOrientation.current = () => cleanup(false);

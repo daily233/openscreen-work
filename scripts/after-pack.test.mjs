@@ -11,11 +11,40 @@ import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
 const require = createRequire(import.meta.url);
-const afterPack = require("./after-pack.cjs").default;
+const { default: afterPack, computeWindowsRuntimeHash } = require("./after-pack.cjs");
 
 const dirs = [];
 afterEach(() => {
 	for (const dir of dirs.splice(0)) fs.rmSync(dir, { recursive: true, force: true });
+});
+
+it("fingerprints Windows runtime sources independently of app and build outputs", () => {
+	const { appOutDir: root } = context("win32");
+	const write = (file, data) => {
+		const dest = path.join(root, file);
+		fs.mkdirSync(path.dirname(dest), { recursive: true });
+		fs.writeFileSync(dest, data);
+	};
+	const pkg = (version, electron) =>
+		write("package.json", JSON.stringify({ version, devDependencies: { electron } }));
+	const hash = () => computeWindowsRuntimeHash(root);
+	pkg("1", "35");
+	write("crates/snip-gdi.rs", "fn main() {}\n");
+	const initial = hash();
+	expect(initial).toMatch(/^[a-f0-9]{64}$/);
+	expect(hash()).toBe(initial);
+
+	pkg("2", "35");
+	write("src/app.ts", "changed");
+	write("crates/target/helper.exe", "timestamp");
+	write("electron/native/build/addon.node", "timestamp");
+	write("crates/snip-gdi.rs", "fn main() {}\r\n");
+	expect(hash()).toBe(initial);
+	write("crates/snip-gdi.rs", "fn main() { run() }\n");
+	const changed = hash();
+	expect(changed).not.toBe(initial);
+	pkg("2", "36");
+	expect(hash()).not.toBe(changed);
 });
 
 function context(electronPlatformName) {

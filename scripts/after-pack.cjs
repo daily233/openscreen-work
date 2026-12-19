@@ -16,30 +16,60 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { gzipSync } = require("node:zlib");
 
+// Hash source inputs, since PE and Python build timestamps vary between CI runs.
+function computeWindowsRuntimeHash(repoRoot) {
+	const read = (rel) => fs.readFileSync(path.join(repoRoot, rel));
+	const { electron } = JSON.parse(read("package.json").toString("utf8")).devDependencies;
+	const files = [
+		"electron-builder.json5",
+		"THIRD-PARTY-NOTICES.md",
+		"LICENSE",
+		"icons/icons/win/icon.ico",
+		"scripts/snip-worker.py",
+		"scripts/stage-snip-ocr.ps1",
+		"scripts/stage-whisper-stt.sh",
+		"scripts/stage-vcomp-runtime.mjs",
+		"scripts/build-windows-compositor-addon.mjs",
+		"scripts/build-windows-wgc-helper.mjs",
+		"scripts/fetch-ffmpeg.mjs",
+		"scripts/fetch-onnxruntime.mjs",
+	].filter((rel) => fs.statSync(path.join(repoRoot, rel), { throwIfNoEntry: false })?.isFile());
+
+	function walk(dir, exclude = []) {
+		const root = path.join(repoRoot, dir);
+		if (!fs.existsSync(root)) return;
+		for (const entry of fs.readdirSync(root, { withFileTypes: true })) {
+			const rel = `${dir}/${entry.name}`;
+			if (entry.isFile()) files.push(rel);
+			else if (entry.isDirectory() && !exclude.includes(entry.name)) walk(rel, exclude);
+		}
+	}
+	walk("crates", ["target", ".git"]);
+	walk("electron/native", ["bin", "target", "build", "node_modules"]);
+	for (const dir of ["wallpapers", "cursors", "mediapipe", "fonts"]) walk(`public/${dir}`);
+
+	const text = /\.(rs|ts|js|mjs|cjs|py|ps1|sh|json5?|toml|lock|md|cpp|h|c)$/i;
+	const hash = createHash("sha256").update(`electron:${electron}\n`);
+	for (const rel of files.sort()) {
+		const bytes = read(rel);
+		const data = text.test(rel)
+			? Buffer.from(bytes.toString("utf8").replace(/\r\n/g, "\n"))
+			: bytes;
+		hash.update(`${rel}:${data.length}:`).update(data);
+	}
+	return hash.digest("hex");
+}
+
+exports.computeWindowsRuntimeHash = computeWindowsRuntimeHash;
+
 function packHotUpdate(context) {
 	const { packager, outDir } = context;
 	const version = packager.appInfo.version;
 	if (!version) throw new Error("Missing app version");
 	const resources = packager.getResourcesDir(context.appOutDir);
 	const { electron } = require("../package.json").devDependencies;
-	const skip = new Set(["app.asar", "app-update.yml", "runtime-fingerprint.json"]);
-	const files = [];
-	function walk(dir) {
-		for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-			const file = path.join(dir, entry.name);
-			const rel = path.relative(resources, file).split(path.sep).join("/");
-			if (entry.isDirectory()) walk(file);
-			else if (entry.isFile() && !skip.has(rel)) files.push(rel);
-		}
-	}
-	walk(resources);
+	const runtimeHash = computeWindowsRuntimeHash(path.resolve(__dirname, ".."));
 	const sha = (data) => createHash("sha256").update(data).digest("hex");
-	const hash = createHash("sha256").update(`electron:${electron}\n`);
-	for (const rel of files.sort()) {
-		const data = fs.readFileSync(path.join(resources, rel));
-		hash.update(`${rel}:${data.length}:${sha(data)}\n`);
-	}
-	const runtimeHash = hash.digest("hex");
 	fs.writeFileSync(
 		path.join(resources, "runtime-fingerprint.json"),
 		JSON.stringify({ runtimeHash, electron }, null, 2),

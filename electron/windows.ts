@@ -535,12 +535,27 @@ ipcMain.handle?.("hud-overlay-room-below", () => {
 
 // The visible stack changed without a resize: the bar grew into its reserve, or a
 // popover or notice opened above it. Re-clamp so none of it is left off screen.
-ipcMain.on("hud-overlay-content", (_event, content: unknown) => {
+ipcMain.on("hud-overlay-content", (_event, content: unknown, updateHome?: boolean) => {
 	const nextContent = HUD_CLAMPS_CONTENT ? parseHudContentRect(content) : null;
 	if (!nextContent) return;
 	hudContentRect = nextContent;
-	reclampHud();
-	if (hudOverlayWindow) reassertAlwaysOnTop(hudOverlayWindow);
+	const win = hudOverlayWindow;
+	if (!win || win.isDestroyed()) return;
+	if (updateHome === true) {
+		const bounds = hudBounds(win);
+		const workArea = hudWorkAreaFor(bounds);
+		hudBarHome = hudBarAnchor(bounds, nextContent);
+		const edge = hudDockEdge(hudContentScreenRect(bounds, nextContent), workArea);
+		if (edge !== hudEdge) {
+			hudEdge = edge;
+			win.webContents.send("hud-overlay-dock", edge);
+		}
+		const clamped = clampHudBoundsToWorkArea(bounds, nextContent, workArea);
+		if (!sameRect(clamped, bounds)) win.setBounds(clamped, false);
+	} else {
+		reclampHud();
+	}
+	reassertAlwaysOnTop(win);
 });
 
 /**
