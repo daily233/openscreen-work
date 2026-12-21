@@ -139,19 +139,12 @@ if (extraOnDisk.length > 0) {
 	hasErrors = true;
 }
 
-// Packaging requirements differ across distribution channels:
-// - Microsoft Store (AppX) requires BCP-47 tags (en-US, fr-FR)
-// - Chromium pak files use bare tags for ja/ko (ja.pak, ko.pak) and hyphens (zh-CN, pt-BR)
-// - macOS .lproj folders require underscore variants (zh_CN, pt_BR, zh_TW)
+// AppX uses BCP-47 tags. Electron needs ja.pak and both Chinese tag variants.
 // Any locale not in this table defaults to its bare tag for both channels.
 const LOCALE_PACKAGING_OVERRIDES = {
 	en: { appx: "en-US", electron: ["en-US"] },
-	fr: { appx: "fr-FR", electron: ["fr"] },
 	"ja-JP": { appx: "ja-JP", electron: ["ja"] },
-	"ko-KR": { appx: "ko-KR", electron: ["ko"] },
-	"pt-BR": { appx: "pt-BR", electron: ["pt-BR", "pt_BR"] },
 	"zh-CN": { appx: "zh-CN", electron: ["zh-CN", "zh_CN"] },
-	"zh-TW": { appx: "zh-TW", electron: ["zh-TW", "zh_TW"] },
 };
 
 function getPackagingTags(locale) {

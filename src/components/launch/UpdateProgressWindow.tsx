@@ -57,28 +57,32 @@ export function UpdateProgressWindow() {
 	}, [state?.logs]);
 	if (!state) return null;
 
-	const t = (cn: string, tw: string, en: string) =>
-		locale === "zh-CN" ? cn : locale === "zh-TW" ? tw : en;
+	const t = (cn: string, ja: string, en: string) =>
+		locale === "zh-CN" ? cn : locale === "ja-JP" ? ja : en;
 	const { phase, percent, bytesPerSecond, transferred, total } = state;
 	const hot = state.mode === "hot";
 	const failed = phase === "error";
-	const title = t("正在更新 OpenScreen", "正在更新 OpenScreen", "Updating OpenScreen");
-	const close = t("关闭", "關閉", "Close");
+	const title = t("正在更新 OpenScreen", "OpenScreen を更新中", "Updating OpenScreen");
+	const close = t("关闭", "閉じる", "Close");
 	const dismiss = () => void window.electronAPI.closeUpdateProgressWindow();
 	const status = {
-		checking: t("正在检查更新包…", "正在檢查更新套件…", "Checking update package…"),
+		checking: t("正在检查更新包…", "更新パッケージを確認中…", "Checking update package…"),
 		downloading: hot
-			? t("正在下载热更新包…", "正在下載熱更新套件…", "Downloading hot update…")
-			: t("正在下载完整安装包…", "正在下載完整安裝包…", "Downloading installer…"),
-		verifying: t("正在校验文件完整性…", "正在驗證檔案完整性…", "Verifying package integrity…"),
+			? t("正在下载热更新包…", "差分更新をダウンロード中…", "Downloading hot update…")
+			: t("正在下载完整安装包…", "インストーラーをダウンロード中…", "Downloading installer…"),
+		verifying: t(
+			"正在校验文件完整性…",
+			"パッケージの整合性を確認中…",
+			"Verifying package integrity…",
+		),
 		installing: hot
-			? t("正在替换核心包并重启…", "正在替換核心套件並重啟…", "Updating and restarting…")
-			: t("正在启动安装程序…", "正在啟動安裝程式…", "Starting installer…"),
-		error: state.error || t("更新失败", "更新失敗", "Update failed"),
+			? t("正在替换核心包并重启…", "更新して再起動中…", "Updating and restarting…")
+			: t("正在启动安装程序…", "インストーラーを起動中…", "Starting installer…"),
+		error: state.error || t("更新失败", "更新に失敗しました", "Update failed"),
 	};
 	const hint = hot
-		? t("仅更新应用代码，预计 2 秒", "僅更新應用程式碼，約 2 秒", "App code only · ~2s")
-		: t("包含底层组件变更", "包含底層元件變更", "Includes runtime components");
+		? t("仅更新应用代码，预计 2 秒", "アプリのコードのみ・約2秒", "App code only · ~2s")
+		: t("包含底层组件变更", "ランタイムの変更を含みます", "Includes runtime components");
 	const label = state.message || status[phase];
 
 	return (
@@ -94,7 +98,7 @@ export function UpdateProgressWindow() {
 						</small>
 					</div>
 					<span className={hot ? "up-hot" : ""}>
-						{hot ? t("极速热更", "極速熱更", "Hot") : t("完整更新", "完整更新", "Full")}
+						{hot ? t("极速热更", "差分更新", "Hot") : t("完整更新", "完全更新", "Full")}
 					</span>
 					{phase !== "installing" && (
 						<button type="button" aria-label={close} onClick={dismiss}>
@@ -116,7 +120,7 @@ export function UpdateProgressWindow() {
 							className="up-hot"
 							onClick={() => void window.electronAPI.retryUpdateFromProgress()}
 						>
-							{t("重试", "重試", "Retry")}
+							{t("重试", "再試行", "Retry")}
 						</button>
 					</footer>
 				) : (

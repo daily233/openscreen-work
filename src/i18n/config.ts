@@ -1,21 +1,5 @@
 export const DEFAULT_LOCALE = "en" as const;
-export const SUPPORTED_LOCALES = [
-	"en",
-	"ar",
-	"cs",
-	"de",
-	"es",
-	"fr",
-	"it",
-	"ja-JP",
-	"ko-KR",
-	"ru",
-	"tr",
-	"vi",
-	"pt-BR",
-	"zh-CN",
-	"zh-TW",
-] as const;
+export const SUPPORTED_LOCALES = ["en", "ja-JP", "zh-CN"] as const;
 export const I18N_NAMESPACES = [
 	"common",
 	"dialogs",

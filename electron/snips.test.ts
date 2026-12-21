@@ -189,7 +189,9 @@ it("shows one transparent desktop and crops the secondary at its own scale", asy
 		}),
 	);
 	expect(toPNG).not.toHaveBeenCalled();
-	expect(first.setBounds).not.toHaveBeenCalled();
+	// Only makeOverlay sets the initial bounds. begin must preserve the warmed surface.
+	expect(first.setBounds).toHaveBeenCalledOnce();
+	expect(first.setBounds).toHaveBeenCalledWith({ x: -800, y: 0, width: 2720, height: 1080 }, false);
 	expect(first.show).not.toHaveBeenCalled();
 	await invoke(first.webContents, { action: "overlay-painted", generation: 0 });
 	expect(first.show).not.toHaveBeenCalled();
