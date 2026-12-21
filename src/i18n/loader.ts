@@ -1,5 +1,11 @@
 import i18next, { type Resource } from "i18next";
-import { DEFAULT_LOCALE, I18N_NAMESPACES, type I18nNamespace, type Locale } from "./config";
+import {
+	DEFAULT_LOCALE,
+	I18N_NAMESPACES,
+	type I18nNamespace,
+	type Locale,
+	SUPPORTED_LOCALES,
+} from "./config";
 
 const modules = import.meta.glob("./locales/**/*.json", {
 	eager: true,
@@ -20,9 +26,7 @@ if (incomplete.length > 0) {
 	console.error("[i18n] Incomplete locale folders were excluded:", incomplete.join(", "));
 }
 
-const availableLocales = Object.keys(byLocale)
-	.filter(isComplete)
-	.sort((a, b) => (a === DEFAULT_LOCALE ? -1 : b === DEFAULT_LOCALE ? 1 : a.localeCompare(b)));
+const availableLocales: Locale[] = SUPPORTED_LOCALES.filter(isComplete);
 
 const resources = Object.fromEntries(
 	availableLocales.map((locale) => [locale, byLocale[locale] as Resource[string]]),
@@ -62,10 +66,12 @@ export function getAvailableLocales(): Locale[] {
 }
 
 export function getLocaleName(locale: Locale): string {
+	if (!availableLocales.includes(locale)) return locale;
 	return tAt(locale, "common", "locale.name") ?? locale;
 }
 
 export function getLocaleShort(locale: Locale): string {
+	if (!availableLocales.includes(locale)) return locale;
 	return tAt(locale, "common", "locale.short") ?? locale;
 }
 

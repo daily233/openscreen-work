@@ -50,13 +50,15 @@ describe("ChatWelcome", () => {
 		expect(onOpen).toHaveBeenCalledTimes(1);
 	});
 
-	it("renders the French welcome card with translated copy", () => {
-		renderIn("fr", <ChatWelcome onOpenProviderSettings={vi.fn()} />);
+	it("renders the Simplified Chinese welcome card with translated copy", () => {
+		renderIn("zh-CN", <ChatWelcome onOpenProviderSettings={vi.fn()} />);
 
-		expect(screen.getByRole("heading", { name: /apportez votre ia/i })).toBeInTheDocument();
-		expect(screen.getByText(/configurer un fournisseur/i)).toBeInTheDocument();
+		expect(screen.getByRole("heading", { name: "自带你的 AI" })).toBeInTheDocument();
+		expect(screen.getByText("设置提供方")).toBeInTheDocument();
 		// Disclaimer must NOT be the English fallback
 		expect(screen.queryByText(/transcript will be sent/i)).not.toBeInTheDocument();
-		expect(screen.getByText(/transcription de votre vidéo/i)).toBeInTheDocument();
+		expect(
+			screen.getByText("你视频的转录文本将发送到你选择的提供方。在你连接之前不会共享任何内容。"),
+		).toBeInTheDocument();
 	});
 });

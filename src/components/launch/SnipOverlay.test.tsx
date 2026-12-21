@@ -10,7 +10,7 @@ afterEach(() => {
 	vi.unstubAllGlobals();
 });
 
-function capture(selected = false, nativeBackdrop = false) {
+function capture(selected = false, nativeBackdrop = false, begin = true) {
 	const drawImage = vi.fn();
 	vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({
 		createImageData: () => ({ data: new Uint8ClampedArray(4) }),
@@ -35,31 +35,54 @@ function capture(selected = false, nativeBackdrop = false) {
 	});
 	const { container } = render(<SnipOverlay />);
 	const bounds = { x: 0, y: 0, width: 1200, height: 800 };
-	act(() => {
-		publish({
-			type: "begin",
-			generation: 7,
-			autoPin: false,
-			bounds,
-			nativeBackdrop,
+	if (begin)
+		act(() => {
+			publish({
+				type: "begin",
+				generation: 7,
+				autoPin: false,
+				bounds,
+				nativeBackdrop,
+			});
+			if (selected) publish({ type: "selection", settled: true, toolbar: true, rect: bounds });
 		});
-		if (selected) publish({ type: "selection", settled: true, toolbar: true, rect: bounds });
-	});
 	const surface = container.querySelector(".snip-surface") as HTMLElement;
 	return { surface, snip, publish, drawImage };
 }
 
 const close = { action: "close", generation: 7 };
 
-it("starts a transparent overlay without painting or waiting for animation frames", () => {
-	const animation = vi.spyOn(window, "requestAnimationFrame");
-	const { surface, snip, publish, drawImage } = capture(false, true);
-	expect(surface.querySelector("canvas")).toBeNull();
-	expect(drawImage).not.toHaveBeenCalled();
-	expect(animation).not.toHaveBeenCalled();
-	expect(snip.mock.calls).toEqual([[{ action: "overlay-online" }]]);
-	act(() => publish({ type: "clear" }));
-	expect(surface.querySelector("canvas")).toBeNull();
+it("keeps a warm dim veil and acknowledges only the current generation after two frames", () => {
+	vi.useFakeTimers();
+	try {
+		const { surface, snip, publish } = capture(false, true, false);
+		const expectDim = () =>
+			expect(
+				surface.querySelector<HTMLElement>("[style*='background-color']")?.style.backgroundColor,
+			).toBe("rgba(0, 0, 0, 0.35)");
+		expectDim();
+		const begin = (generation: number) =>
+			publish({
+				type: "begin",
+				generation,
+				autoPin: false,
+				nativeBackdrop: true,
+				bounds: { x: 0, y: 0, width: 1200, height: 800 },
+			});
+		act(() => begin(6));
+		act(() => begin(7));
+		vi.advanceTimersToNextFrame();
+		expect(snip.mock.calls).toEqual([[{ action: "overlay-online" }]]);
+		vi.advanceTimersToNextFrame();
+		expect(snip).toHaveBeenCalledWith({ action: "overlay-painted", generation: 7 });
+		act(() => begin(8));
+		act(() => publish({ type: "clear" }));
+		vi.advanceTimersByTime(100);
+		expectDim();
+		expect(snip).toHaveBeenCalledTimes(2);
+	} finally {
+		vi.useRealTimers();
+	}
 });
 
 it("keeps the native cutout transparent while loading editing pixels", async () => {

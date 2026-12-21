@@ -483,6 +483,9 @@ interface Window {
 		showAbout: () => Promise<void>;
 		canCheckForUpdatesNow: () => Promise<boolean>;
 		getUpdateBadge: () => Promise<import("./background-update").UpdateBadge | null>;
+		getAppIconStyle: () => Promise<"glass" | "classic">;
+		setAppIconStyle: (style: "glass" | "classic") => Promise<"glass" | "classic">;
+		onAppIconStyleChanged: (callback: (style: "glass" | "classic") => void) => () => void;
 		getUpdateProgressState: () => Promise<import("./background-update").UpdateProgressState | null>;
 		onUpdateProgressState: (
 			callback: (state: import("./background-update").UpdateProgressState) => void,

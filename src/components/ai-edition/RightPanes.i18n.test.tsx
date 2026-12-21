@@ -28,30 +28,30 @@ afterEach(() => {
 });
 
 describe("right-rail panes are localized", () => {
-	it("renders the background section of the effects pane in French", () => {
+	it("renders the background section of the effects pane in Simplified Chinese", () => {
 		// Background stopped being its own pane when the two facets merged; it is a section
 		// of the effects pane now, so the same strings must survive under the new heading.
-		renderIn("fr", <VideoEffectsPane />);
-		expect(screen.getByRole("heading", { name: "Composition" })).toBeInTheDocument();
-		expect(screen.getByText("Arrière-plan")).toBeInTheDocument();
-		expect(screen.getByRole("button", { name: "Aide" })).toBeInTheDocument();
+		renderIn("zh-CN", <VideoEffectsPane />);
+		expect(screen.getByRole("heading", { name: "画面合成" })).toBeInTheDocument();
+		expect(screen.getByText("背景")).toBeInTheDocument();
+		expect(screen.getByRole("button", { name: "帮助" })).toBeInTheDocument();
 	});
 
-	it("renders the background picker in French", () => {
-		renderIn("fr", <VideoEffectsPane />);
-		expect(screen.getByRole("button", { name: "Téléverser une image" })).toBeInTheDocument();
+	it("renders the background picker in Simplified Chinese", () => {
+		renderIn("zh-CN", <VideoEffectsPane />);
+		expect(screen.getByRole("button", { name: "上传自定义" })).toBeInTheDocument();
 		// wallpaper swatches interpolate their index through the catalog
-		expect(screen.getByRole("button", { name: "Fond 1" })).toBeInTheDocument();
+		expect(screen.getByRole("button", { name: "背景 1" })).toBeInTheDocument();
 	});
 
-	it("renders the video-effects pane in Spanish", () => {
-		renderIn("es", <VideoEffectsPane />);
-		expect(screen.getByRole("heading", { name: "Composición" })).toBeInTheDocument();
-		expect(screen.getByText("Desenfoque de movimiento")).toBeInTheDocument();
-		expect(screen.getByText("Sombra")).toBeInTheDocument();
+	it("renders the video-effects pane in Japanese", () => {
+		renderIn("ja-JP", <VideoEffectsPane />);
+		expect(screen.getByRole("heading", { name: "コンポジション" })).toBeInTheDocument();
+		expect(screen.getByText("モーションブラー")).toBeInTheDocument();
+		expect(screen.getByText("影")).toBeInTheDocument();
 		// the merged pane's own section headers
-		expect(screen.getByText("Marco")).toBeInTheDocument();
-		expect(screen.getByText("Movimiento")).toBeInTheDocument();
+		expect(screen.getByText("フレーム")).toBeInTheDocument();
+		expect(screen.getByText("モーション")).toBeInTheDocument();
 	});
 
 	it("renders the layout pane in Japanese", () => {
@@ -61,21 +61,21 @@ describe("right-rail panes are localized", () => {
 		expect(screen.getByRole("button", { name: "ピクチャーインピクチャ" })).toBeInTheDocument();
 	});
 
-	it("renders the cursor pane in French", () => {
-		renderIn("fr", <CursorPane />);
-		expect(screen.getByRole("heading", { name: "Curseur" })).toBeInTheDocument();
-		expect(screen.getByText("Lissage")).toBeInTheDocument();
-		expect(screen.getByText("Rebond au clic")).toBeInTheDocument();
-		expect(screen.getByText("Masquer si inactif")).toBeInTheDocument();
-		expect(screen.getByText("Curseur 3D")).toBeInTheDocument();
+	it("renders the cursor pane in Simplified Chinese", () => {
+		renderIn("zh-CN", <CursorPane />);
+		expect(screen.getByRole("heading", { name: "光标" })).toBeInTheDocument();
+		expect(screen.getByText("平滑")).toBeInTheDocument();
+		expect(screen.getByText("点击弹跳")).toBeInTheDocument();
+		expect(screen.getByText("闲置时隐藏")).toBeInTheDocument();
+		expect(screen.getByText("3D 光标")).toBeInTheDocument();
 	});
 
-	it("renders the cursor pane in German", () => {
-		renderIn("de", <CursorPane />);
-		expect(screen.getByRole("heading", { name: "Cursor" })).toBeInTheDocument();
-		expect(screen.getByText("Glättung")).toBeInTheDocument();
-		expect(screen.getByText("Klick-Federung")).toBeInTheDocument();
-		expect(screen.getByText("Bei Inaktivität ausblenden")).toBeInTheDocument();
+	it("renders the cursor pane in Japanese", () => {
+		renderIn("ja-JP", <CursorPane />);
+		expect(screen.getByRole("heading", { name: "カーソル" })).toBeInTheDocument();
+		expect(screen.getByText("スムージング")).toBeInTheDocument();
+		expect(screen.getByText("クリックバウンス")).toBeInTheDocument();
+		expect(screen.getByText("非アクティブ時に非表示")).toBeInTheDocument();
 	});
 
 	it("falls back to English when the locale is English", () => {
@@ -84,12 +84,12 @@ describe("right-rail panes are localized", () => {
 		expect(screen.getByText("Blur background")).toBeInTheDocument();
 	});
 
-	it("renders the transcript pane title as 'Transcription' in French", () => {
+	it("renders the transcript pane title in Simplified Chinese", () => {
 		const noop = () => {
 			/* noop */
 		};
 		renderIn(
-			"fr",
+			"zh-CN",
 			<TranscriptPane
 				clips={[]}
 				audioTracks={[]}
@@ -108,7 +108,7 @@ describe("right-rail panes are localized", () => {
 				isTranscribing={false}
 			/>,
 		);
-		expect(screen.getByRole("heading", { name: "Transcription" })).toBeInTheDocument();
+		expect(screen.getByRole("heading", { name: "转录" })).toBeInTheDocument();
 	});
 
 	it("renders the transcript pane title as 'Transcript' in English", () => {

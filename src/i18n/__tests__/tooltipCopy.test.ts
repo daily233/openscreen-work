@@ -1,7 +1,7 @@
 // The two things `npm run i18n:check` cannot see in a tooltip string.
 //
 // It only compares key sets, so a locale that renames `{{language}}` or drops it passes, and at
-// runtime shows the raw `{{raccourci}}` (or the untouched `{{language}}`). Nor does it look at
+// runtime shows the raw `{{shortcut}}` (or the untouched `{{language}}`). Nor does it look at
 // length: a tooltip is capped at 260px wide and reads best in at most four lines. Add a key here
 // when a tooltip (or the accessible name of an icon-only control) gets one.
 //
@@ -185,7 +185,7 @@ const EDITOR_TOOLTIP_KEYS: Record<string, string[]> = {
 	shortcuts: ["fixedActions.undo", "fixedActions.redo"],
 };
 // Tooltips that end in a chip built from the user's live binding (formatBinding). A key written
-// into the string would lie after a remap, and inside Arabic text it breaks the order of words.
+// into the string would lie after a remap.
 const CHIP_KEYS: Record<string, string[]> = {
 	timeline: [
 		"buttons.addZoom",
@@ -227,15 +227,6 @@ describe("editor tooltip strings", () => {
 		expect(bakedIn).toEqual([]);
 	});
 
-	// French sets a no-break space before : ; ? !, so a tooltip never wraps with the mark starting
-	// the next line ("Ajouter Caméra plein écran" / ": affiche ...").
-	it("fr keeps punctuation with the word before it", () => {
-		const loose = editorEntries
-			.map(([namespace, key]) => [`${namespace}.${key}`, read("fr", namespace, key)] as const)
-			.filter(([, text]) => / [:;?!]/.test(text));
-		expect(loose).toEqual([]);
-	});
-
 	// One term per concept: the HUD's toggle and this row are the same setting.
 	it.each(locales)("%s calls the Record mode cursor row what the HUD calls it", (locale) => {
 		expect(read(locale, "editor", "rec.editableCursor")).toBe(
@@ -254,7 +245,6 @@ describe("editor tooltip strings", () => {
 	});
 
 	it.each(locales)("%s does not call the moving line on the timeline the playhead", (locale) => {
-		// It is the word for the mouse cursor in pt-BR, ru and tr: the strings say "current time".
 		const uses = editorEntries
 			.map(([namespace, key]) => [`${namespace}.${key}`, read(locale, namespace, key)] as const)
 			.filter(([, text]) => /playhead/i.test(text));

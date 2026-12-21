@@ -21,6 +21,14 @@ import {
 	usesNativeAboutPanel,
 } from "./about";
 import { flushChatPersistence } from "./ai-edition/chat-service";
+import {
+	type AppIconStyle,
+	appIconFilename,
+	getAppIconPath,
+	getAppIconStyle,
+	normalizeAppIconStyle,
+	setAppIconStyle,
+} from "./app-icon";
 import { AppSettingsStore } from "./app-settings";
 import {
 	blockedFromInstalling,
@@ -215,7 +223,9 @@ const isMac = process.platform === "darwin";
 const trayIconSize = isMac ? 16 : 24;
 
 // Tray Icons
-const defaultTrayIcon = getTrayIcon("openscreen.png", trayIconSize);
+function getDefaultTrayIcon() {
+	return getTrayIcon(appIconFilename(getAppIconStyle()), trayIconSize);
+}
 const recordingTrayIcon = getTrayIcon("rec-button.png", trayIconSize);
 
 function createWindow() {
@@ -477,7 +487,11 @@ function setupApplicationMenu() {
 }
 
 function createTray() {
-	tray = new Tray(defaultTrayIcon);
+	tray = new Tray(getDefaultTrayIcon());
+	if (isMac) {
+		const iconPath = getAppIconPath();
+		if (iconPath) app.dock?.setIcon?.(nativeImage.createFromPath(iconPath));
+	}
 	tray.on("click", () => {
 		showMainWindow();
 	});
@@ -1070,9 +1084,39 @@ async function checkForUpdates(onVerdict?: () => void) {
 	}
 }
 
+function applyAppIconStyle(style: AppIconStyle): AppIconStyle {
+	const next = setAppIconStyle(style);
+	updateTrayMenu(isRecording);
+	const iconPath = getAppIconPath(next);
+	const winIcon = iconPath ? nativeImage.createFromPath(iconPath) : undefined;
+	if (isMac && winIcon) app.dock?.setIcon?.(winIcon);
+	for (const win of BrowserWindow.getAllWindows()) {
+		if (win.isDestroyed()) continue;
+		if (!isMac && winIcon) win.setIcon?.(winIcon);
+		win.webContents.send("app-icon:style-changed", next);
+	}
+	return next;
+}
+
+function getLaunchAtLogin(): boolean {
+	try {
+		return Boolean(app.getLoginItemSettings?.().openAtLogin);
+	} catch {
+		return false;
+	}
+}
+
+function setLaunchAtLogin(openAtLogin: boolean): void {
+	try {
+		app.setLoginItemSettings?.({ openAtLogin });
+	} catch (error) {
+		console.error("[tray] failed to update launch at login:", error);
+	}
+}
+
 function updateTrayMenu(recording: boolean = false) {
 	if (!tray) return;
-	const trayIcon = recording ? recordingTrayIcon : defaultTrayIcon;
+	const trayIcon = recording ? recordingTrayIcon : getDefaultTrayIcon();
 	const trayToolTip = recording
 		? mainT("common", "actions.recordingStatus", {
 				source: selectedSourceName,
@@ -1110,14 +1154,19 @@ function updateTrayMenu(recording: boolean = false) {
 							label: mainT("common", "actions.about") || "About OpenScreen",
 							click: runAboutDialog,
 						},
-				// Right next to About, and reachable without opening any window: this is the
-				// one place in the app most likely to still be usable right after a recording
-				// failed to stop, which is exactly when the [stop-timing]/encoder-selection
-				// lines this exports are worth the most (getopenscreen/openscreen#460).
-				{
-					label: mainT("common", "actions.saveDiagnostics") || "Save Diagnostics",
-					click: runSaveDiagnostics,
-				},
+				...(process.platform === "win32" || process.platform === "darwin"
+					? [
+							{
+								label: mainT("common", "actions.launchAtLogin") || "Launch at Login",
+								type: "checkbox" as const,
+								checked: getLaunchAtLogin(),
+								click: (menuItem: Electron.MenuItem) => {
+									setLaunchAtLogin(menuItem.checked);
+									updateTrayMenu(isRecording);
+								},
+							},
+						]
+					: []),
 				...(isMac
 					? [
 							{
@@ -1516,6 +1565,10 @@ appReady?.then(async () => {
 	// The update button. Pushed as `update-badge-changed`; this is for a window that mounts later.
 	ipcMain.handle("get-update-badge", () => updateBadge);
 	ipcMain.handle("get-hud-update-status", () => hudUpdateStatus);
+	ipcMain.handle?.("app-icon:get-style", () => getAppIconStyle());
+	ipcMain.handle?.("app-icon:set-style", (_event, style: unknown) =>
+		applyAppIconStyle(normalizeAppIconStyle(style)),
+	);
 	ipcMain.handle("get-update-progress-state", () => getUpdateProgressState());
 	ipcMain.handle("close-update-progress-window", () => closeUpdateProgressWindow());
 	ipcMain.handle("retry-update-from-progress", () => {

@@ -162,12 +162,12 @@ describe("ProviderSettings, reached from the app menu", () => {
 	});
 
 	it("translates the row with the dialog, not separately", () => {
-		renderEditorChrome("fr");
+		renderEditorChrome("zh-CN");
 		fireEvent.click(screen.getByRole("button", { name: /OpenScreen/ }));
-		const row = screen.getByRole("menuitem", { name: /paramètres ia/i });
+		const row = screen.getByRole("menuitem", { name: "AI 设置" });
 
 		fireEvent.click(row);
 
-		expect(screen.getByRole("heading", { name: /paramètres ia/i })).toBeInTheDocument();
+		expect(screen.getByRole("heading", { name: "AI 设置" })).toBeInTheDocument();
 	});
 });

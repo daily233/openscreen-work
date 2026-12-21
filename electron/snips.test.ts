@@ -42,6 +42,7 @@ class TestWindow {
 	getNativeWindowHandle = () => Buffer.alloc(8);
 	getPosition = () => [-500, 0];
 	getContentBounds = () => ({ x: -500, y: 0, width: 550, height: 244 });
+	getBounds = () => ({ x: -800, y: 0, width: 2720, height: 1080 });
 	setBounds = mocks.bounds;
 	setSize = mocks.size;
 
@@ -116,6 +117,22 @@ async function capture() {
 	return { first, toPNG };
 }
 
+it("reveals once at 120 ms if the hidden renderer misses the paint deadline", async () => {
+	vi.useFakeTimers();
+	try {
+		const { first } = await capture();
+		vi.advanceTimersByTime(119);
+		expect(first.show).not.toHaveBeenCalled();
+		vi.advanceTimersByTime(1);
+		expect(first.show).toHaveBeenCalledOnce();
+		await invoke(first.webContents, { action: "overlay-painted", generation: 1 });
+		expect(first.focus).toHaveBeenCalledOnce();
+		await invoke(first.webContents, { action: "close", generation: 1 });
+	} finally {
+		vi.useRealTimers();
+	}
+});
+
 it("uses Electron networking for translation to respect the system proxy", async () => {
 	const fallback = vi.fn();
 	vi.stubGlobal("fetch", fallback);
@@ -172,6 +189,13 @@ it("shows one transparent desktop and crops the secondary at its own scale", asy
 		}),
 	);
 	expect(toPNG).not.toHaveBeenCalled();
+	// Only makeOverlay sets the initial bounds. begin must preserve the warmed surface.
+	expect(first.setBounds).toHaveBeenCalledOnce();
+	expect(first.setBounds).toHaveBeenCalledWith({ x: -800, y: 0, width: 2720, height: 1080 }, false);
+	expect(first.show).not.toHaveBeenCalled();
+	await invoke(first.webContents, { action: "overlay-painted", generation: 0 });
+	expect(first.show).not.toHaveBeenCalled();
+	await invoke(first.webContents, { action: "overlay-painted", generation: 1 });
 	expect(first.show).toHaveBeenCalledOnce();
 	expect(first.focus).toHaveBeenCalledOnce();
 	mocks.cursor = { x: -780, y: 10 };
@@ -195,6 +219,7 @@ it("shows one transparent desktop and crops the secondary at its own scale", asy
 		),
 	);
 	expect(TestWindow.instances).toHaveLength(1);
+	// No paint acknowledgement for the second capture. The fallback must reveal it.
 	await vi.waitFor(() => expect(first.show).toHaveBeenCalledTimes(2));
 	await invoke(first.webContents, { action: "close", generation: 2 });
 	expect(first.hide).toHaveBeenCalledTimes(2);

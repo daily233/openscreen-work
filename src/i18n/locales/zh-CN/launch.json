@@ -91,6 +91,9 @@
 		"dontShowAgain": "不再提示"
 	},
 	"deviceSettings": {
+		"appIcon": "应用图标",
+		"appIconGlass": "液态玻璃",
+		"appIconClassic": "经典暗绿",
 		"title": "设备设置",
 		"close": "关闭",
 		"micLevel": "输入音量",

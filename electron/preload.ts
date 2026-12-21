@@ -541,6 +541,17 @@ contextBridge.exposeInMainWorld("electronAPI", {
 	canCheckForUpdatesNow: () => ipcRenderer.invoke("can-check-for-updates-now") as Promise<boolean>,
 	/** The update button's state: null hides it. Found by the main process's background check. */
 	getUpdateBadge: () => ipcRenderer.invoke("get-update-badge") as Promise<UpdateBadge | null>,
+	getAppIconStyle: (): Promise<"glass" | "classic"> => ipcRenderer.invoke("app-icon:get-style"),
+	setAppIconStyle: (style: "glass" | "classic"): Promise<"glass" | "classic"> =>
+		ipcRenderer.invoke("app-icon:set-style", style),
+	onAppIconStyleChanged: (callback: (style: "glass" | "classic") => void) => {
+		const listener = (_event: Electron.IpcRendererEvent, style: "glass" | "classic") =>
+			callback(style);
+		ipcRenderer.on("app-icon:style-changed", listener);
+		return () => {
+			ipcRenderer.removeListener("app-icon:style-changed", listener);
+		};
+	},
 	getUpdateProgressState: () =>
 		ipcRenderer.invoke("get-update-progress-state") as Promise<UpdateProgressState | null>,
 	onUpdateProgressState: (callback: (state: UpdateProgressState) => void) => {

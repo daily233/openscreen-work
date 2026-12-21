@@ -74,7 +74,9 @@ export function SnipOverlay() {
 
 	useEffect(() => {
 		const api = window.electronAPI;
+		let paintFrame = 0;
 		function clear() {
+			cancelAnimationFrame(paintFrame);
 			generation.current = undefined;
 			creating.current = null;
 			hover.current = { pending: false, time: -Infinity, revision: 0 };
@@ -98,6 +100,11 @@ export function SnipOverlay() {
 					clear();
 					generation.current = message.generation;
 					setDisplay(message);
+					paintFrame = requestAnimationFrame(() => {
+						paintFrame = requestAnimationFrame(() => {
+							void api.snip({ action: "overlay-painted", generation: message.generation });
+						});
+					});
 					break;
 				case "selection":
 					hover.current.revision++;
@@ -111,6 +118,7 @@ export function SnipOverlay() {
 		void api.snip({ action: "overlay-online" });
 		return () => {
 			cancelAnimationFrame(moveFrame.current);
+			cancelAnimationFrame(paintFrame);
 			unsubscribe?.();
 		};
 	}, []);
@@ -259,17 +267,16 @@ export function SnipOverlay() {
 					}}
 				/>
 			)}
-			{display &&
-				(cutout ? (
-					<>
-						{dim({ inset: "0 0 auto", height: cutout.y })}
-						{dim({ inset: `${cutout.y + cutout.height}px 0 0` })}
-						{dim({ left: 0, top: cutout.y, width: cutout.x, height: cutout.height })}
-						{dim({ left: cutout.x + cutout.width, right: 0, top: cutout.y, height: cutout.height })}
-					</>
-				) : (
-					dim({ inset: 0 })
-				))}
+			{cutout ? (
+				<>
+					{dim({ inset: "0 0 auto", height: cutout.y })}
+					{dim({ inset: `${cutout.y + cutout.height}px 0 0` })}
+					{dim({ left: 0, top: cutout.y, width: cutout.x, height: cutout.height })}
+					{dim({ left: cutout.x + cutout.width, right: 0, top: cutout.y, height: cutout.height })}
+				</>
+			) : (
+				dim({ inset: 0 })
+			)}
 			{display && local && confirmed ? (
 				<SnipSelection
 					rect={local}

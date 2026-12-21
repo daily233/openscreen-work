@@ -1,5 +1,6 @@
 {
 	"actions": {
+		"launchAtLogin": "ログイン時に起動",
 		"cancel": "キャンセル",
 		"save": "保存",
 		"delete": "削除",

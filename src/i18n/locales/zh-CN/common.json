@@ -1,5 +1,6 @@
 {
 	"actions": {
+		"launchAtLogin": "开机自启动",
 		"cancel": "取消",
 		"save": "保存",
 		"delete": "删除",

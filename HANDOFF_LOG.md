@@ -20,6 +20,32 @@ Cross-agent change & handoff log for `daily233/openscreen-work` (Windows x64 for
 
 ---
 
+## [2026-12-21] v2.5.15 — Use supported locales in five UI tests
+- **Agent / PR / Commit**: Codex · PR #32 · local snapshot
+- **Summary & Why**: Replaced dropped Arabic, French and Russian fixtures with zh-CN catalog text for toolbar readouts, welcome copy, AI settings, audio reset and clip counts.
+- **Files Changed**: `src/components/launch/NotesToolbar.test.tsx`, `src/components/ai-edition/ChatWelcome.test.tsx`, `src/components/ai-edition/ProviderSettings.test.tsx`, `src/components/ai-edition/RightPanes.audioTrack.test.tsx`, `src/components/ai-edition/RightPanes.composition.test.tsx`, `HANDOFF_LOG.md`.
+- **New Invariants / Do Not Regress**: Preserve spaces before Chinese pixel units and 个片段. English still checks singular and plural.
+- **Verification & Release**: Standalone Biome passed all five files. Verified zh-CN Intl formatting for 40 and 16. No native changes or release.
+- **Open Follow-ups**: Run lint, both TypeScript checks and Vitest in the full checkout or CI. This snapshot lacks npm, npx, dependencies and application sources.
+
+## 2026-12-21 — v2.5.15
+- **Codex follow-up to PR #32** (staged locally) — Assert exactly one initial desktop resize in `electron/snips.test.ts` so a second resize in `begin()` still fails. Trim UI locales and add Japanese update progress text.
+- **UI invariant** — Maintain only `en`, `ja-JP` and `zh-CN` for the app UI. Keep transcription, caption translation and snip translation language lists independent.
+- **Follow-up files** — `src/i18n/{config,loader}.ts`, `electron/i18n.ts`, `electron-builder.json5`, `scripts/i18n-check.mjs`, `src/i18n/__tests__/{tutorialHelpTranslations,tooltipCopy}.test.ts`, `src/components/ai-edition/RightPanes.i18n.test.tsx`, `src/components/launch/UpdateProgressWindow.tsx`, `electron/snips.test.ts`, `HANDOFF_LOG.md`. The 12 other locale folders were already removed.
+- **Follow-up verification** — Standalone Biome passed on nine code files and a JSONC copy of the builder config. Both packaging lists match the checker. All 583 keys per locale across common, launch and settings align, and all 25 pane labels match. Run `npm run i18n:check` and the checks below in the full checkout. This snapshot lacks Node, `scripts/macos-floor.mjs` and four namespaces per locale. No new CI run or release.
+- **Agent / PR / Commit**: Codex · staged partial checkout · no PR or tag
+- **Summary & Why**: Default to Liquid Glass and preserve Classic. Refresh open windows, tray and update marks on selection. Add Launch at Login after About and keep diagnostics in Help. Prevent a bright first snip frame.
+- **Files Changed**:
+  - `electron/{app-icon.ts,app-icon.test.ts,main.ts,windows.ts,preload.ts,electron-env.d.ts}` — atomic preference, tray, window icons and IPC.
+  - `electron/{snipCore.ts,snips.ts,snips.test.ts}` — settings icon, paint acknowledgement and reveal tests.
+  - `src/components/launch/{HudDeviceSettings,HudDeviceSettings.quality.test,LaunchWindow,UpdateProgressWindow,SnipOverlay,SnipOverlay.test}.tsx` — switcher, live marks and warm veil with tests.
+  - `src/i18n/locales/{en,ja-JP,zh-CN}/{common,launch}.json` — four labels per retained locale.
+  - `package.json`, `HANDOFF_LOG.md` — version and handoff.
+  - Pre-staged assets: `icons/icons/win/icon.ico`, `icons/icons/png/{16x16,24x24,32x32,48x48,64x64,128x128,256x256,512x512,1024x1024}.png`, `public/openscreen{,-classic}.png`, `src/assets/openscreen-mark{,-classic}.png`.
+- **New Invariants / Do Not Regress**: Keep the hidden veil dimmed. Skip unchanged bounds and reveal once per matching generation after two animation frames or 120 ms. Preserve Pin shadow and recording tray indicator.
+- **Verification & Release**: Standalone Biome and direct locale key checks passed. No native source change or whisper rebuild. The changed `icons/icons/win/icon.ico` requires a one-time full NSIS update for the embedded EXE icon. Runtime switching needs no reinstall.
+- **Open Follow-ups**: npm, npx, project configs and dependencies are absent here. Run lint, both type checks, Vitest, Windows smoke tests and CI in the full checkout before publishing.
+
 ## 2026-12-19 — v2.5.14 Windows HUD pivot follow-up
 - **Agent / PR / Commit**: Codex · PR #31 · local partial checkout
 - **Summary & Why**: Resolve instant expansion from the original top before sending content. Stop disconnected test observers from measuring a horizontal bar as vertical on round two.

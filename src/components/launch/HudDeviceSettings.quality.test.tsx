@@ -78,6 +78,24 @@ function renderPanel(overrides: Partial<Parameters<typeof HudDeviceSettings>[0]>
 	return { onSelectCameraQuality };
 }
 
+describe("HudDeviceSettings app icon", () => {
+	it.each(["glass", "classic"] as const)("shows %s as selected", (appIconStyle) => {
+		const onSelectAppIconStyle = vi.fn();
+		renderPanel({ appIconStyle, onSelectAppIconStyle });
+		for (const style of ["glass", "classic"]) {
+			const option = screen.getByTestId(`app-icon-${style}`);
+			expect(option.getAttribute("aria-checked")).toBe(String(style === appIconStyle));
+			fireEvent.click(option);
+		}
+		expect(onSelectAppIconStyle.mock.calls).toEqual([["glass"], ["classic"]]);
+	});
+	it("omits both options without a callback", () => {
+		renderPanel();
+		expect(screen.queryByTestId("app-icon-glass")).toBeNull();
+		expect(screen.queryByTestId("app-icon-classic")).toBeNull();
+	});
+});
+
 describe("HudDeviceSettings transcription", () => {
 	it("offers both silence filtering modes when configured", () => {
 		const onSelectSkipSttVad = vi.fn();
