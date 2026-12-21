@@ -19,6 +19,7 @@ import {
 	safeStorage,
 	screen,
 } from "electron";
+import { getAppIconPath } from "./app-icon";
 import { captureFrames, windowCommand, windowHandle } from "./gdi";
 import { intersectRegion } from "./regionIntersection";
 import { getRegionPickerBounds, virtualDesktopBounds } from "./regionPicker";
@@ -88,6 +89,8 @@ export function registerSnips(config: Preferences, main: () => BrowserWindow | n
 		native?: ReturnType<typeof captureFrames>;
 		ready?: boolean;
 		shown?: boolean;
+		painting?: boolean;
+		showTimer?: ReturnType<typeof setTimeout>;
 		rect?: Rectangle;
 		gesture?: { origin: Point; start?: Rectangle; edge?: string };
 		desktop: Rectangle;
@@ -113,6 +116,7 @@ export function registerSnips(config: Preferences, main: () => BrowserWindow | n
 		const ended = session;
 		session = undefined;
 		clearTimeout(ended.timer);
+		clearTimeout(ended.showTimer);
 		setWindowProbeOverlay(null);
 		finishing = true;
 		const { win } = ended.overlay;
@@ -131,13 +135,36 @@ export function registerSnips(config: Preferences, main: () => BrowserWindow | n
 		ended.composite = undefined;
 	}
 
-	function begin(current: Session) {
-		if (session !== current || !current.ready || !current.overlay.online || current.shown) return;
+	function revealOverlay(current: Session) {
+		if (session !== current || !current.painting || current.shown) return;
+		clearTimeout(current.showTimer);
+		current.painting = false;
 		const { win } = current.overlay;
 		if (win.isDestroyed()) return;
 		current.shown = true;
+		win.show();
+		win.focus();
+	}
+
+	function begin(current: Session) {
+		if (
+			session !== current ||
+			!current.ready ||
+			!current.overlay.online ||
+			current.shown ||
+			current.painting
+		)
+			return;
+		const { win } = current.overlay;
+		if (win.isDestroyed()) return;
+		current.painting = true;
 		clearTimeout(current.timer);
-		win.setBounds(current.desktop, false);
+		// Resizing even to identical bounds can discard the warmed surface on Windows.
+		const bounds = win.getBounds();
+		const { x, y, width, height } = current.desktop;
+		if (bounds.x !== x || bounds.y !== y || bounds.width !== width || bounds.height !== height) {
+			win.setBounds(current.desktop, false);
+		}
 		sendOverlay(current.overlay, {
 			type: "begin",
 			generation: current.generation,
@@ -145,8 +172,7 @@ export function registerSnips(config: Preferences, main: () => BrowserWindow | n
 			bounds: current.desktop,
 			nativeBackdrop: !!current.native,
 		});
-		win.show();
-		win.focus();
+		current.showTimer = setTimeout(() => revealOverlay(current), 120);
 	}
 
 	function makeOverlay(desktop: Rectangle) {
@@ -473,7 +499,9 @@ export function registerSnips(config: Preferences, main: () => BrowserWindow | n
 		const width = pin ? (rect?.width ?? 480) : 524;
 		const height = pin ? (rect?.height ?? 620) : 668;
 		const position = pin && rect ? { x: rect.x, y: rect.y } : {};
+		const iconPath = !pin && process.platform !== "darwin" ? getAppIconPath() : undefined;
 		const win = new BrowserWindow({
+			...(iconPath ? { icon: iconPath } : {}),
 			width,
 			height,
 			...position,
@@ -796,6 +824,10 @@ export function registerSnips(config: Preferences, main: () => BrowserWindow | n
 			return {};
 		}
 		if (cmd.generation !== current.generation) return {};
+		if (cmd.action === "overlay-painted") {
+			revealOverlay(current);
+			return {};
+		}
 		if (cmd.action === "text-menu" && cmd.reader) return popupTextMenu(overlay.win, cmd.reader);
 		const rect = current.desktop;
 		async function windowAt(x: number, y: number) {

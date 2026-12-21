@@ -46,6 +46,9 @@ export interface HudDeviceSettingsLabels {
 	cameraQualityOptions: Record<WebcamQualityId, string>;
 	captureFps: string;
 	captureFpsOptions: Record<CaptureFps, string>;
+	appIcon?: string;
+	appIconGlass?: string;
+	appIconClassic?: string;
 	sttVad?: string;
 	sttVadFilter?: string;
 	sttVadSkip?: string;
@@ -130,6 +133,8 @@ export const HudDeviceSettings = memo(function HudDeviceSettings({
 	onSelectCaptureFps,
 	recordingAudioFormat,
 	onSelectRecordingAudioFormat,
+	appIconStyle,
+	onSelectAppIconStyle,
 	skipSttVad,
 	onSelectSkipSttVad,
 	onSelectMic,
@@ -156,6 +161,8 @@ export const HudDeviceSettings = memo(function HudDeviceSettings({
 	onSelectCameraQuality: (quality: WebcamQualityId) => void;
 	captureFps: CaptureFps;
 	onSelectCaptureFps: (fps: CaptureFps) => void;
+	appIconStyle?: "glass" | "classic";
+	onSelectAppIconStyle?: (style: "glass" | "classic") => void;
 	skipSttVad?: boolean;
 	onSelectSkipSttVad?: (skipVad: boolean) => void;
 	recordingAudioFormat: RecordingAudioFormat;
@@ -457,6 +464,33 @@ export const HudDeviceSettings = memo(function HudDeviceSettings({
 							<span aria-hidden="true">⇄</span>
 						</button>
 					</div>
+					{onSelectAppIconStyle && (
+						<>
+							<div className={styles.hudMenuSectionLabel}>{labels.appIcon ?? "App icon"}</div>
+							<div className={styles.segments}>
+								<button
+									type="button"
+									role="menuitemradio"
+									aria-checked={appIconStyle !== "classic"}
+									data-testid="app-icon-glass"
+									className={styles.languageMenuItem}
+									onClick={() => onSelectAppIconStyle("glass")}
+								>
+									{labels.appIconGlass ?? "Liquid Glass"}
+								</button>
+								<button
+									type="button"
+									role="menuitemradio"
+									aria-checked={appIconStyle === "classic"}
+									data-testid="app-icon-classic"
+									className={styles.languageMenuItem}
+									onClick={() => onSelectAppIconStyle("classic")}
+								>
+									{labels.appIconClassic ?? "Classic"}
+								</button>
+							</div>
+						</>
+					)}
 					{onSelectSkipSttVad && (
 						<>
 							<div className={styles.hudMenuSectionLabel}>

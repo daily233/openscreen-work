@@ -91,6 +91,9 @@
 		"dontShowAgain": "不再顯示"
 	},
 	"deviceSettings": {
+		"appIcon": "應用圖示",
+		"appIconGlass": "液態玻璃",
+		"appIconClassic": "經典暗綠",
 		"title": "裝置設定",
 		"close": "關閉",
 		"micLevel": "輸入音量",

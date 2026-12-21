@@ -1,5 +1,6 @@
 {
 	"actions": {
+		"launchAtLogin": "Bei Anmeldung starten",
 		"cancel": "Abbrechen",
 		"save": "Speichern",
 		"delete": "Löschen",

@@ -91,6 +91,9 @@
 		"dontShowAgain": "Nicht mehr anzeigen"
 	},
 	"deviceSettings": {
+		"appIcon": "App-Symbol",
+		"appIconGlass": "Flüssigglas",
+		"appIconClassic": "Klassisch",
 		"title": "Geräteeinstellungen",
 		"close": "Schließen",
 		"micLevel": "Eingangspegel",

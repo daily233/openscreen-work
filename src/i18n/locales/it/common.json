@@ -1,5 +1,6 @@
 {
 	"actions": {
+		"launchAtLogin": "Avvia all’accesso",
 		"cancel": "Annulla",
 		"save": "Salva",
 		"delete": "Elimina",

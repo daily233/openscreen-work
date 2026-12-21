@@ -1,5 +1,6 @@
 {
 	"actions": {
+		"launchAtLogin": "التشغيل عند تسجيل الدخول",
 		"cancel": "الغاء",
 		"save": "حفظ",
 		"delete": "حذف",

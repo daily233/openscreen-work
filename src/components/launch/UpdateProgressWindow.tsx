@@ -3,6 +3,7 @@ import { X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { UpdateProgressState } from "../../../electron/background-update";
 import openscreenMark from "../../assets/openscreen-mark.png";
+import openscreenMarkClassic from "../../assets/openscreen-mark-classic.png";
 import { useI18n } from "../../contexts/I18nContext";
 
 function bytes(value: number) {
@@ -13,6 +14,26 @@ function bytes(value: number) {
 
 export function UpdateProgressWindow() {
 	const { locale } = useI18n();
+	const [iconStyle, setIconStyle] = useState<"glass" | "classic">("glass");
+	const mark = iconStyle === "classic" ? openscreenMarkClassic : openscreenMark;
+	useEffect(() => {
+		const api = window.electronAPI;
+		let pending = true;
+		const unsubscribe = api?.onAppIconStyleChanged?.((style) => {
+			pending = false;
+			setIconStyle(style);
+		});
+		void api
+			?.getAppIconStyle?.()
+			.then((style) => {
+				if (pending) setIconStyle(style);
+			})
+			.catch((error) => console.warn("[app-icon] Could not load preference", error));
+		return () => {
+			pending = false;
+			unsubscribe?.();
+		};
+	}, []);
 	const [state, setState] = useState<UpdateProgressState | null>(null);
 	useEffect(() => {
 		const api = window.electronAPI;
@@ -63,9 +84,9 @@ export function UpdateProgressWindow() {
 	return (
 		<main className="update-progress" data-indeterminate={percent < 0}>
 			<section>
-				<img className="up-watermark" src={openscreenMark} alt="" />
+				<img className="up-watermark" src={mark} alt="" />
 				<header>
-					<img src={openscreenMark} alt="" width={30} height={30} />
+					<img src={mark} alt="" width={30} height={30} />
 					<div>
 						<strong>{title}</strong>
 						<small>

@@ -91,6 +91,9 @@
 		"dontShowAgain": "عدم الإظهار مرة أخرى"
 	},
 	"deviceSettings": {
+		"appIcon": "أيقونة التطبيق",
+		"appIconGlass": "الزجاج السائل",
+		"appIconClassic": "كلاسيكي",
 		"title": "إعدادات الأجهزة",
 		"close": "إغلاق",
 		"micLevel": "مستوى الإدخال",

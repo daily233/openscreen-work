@@ -91,6 +91,9 @@
 		"dontShowAgain": "Již nezobrazovat"
 	},
 	"deviceSettings": {
+		"appIcon": "Ikona aplikace",
+		"appIconGlass": "Tekuté sklo",
+		"appIconClassic": "Klasická",
 		"title": "Nastavení zařízení",
 		"close": "Zavřít",
 		"micLevel": "Úroveň vstupu",

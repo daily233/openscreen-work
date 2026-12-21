@@ -1,5 +1,6 @@
 {
 	"actions": {
+		"launchAtLogin": "Spustit při přihlášení",
 		"cancel": "Zrušit",
 		"save": "Uložit",
 		"delete": "Smazat",

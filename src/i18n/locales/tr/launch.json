@@ -91,6 +91,9 @@
 		"dontShowAgain": "Bir daha gösterme"
 	},
 	"deviceSettings": {
+		"appIcon": "Uygulama simgesi",
+		"appIconGlass": "Sıvı cam",
+		"appIconClassic": "Klasik",
 		"title": "Cihaz ayarları",
 		"close": "Kapat",
 		"micLevel": "Giriş seviyesi",

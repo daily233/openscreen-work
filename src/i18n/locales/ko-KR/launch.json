@@ -91,6 +91,9 @@
 		"dontShowAgain": "다시 표시하지 않음"
 	},
 	"deviceSettings": {
+		"appIcon": "앱 아이콘",
+		"appIconGlass": "리퀴드 글래스",
+		"appIconClassic": "클래식",
 		"title": "장치 설정",
 		"close": "닫기",
 		"micLevel": "입력 레벨",

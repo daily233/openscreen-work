@@ -1,5 +1,6 @@
 {
 	"actions": {
+		"launchAtLogin": "Khởi chạy khi đăng nhập",
 		"cancel": "Hủy",
 		"save": "Lưu",
 		"delete": "Xóa",

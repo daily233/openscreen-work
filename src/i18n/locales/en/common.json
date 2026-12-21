@@ -1,5 +1,6 @@
 {
 	"actions": {
+		"launchAtLogin": "Launch at Login",
 		"cancel": "Cancel",
 		"save": "Save",
 		"delete": "Delete",

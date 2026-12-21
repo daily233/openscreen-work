@@ -91,6 +91,9 @@
 		"dontShowAgain": "Больше не показывать"
 	},
 	"deviceSettings": {
+		"appIcon": "Значок приложения",
+		"appIconGlass": "Жидкое стекло",
+		"appIconClassic": "Классический",
 		"title": "Настройки устройств",
 		"close": "Закрыть",
 		"micLevel": "Уровень входа",

@@ -91,6 +91,9 @@
 		"dontShowAgain": "今後表示しない"
 	},
 	"deviceSettings": {
+		"appIcon": "アプリアイコン",
+		"appIconGlass": "リキッドグラス",
+		"appIconClassic": "クラシック",
 		"title": "デバイス設定",
 		"close": "閉じる",
 		"micLevel": "入力レベル",

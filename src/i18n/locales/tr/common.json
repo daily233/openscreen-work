@@ -1,5 +1,6 @@
 {
 	"actions": {
+		"launchAtLogin": "Oturum açıldığında başlat",
 		"cancel": "İptal",
 		"save": "Kaydet",
 		"delete": "Sil",

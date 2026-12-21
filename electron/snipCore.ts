@@ -214,6 +214,7 @@ export interface SnipCommand {
 	action:
 		| "start"
 		| "overlay-online"
+		| "overlay-painted"
 		| "selection-start"
 		| "selection-release"
 		| "selection-gesture"

@@ -91,6 +91,9 @@
 		"dontShowAgain": "Não mostrar novamente"
 	},
 	"deviceSettings": {
+		"appIcon": "Ícone do aplicativo",
+		"appIconGlass": "Vidro líquido",
+		"appIconClassic": "Clássico",
 		"title": "Configurações de dispositivos",
 		"close": "Fechar",
 		"micLevel": "Nível de entrada",

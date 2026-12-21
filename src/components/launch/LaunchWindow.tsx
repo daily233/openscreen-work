@@ -476,6 +476,7 @@ export function LaunchWindow() {
 	// picking a different device — and checking it actually works — happens in the
 	// settings panel. Overloading one button with both jobs is what made turning a
 	// camera on take two clicks.
+	const [appIconStyle, setAppIconStyle] = useState<"glass" | "classic">("glass");
 	const [skipSttVad, setSkipSttVad] = useState(false);
 	const [isDeviceSettingsOpen, setIsDeviceSettingsOpen] = useState(false);
 	const [isLanguageMenuOpen, setIsLanguageMenuOpen] = useState(false);
@@ -1974,6 +1975,17 @@ export function LaunchWindow() {
 	useEffect(() => {
 		if (!isDeviceSettingsOpen) return;
 		let active = true;
+		let pendingIcon = true;
+		const unsubscribe = window.electronAPI?.onAppIconStyleChanged?.((style) => {
+			pendingIcon = false;
+			setAppIconStyle(style);
+		});
+		void window.electronAPI
+			?.getAppIconStyle?.()
+			.then((style) => {
+				if (pendingIcon) setAppIconStyle(style);
+			})
+			.catch((error) => console.warn("[app-icon] Could not load preference", error));
 		window.electronAPI?.stt
 			?.getSettings?.()
 			.then(({ skipVad }) => {
@@ -1981,9 +1993,20 @@ export function LaunchWindow() {
 			})
 			.catch((error) => console.warn("[stt] Could not load settings", error));
 		return () => {
+			pendingIcon = false;
+			unsubscribe?.();
 			active = false;
 		};
 	}, [isDeviceSettingsOpen]);
+
+	const handleSelectAppIconStyle = useCallback(async (style: "glass" | "classic") => {
+		try {
+			const next = await window.electronAPI?.setAppIconStyle?.(style);
+			if (next) setAppIconStyle(next);
+		} catch (error) {
+			console.warn("[app-icon] Could not save preference", error);
+		}
+	}, []);
 
 	const handleSelectSkipSttVad = useCallback(async (skipVad: boolean) => {
 		try {
@@ -2231,6 +2254,9 @@ export function LaunchWindow() {
 				30: t("deviceSettings.captureFps30"),
 				60: t("deviceSettings.captureFps60"),
 			},
+			appIcon: t("deviceSettings.appIcon"),
+			appIconGlass: t("deviceSettings.appIconGlass"),
+			appIconClassic: t("deviceSettings.appIconClassic"),
 			sttVad: t("deviceSettings.sttVad"),
 			sttVadFilter: t("deviceSettings.sttVadFilter"),
 			sttVadSkip: t("deviceSettings.sttVadSkip"),
@@ -2547,6 +2573,8 @@ export function LaunchWindow() {
 								captureFps={captureFps}
 								onSelectCaptureFps={handleSelectCaptureFps}
 								recordingAudioFormat={recordingAudioFormat}
+								appIconStyle={appIconStyle}
+								onSelectAppIconStyle={handleSelectAppIconStyle}
 								skipSttVad={skipSttVad}
 								onSelectSkipSttVad={handleSelectSkipSttVad}
 								onSelectRecordingAudioFormat={handleSelectRecordingAudioFormat}

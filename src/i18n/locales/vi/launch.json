@@ -91,6 +91,9 @@
 		"dontShowAgain": "Không hiển thị lại"
 	},
 	"deviceSettings": {
+		"appIcon": "Biểu tượng ứng dụng",
+		"appIconGlass": "Kính lỏng",
+		"appIconClassic": "Cổ điển",
 		"title": "Cài đặt thiết bị",
 		"close": "Đóng",
 		"micLevel": "Mức đầu vào",

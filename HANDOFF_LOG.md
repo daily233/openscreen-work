@@ -20,6 +20,20 @@ Cross-agent change & handoff log for `daily233/openscreen-work` (Windows x64 for
 
 ---
 
+## 2026-12-21 — v2.5.15
+- **Agent / PR / Commit**: Codex · staged partial checkout · no PR or tag
+- **Summary & Why**: Default to Liquid Glass and preserve Classic. Refresh open windows, tray and update marks on selection. Add Launch at Login after About and keep diagnostics in Help. Prevent a bright first snip frame.
+- **Files Changed**:
+  - `electron/{app-icon.ts,app-icon.test.ts,main.ts,windows.ts,preload.ts,electron-env.d.ts}` — atomic preference, tray, window icons and IPC.
+  - `electron/{snipCore.ts,snips.ts,snips.test.ts}` — settings icon, paint acknowledgement and reveal tests.
+  - `src/components/launch/{HudDeviceSettings,HudDeviceSettings.quality.test,LaunchWindow,UpdateProgressWindow,SnipOverlay,SnipOverlay.test}.tsx` — switcher, live marks and warm veil with tests.
+  - `src/i18n/locales/{ar,cs,de,en,es,fr,it,ja-JP,ko-KR,pt-BR,ru,tr,vi,zh-CN,zh-TW}/{common,launch}.json` — four labels per locale.
+  - `package.json`, `HANDOFF_LOG.md` — version and handoff.
+  - Pre-staged assets: `icons/icons/win/icon.ico`, `icons/icons/png/{16x16,24x24,32x32,48x48,64x64,128x128,256x256,512x512,1024x1024}.png`, `public/openscreen{,-classic}.png`, `src/assets/openscreen-mark{,-classic}.png`.
+- **New Invariants / Do Not Regress**: Keep the hidden veil dimmed. Skip unchanged bounds and reveal once per matching generation after two animation frames or 120 ms. Preserve Pin shadow and recording tray indicator.
+- **Verification & Release**: Standalone Biome and direct locale key checks passed. No native source change or whisper rebuild. The changed `icons/icons/win/icon.ico` requires a one-time full NSIS update for the embedded EXE icon. Runtime switching needs no reinstall.
+- **Open Follow-ups**: npm, npx, project configs and dependencies are absent here. Run lint, both type checks, Vitest, Windows smoke tests and CI in the full checkout before publishing.
+
 ## 2026-12-19 — v2.5.14 Windows HUD pivot follow-up
 - **Agent / PR / Commit**: Codex · PR #31 · local partial checkout
 - **Summary & Why**: Resolve instant expansion from the original top before sending content. Stop disconnected test observers from measuring a horizontal bar as vertical on round two.

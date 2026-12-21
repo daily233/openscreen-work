@@ -91,6 +91,9 @@
 		"dontShowAgain": "Ne plus afficher"
 	},
 	"deviceSettings": {
+		"appIcon": "Icône de l’application",
+		"appIconGlass": "Verre liquide",
+		"appIconClassic": "Classique",
 		"title": "Paramètres des périphériques",
 		"close": "Fermer",
 		"micLevel": "Niveau d'entrée",
