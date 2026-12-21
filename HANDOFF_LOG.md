@@ -20,6 +20,14 @@ Cross-agent change & handoff log for `daily233/openscreen-work` (Windows x64 for
 
 ---
 
+## [2026-12-21] v2.5.15 — Use supported locales in five UI tests
+- **Agent / PR / Commit**: Codex · PR #32 · local snapshot
+- **Summary & Why**: Replaced dropped Arabic, French and Russian fixtures with zh-CN catalog text for toolbar readouts, welcome copy, AI settings, audio reset and clip counts.
+- **Files Changed**: `src/components/launch/NotesToolbar.test.tsx`, `src/components/ai-edition/ChatWelcome.test.tsx`, `src/components/ai-edition/ProviderSettings.test.tsx`, `src/components/ai-edition/RightPanes.audioTrack.test.tsx`, `src/components/ai-edition/RightPanes.composition.test.tsx`, `HANDOFF_LOG.md`.
+- **New Invariants / Do Not Regress**: Preserve spaces before Chinese pixel units and 个片段. English still checks singular and plural.
+- **Verification & Release**: Standalone Biome passed all five files. Verified zh-CN Intl formatting for 40 and 16. No native changes or release.
+- **Open Follow-ups**: Run lint, both TypeScript checks and Vitest in the full checkout or CI. This snapshot lacks npm, npx, dependencies and application sources.
+
 ## 2026-12-21 — v2.5.15
 - **Codex follow-up to PR #32** (staged locally) — Assert exactly one initial desktop resize in `electron/snips.test.ts` so a second resize in `begin()` still fails. Trim UI locales and add Japanese update progress text.
 - **UI invariant** — Maintain only `en`, `ja-JP` and `zh-CN` for the app UI. Keep transcription, caption translation and snip translation language lists independent.

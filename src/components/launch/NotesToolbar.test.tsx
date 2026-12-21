@@ -179,14 +179,14 @@ describe("NotesToolbar teleprompter controls", () => {
 	});
 
 	it("formats readout values for the active locale", () => {
-		renderToolbar(createProps(), "ar");
-		const speed = within(screen.getByRole("group", { name: "سرعة التمرير" })).getByRole("status");
-		const fontSize = within(screen.getByRole("group", { name: "حجم الخط" })).getByRole("status");
+		renderToolbar(createProps(), "zh-CN");
+		const speed = within(screen.getByRole("group", { name: "滚动速度" })).getByRole("status");
+		const fontSize = within(screen.getByRole("group", { name: "字体大小" })).getByRole("status");
 
 		expect(speed).not.toHaveAccessibleName();
-		expect(speed).toHaveTextContent(`${new Intl.NumberFormat("ar").format(40)} بكسل/ثانية`);
+		expect(speed).toHaveTextContent(/^40 像素\/秒$/);
 		expect(fontSize).not.toHaveAccessibleName();
-		expect(fontSize).toHaveTextContent(`${new Intl.NumberFormat("ar").format(16)} بكسل`);
+		expect(fontSize).toHaveTextContent(/^16 像素$/);
 	});
 });
 
