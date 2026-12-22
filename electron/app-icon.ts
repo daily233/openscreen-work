@@ -123,7 +123,7 @@ type ShortcutDeps = {
 	writeShortcutLink: (
 		file: string,
 		operation: "update",
-		options: { icon: string; iconIndex: number },
+		options: { target: string; icon: string; iconIndex: number },
 	) => boolean;
 };
 
@@ -131,7 +131,8 @@ export function updateWindowsShortcutsIcon(icoPath: string, deps?: ShortcutDeps)
 	if (process.platform !== "win32") return;
 	const env = deps?.env ?? process.env;
 	const exists = deps?.existsSync ?? fs.existsSync;
-	const links = deps ?? ("shell" in electron ? electron.shell : undefined);
+	const links: Pick<ShortcutDeps, "readShortcutLink" | "writeShortcutLink"> | undefined =
+		deps ?? ("shell" in electron ? electron.shell : undefined);
 	if (!links?.readShortcutLink || !links?.writeShortcutLink) return;
 	const programs = "Microsoft/Windows/Start Menu/Programs";
 	const pinned = "Microsoft/Internet Explorer/Quick Launch/User Pinned/TaskBar";
@@ -149,7 +150,7 @@ export function updateWindowsShortcutsIcon(icoPath: string, deps?: ShortcutDeps)
 			if (!exists(file)) continue;
 			const { target } = links.readShortcutLink(file);
 			if (path.win32.basename(target).toLowerCase() !== "openscreen.exe") continue;
-			links.writeShortcutLink(file, "update", { icon: icoPath, iconIndex: 0 });
+			links.writeShortcutLink(file, "update", { target, icon: icoPath, iconIndex: 0 });
 		} catch {
 			// Shared shortcuts may require administrator rights.
 		}

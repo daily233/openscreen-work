@@ -125,6 +125,7 @@ it("skips missing and unrelated links and continues after a read-only public sho
 			"local/Microsoft/Internet Explorer/Quick Launch/User Pinned/TaskBar",
 		]) {
 			expect(writeShortcutLink).toHaveBeenCalledWith(path.join(dir, "Openscreen.lnk"), "update", {
+				target: "C:\\Apps\\OpenScreen.EXE",
 				icon: "glass.ico",
 				iconIndex: 0,
 			});
