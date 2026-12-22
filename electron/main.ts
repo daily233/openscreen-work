@@ -24,10 +24,14 @@ import { flushChatPersistence } from "./ai-edition/chat-service";
 import {
 	type AppIconStyle,
 	appIconFilename,
+	ensureExtractedAppIcoPath,
 	getAppIconPath,
 	getAppIconStyle,
+	getAppWindowIconPath,
 	normalizeAppIconStyle,
+	refreshWindowsIconCache,
 	setAppIconStyle,
+	updateWindowsShortcutsIcon,
 } from "./app-icon";
 import { AppSettingsStore } from "./app-settings";
 import {
@@ -54,6 +58,7 @@ import { runCli } from "./cli/cliMain";
 import { disableHttpCacheForDevServer } from "./dev-http-cache";
 import { mainLogBuffer } from "./diagnostics/main-log-buffer";
 import { buildEditMenuSubmenu, type EditorUndoRedoChannel, routeEditorUndoRedo } from "./edit-menu";
+import { snipGdiHelperPath } from "./gdi";
 import {
 	loadAndRegisterGlobalShortcut,
 	registerOpenAppShortcut,
@@ -1087,13 +1092,20 @@ async function checkForUpdates(onVerdict?: () => void) {
 function applyAppIconStyle(style: AppIconStyle): AppIconStyle {
 	const next = setAppIconStyle(style);
 	updateTrayMenu(isRecording);
-	const iconPath = getAppIconPath(next);
+	const iconPath = getAppWindowIconPath(next);
 	const winIcon = iconPath ? nativeImage.createFromPath(iconPath) : undefined;
 	if (isMac && winIcon) app.dock?.setIcon?.(winIcon);
 	for (const win of BrowserWindow.getAllWindows()) {
 		if (win.isDestroyed()) continue;
 		if (!isMac && winIcon) win.setIcon?.(winIcon);
 		win.webContents.send("app-icon:style-changed", next);
+	}
+	if (process.platform === "win32") {
+		const icoPath = ensureExtractedAppIcoPath(next);
+		if (icoPath) {
+			updateWindowsShortcutsIcon(icoPath);
+			refreshWindowsIconCache(snipGdiHelperPath(app.isPackaged));
+		}
 	}
 	return next;
 }

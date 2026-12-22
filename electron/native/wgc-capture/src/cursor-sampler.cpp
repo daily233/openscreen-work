@@ -1,4 +1,5 @@
 #include <windows.h>
+#include <dwmapi.h>
 #include <gdiplus.h>
 #include <objbase.h>
 
@@ -15,6 +16,7 @@
 #include <iostream>
 #include <mutex>
 #include <string>
+#include <string_view>
 #include <thread>
 #include <vector>
 
@@ -450,7 +452,7 @@ int main(int argc, char* argv[]) {
         while (std::getline(std::cin, line)) {
             long x = 0;
             long y = 0;
-            if (std::sscanf(line.c_str(), "%ld %ld", &x, &y) != 2) {
+            if (sscanf_s(line.c_str(), "%ld %ld", &x, &y) != 2) {
                 continue;
             }
             const POINT pt{static_cast<LONG>(x), static_cast<LONG>(y)};
@@ -465,8 +467,30 @@ int main(int argc, char* argv[]) {
                 if (pid == overlayPid || pid == selfPid) {
                     continue;
                 }
+                // The fullscreen freeze backdrop belongs to a separate helper process.
+                const LONG_PTR exStyle = GetWindowLongPtrW(h, GWL_EXSTYLE);
+                if ((exStyle & (WS_EX_TRANSPARENT | WS_EX_TOOLWINDOW)) != 0) {
+                    continue;
+                }
+                DWORD cloaked = 0;
+                if (SUCCEEDED(DwmGetWindowAttribute(h, DWMWA_CLOAKED, &cloaked, sizeof(cloaked))) &&
+                    cloaked != 0) {
+                    continue;
+                }
+                wchar_t className[128]{};
+                GetClassNameW(h, className, 128);
+                const std::wstring_view name(className);
+                if (name == L"OpenScreenFreeze" || name == L"Progman" || name == L"WorkerW" ||
+                    name == L"Shell_TrayWnd" || name == L"Shell_SecondaryTrayWnd" ||
+                    name == L"Windows.UI.Core.CoreWindow") {
+                    continue;
+                }
                 RECT r{};
-                if (!GetWindowRect(h, &r) || r.right - r.left < 2 || r.bottom - r.top < 2) {
+                if (FAILED(DwmGetWindowAttribute(h, DWMWA_EXTENDED_FRAME_BOUNDS, &r, sizeof(r))) &&
+                    !GetWindowRect(h, &r)) {
+                    continue;
+                }
+                if (r.right - r.left < 2 || r.bottom - r.top < 2) {
                     continue;
                 }
                 if (pt.x >= r.left && pt.x < r.right && pt.y >= r.top && pt.y < r.bottom) {

@@ -1,8 +1,15 @@
 import { execFile, spawn } from "node:child_process";
+import path from "node:path";
 import { promisify } from "node:util";
 import type { BrowserWindow, Rectangle } from "electron";
 
 const run = promisify(execFile);
+
+export function snipGdiHelperPath(packaged: boolean): string | undefined {
+	if (process.platform !== "win32") return undefined;
+	const root = packaged ? process.resourcesPath : process.env.APP_ROOT || process.cwd();
+	return root ? path.join(root, "snip-gdi.exe") : undefined;
+}
 
 export function windowHandle(win: BrowserWindow) {
 	const data = win.getNativeWindowHandle();
@@ -13,7 +20,7 @@ export function windowHandle(win: BrowserWindow) {
 // Keep its UI thread pumping messages until the helper returns.
 export async function windowCommand(
 	helper: string,
-	command: "overlay" | "foreground" | "restore" | "redraw",
+	command: "overlay" | "foreground" | "restore" | "redraw" | "notransition" | "refresh-icons",
 	hwnd?: string,
 ) {
 	try {

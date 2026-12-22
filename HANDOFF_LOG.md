@@ -20,6 +20,27 @@ Cross-agent change & handoff log for `daily233/openscreen-work` (Windows x64 for
 
 ---
 
+## [2026-12-22] v2.5.16 — Guard missing Electron shortcut APIs
+- **Agent / PR / Commit**: Codex · local snapshot
+- **Summary & Why**: Support partial Electron mocks and use the shared rename fallback for ICO extraction.
+- **Files Changed**: `electron/app-icon.ts`, `electron/app-icon.test.ts` (missing shell regression), `HANDOFF_LOG.md`.
+- **New Invariants / Do Not Regress**: Check for the shell export before reading it. Skip shortcut updates if either method is absent.
+- **Verification & Release**: Standalone Biome passed both files. No native rebuild needed for this change. No CI or release.
+- **Open Follow-ups**: Run lint, both typechecks and Vitest in the full checkout. This snapshot lacks npm, npx and dependencies.
+
+## 2026-12-22 — v2.5.16
+- **Agent / PR / Commit**: Codex · staged files only, no PR or commit.
+- **Summary & Why**: Skip the separate freeze process's overlay during window snapping, paint the veil before revealing it, and refresh Windows shortcuts and cached icons after style changes and installation.
+- **Files Changed**:
+  - `electron/native/wgc-capture/src/cursor-sampler.cpp`, `electron/native/wgc-capture/CMakeLists.txt` — filter overlays and shell windows, use DWM frame bounds and link dwmapi.
+  - `crates/snip-gdi.rs`, `electron/gdi.ts` — disable transitions, notify Explorer and share packaged/dev helper lookup.
+  - `electron/snips.ts`, `electron/snips.test.ts` — show inactive at zero opacity, reveal after paint or timeout, reset before hide and test ordering.
+  - `electron/app-icon.ts`, `electron/app-icon.test.ts`, `electron/main.ts`, `electron/windows.ts` — extract the supplied ICOs, update windows and verified shortcuts, refresh Explorer and test failures.
+  - `build/installer.nsh`, `electron-builder.json5`, `package.json`, `HANDOFF_LOG.md` — install hook, version and handoff.
+- **New Invariants / Do Not Regress**: Preserve warmed bounds and focus only on reveal. Keep shortcut icons outside ASAR and update only existing links targeting Openscreen.exe.
+- **Verification & Release**: Standalone Biome passed for seven TS files and package.json, plus a JSONC copy of builder config with formatting disabled. Rust 2021 optimized build passed with warnings denied. MSVC C++20 /W4 /WX object compilation passed with temporary declarations for missing dpi_awareness.h and realtime_scheduling.h. No linked sampler, CI, tag or release. Full NSIS required. Whisper unchanged.
+- **Open Follow-ups**: Staging lacks npm/npx, dependencies, TS configs and the full app. Run repo lint, both typechecks, Vitest, native rebuild and Windows snip and installer/icon smoke tests in the full checkout before release.
+
 ## [2026-12-21] v2.5.15 — Use supported locales in five UI tests
 - **Agent / PR / Commit**: Codex · PR #32 · local snapshot
 - **Summary & Why**: Replaced dropped Arabic, French and Russian fixtures with zh-CN catalog text for toolbar readouts, welcome copy, AI settings, audio reset and clip counts.
