@@ -19,8 +19,8 @@ import {
 	safeStorage,
 	screen,
 } from "electron";
-import { getAppIconPath } from "./app-icon";
-import { captureFrames, windowCommand, windowHandle } from "./gdi";
+import { getAppWindowIconPath } from "./app-icon";
+import { captureFrames, snipGdiHelperPath, windowCommand, windowHandle } from "./gdi";
 import { intersectRegion } from "./regionIntersection";
 import { getRegionPickerBounds, virtualDesktopBounds } from "./regionPicker";
 import { probeWindowAt, setWindowProbeOverlay } from "./regionWindowProbe";
@@ -73,10 +73,7 @@ export function registerSnips(config: Preferences, main: () => BrowserWindow | n
 			dialog.showErrorBox("截屏设置", "无法读取设置，已使用默认值");
 		}
 	}
-	const exe =
-		process.platform === "win32" && process.resourcesPath
-			? path.join(process.resourcesPath, "snip-gdi.exe")
-			: undefined;
+	const exe = snipGdiHelperPath(app.isPackaged);
 	const helper = exe && fs.existsSync(exe) ? exe : undefined;
 	let finishing = false;
 	type Overlay = { win: BrowserWindow; online: boolean };
@@ -121,6 +118,7 @@ export function registerSnips(config: Preferences, main: () => BrowserWindow | n
 		finishing = true;
 		const { win } = ended.overlay;
 		if (!win.isDestroyed()) {
+			if (process.platform === "win32") win.setOpacity?.(0);
 			win.hide();
 			sendOverlay(ended.overlay, { type: "clear" });
 		}
@@ -142,7 +140,12 @@ export function registerSnips(config: Preferences, main: () => BrowserWindow | n
 		const { win } = current.overlay;
 		if (win.isDestroyed()) return;
 		current.shown = true;
-		win.show();
+		if (process.platform === "win32") {
+			if (!win.isVisible?.()) win.show();
+			win.setOpacity?.(1);
+		} else {
+			win.show();
+		}
 		win.focus();
 	}
 
@@ -172,12 +175,18 @@ export function registerSnips(config: Preferences, main: () => BrowserWindow | n
 			bounds: current.desktop,
 			nativeBackdrop: !!current.native,
 		});
+		// Wake Chromium's swapchain without exposing a frame or taking focus.
+		if (process.platform === "win32") {
+			win.setOpacity?.(0);
+			win.showInactive?.();
+		}
 		current.showTimer = setTimeout(() => revealOverlay(current), 120);
 	}
 
 	function makeOverlay(desktop: Rectangle) {
 		const win = new BrowserWindow({
 			...desktop,
+			...(process.platform === "win32" ? { opacity: 0 } : {}),
 			frame: false,
 			show: false,
 			transparent: true,
@@ -196,6 +205,7 @@ export function registerSnips(config: Preferences, main: () => BrowserWindow | n
 				backgroundThrottling: false,
 			},
 		});
+		if (helper) void windowCommand(helper, "notransition", windowHandle(win));
 		// Keep this alpha window in DWM composition over hardware video.
 		win.setBounds(desktop, false);
 		win.setAlwaysOnTop(true, "screen-saver");
@@ -499,7 +509,7 @@ export function registerSnips(config: Preferences, main: () => BrowserWindow | n
 		const width = pin ? (rect?.width ?? 480) : 524;
 		const height = pin ? (rect?.height ?? 620) : 668;
 		const position = pin && rect ? { x: rect.x, y: rect.y } : {};
-		const iconPath = !pin && process.platform !== "darwin" ? getAppIconPath() : undefined;
+		const iconPath = !pin && process.platform !== "darwin" ? getAppWindowIconPath() : undefined;
 		const win = new BrowserWindow({
 			...(iconPath ? { icon: iconPath } : {}),
 			width,

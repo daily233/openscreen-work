@@ -33,12 +33,21 @@ class TestWindow {
 	setMenuBarVisibility = vi.fn();
 	isDestroyed = () => false;
 	setOpacity = vi.fn();
-	show = vi.fn();
+	visible = false;
+	show = vi.fn(() => {
+		this.visible = true;
+	});
+	showInactive = vi.fn(() => {
+		this.visible = true;
+	});
+	isVisible = vi.fn(() => this.visible);
 	hookWindowMessage = vi.fn();
 	setContentProtection = vi.fn();
 	focus = vi.fn();
 	isFocused = () => this.focus.mock.calls.length > 0;
-	hide = vi.fn();
+	hide = vi.fn(() => {
+		this.visible = false;
+	});
 	getNativeWindowHandle = () => Buffer.alloc(8);
 	getPosition = () => [-500, 0];
 	getContentBounds = () => ({ x: -500, y: 0, width: 550, height: 244 });
@@ -56,8 +65,12 @@ beforeEach(() => {
 	mocks.cursor = { x: 400, y: 300 };
 	TestWindow.instances = [];
 	vi.stubGlobal("process", Object.create(process, { platform: { value: "win32" } }));
+	vi.spyOn(gdi, "snipGdiHelperPath").mockReturnValue(undefined);
 });
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+	vi.mocked(gdi.snipGdiHelperPath).mockRestore();
+	vi.unstubAllGlobals();
+});
 
 vi.mock("electron", () => ({
 	app: { getPath: () => "/unused" },
@@ -121,7 +134,9 @@ it("reveals once at 120 ms if the hidden renderer misses the paint deadline", as
 	vi.useFakeTimers();
 	try {
 		const { first } = await capture();
+		first.isVisible.mockReturnValueOnce(false);
 		vi.advanceTimersByTime(119);
+		expect(first.setOpacity.mock.calls).toEqual([[0]]);
 		expect(first.show).not.toHaveBeenCalled();
 		vi.advanceTimersByTime(1);
 		expect(first.show).toHaveBeenCalledOnce();
@@ -170,6 +185,7 @@ it("shows one transparent desktop and crops the secondary at its own scale", asy
 		alwaysOnTop: true,
 		webPreferences: { backgroundThrottling: false },
 		show: false,
+		opacity: 0,
 		transparent: true,
 		backgroundColor: "#00000000",
 		hasShadow: false,
@@ -192,11 +208,20 @@ it("shows one transparent desktop and crops the secondary at its own scale", asy
 	// Only makeOverlay sets the initial bounds. begin must preserve the warmed surface.
 	expect(first.setBounds).toHaveBeenCalledOnce();
 	expect(first.setBounds).toHaveBeenCalledWith({ x: -800, y: 0, width: 2720, height: 1080 }, false);
+	expect(first.showInactive).toHaveBeenCalledOnce();
+	expect(first.setOpacity.mock.invocationCallOrder[0]).toBeLessThan(
+		first.showInactive.mock.invocationCallOrder[0],
+	);
 	expect(first.show).not.toHaveBeenCalled();
 	await invoke(first.webContents, { action: "overlay-painted", generation: 0 });
-	expect(first.show).not.toHaveBeenCalled();
+	expect(first.setOpacity.mock.calls).toEqual([[0]]);
+	expect(first.focus).not.toHaveBeenCalled();
 	await invoke(first.webContents, { action: "overlay-painted", generation: 1 });
-	expect(first.show).toHaveBeenCalledOnce();
+	expect(first.show).not.toHaveBeenCalled();
+	expect(first.setOpacity.mock.calls).toEqual([[0], [1]]);
+	expect(first.setOpacity.mock.invocationCallOrder[1]).toBeLessThan(
+		first.focus.mock.invocationCallOrder[0],
+	);
 	expect(first.focus).toHaveBeenCalledOnce();
 	mocks.cursor = { x: -780, y: 10 };
 	await invoke(first.webContents, { action: "selection-start", generation: 1 });
@@ -209,6 +234,10 @@ it("shows one transparent desktop and crops the secondary at its own scale", asy
 	await invoke(first.webContents, { action: "copy", generation: 1 });
 	expect(mocks.crop).toHaveBeenCalledWith({ x: 30, y: 15, width: 300, height: 150 });
 	expect(mocks.copy).toHaveBeenCalledWith("frozen crop");
+	expect(first.setOpacity.mock.calls).toEqual([[0], [1], [0]]);
+	expect(first.setOpacity.mock.invocationCallOrder[2]).toBeLessThan(
+		first.hide.mock.invocationCallOrder[0],
+	);
 	expect(first.hide).toHaveBeenCalledOnce();
 
 	mocks.shortcuts.get("F1")?.();
@@ -220,7 +249,9 @@ it("shows one transparent desktop and crops the secondary at its own scale", asy
 	);
 	expect(TestWindow.instances).toHaveLength(1);
 	// No paint acknowledgement for the second capture. The fallback must reveal it.
-	await vi.waitFor(() => expect(first.show).toHaveBeenCalledTimes(2));
+	await vi.waitFor(() => expect(first.focus).toHaveBeenCalledTimes(2));
+	expect(first.showInactive).toHaveBeenCalledTimes(2);
+	expect(first.setOpacity.mock.calls).toEqual([[0], [1], [0], [0], [1]]);
 	await invoke(first.webContents, { action: "close", generation: 2 });
 	expect(first.hide).toHaveBeenCalledTimes(2);
 });
@@ -294,7 +325,7 @@ it("drags and moves a global selection across displays", async () => {
 });
 
 it("shows on native READY before editing pixels arrive and closes the backdrop on exit", async () => {
-	vi.stubGlobal("process", Object.create(process, { resourcesPath: { value: "/resources" } }));
+	vi.mocked(gdi.snipGdiHelperPath).mockReturnValue("/resources/snip-gdi.exe");
 	const exists = vi.spyOn(fs, "existsSync").mockImplementation((file) => {
 		return String(file).endsWith("snip-gdi.exe");
 	});
@@ -313,29 +344,32 @@ it("shows on native READY before editing pixels arrive and closes the backdrop o
 		const { first } = await capture();
 		expect(configure).not.toHaveBeenCalled();
 		expect(frames).toHaveBeenCalledOnce();
-		expect(first.show).not.toHaveBeenCalled();
+		expect(first.showInactive).not.toHaveBeenCalled();
 		release();
-		await vi.waitFor(() => expect(first.show).toHaveBeenCalledOnce());
-		expect(first.focus).toHaveBeenCalledOnce();
+		await vi.waitFor(() => expect(first.focus).toHaveBeenCalledOnce());
+		expect(first.showInactive).toHaveBeenCalledOnce();
 		expect(first.webContents.send).toHaveBeenCalledWith(
 			"snip-overlay",
 			expect.objectContaining({ type: "begin", nativeBackdrop: true }),
 		);
 		expect(mocks.capture).not.toHaveBeenCalled();
 		expect(close).not.toHaveBeenCalled();
-		expect(frames.mock.invocationCallOrder[0]).toBeLessThan(first.show.mock.invocationCallOrder[0]);
-		expect(first.setOpacity).not.toHaveBeenCalled();
+		expect(frames.mock.invocationCallOrder[0]).toBeLessThan(
+			first.showInactive.mock.invocationCallOrder[0],
+		);
+		expect(first.setOpacity.mock.calls).toEqual([[0], [1]]);
 		const [message, activate] = first.hookWindowMessage.mock.calls[0];
 		expect(message).toBe(6);
 		activate(Buffer.from([1, 0]), Buffer.from([123, 0, 0, 0]));
 		await invoke(first.webContents, { action: "close", generation: 1 });
 		expect(command.mock.calls.map((args) => args.slice(1))).toEqual([
+			["notransition", "0"],
 			["foreground"],
 			["restore", "123"],
 			["redraw", "123"],
 		]);
-		const [before, restore, redraw] = command.mock.invocationCallOrder;
-		expect(before).toBeLessThan(first.show.mock.invocationCallOrder[0]);
+		const [, before, restore, redraw] = command.mock.invocationCallOrder;
+		expect(before).toBeLessThan(first.showInactive.mock.invocationCallOrder[0]);
 		expect(close).toHaveBeenCalledOnce();
 		expect(first.hide.mock.invocationCallOrder[0]).toBeLessThan(close.mock.invocationCallOrder[0]);
 		expect(close.mock.invocationCallOrder[0]).toBeLessThan(restore);

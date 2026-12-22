@@ -209,7 +209,16 @@ extern "system" {
     fn DeleteDC(dc: Handle) -> i32;
 }
 
+#[link(name = "shell32")]
+extern "system" {
+    fn SHChangeNotify(event_id: i32, flags: u32, item1: usize, item2: usize);
+}
+
 unsafe fn window_command(command: &str, hwnd: Handle) -> io::Result<()> {
+    if command == "refresh-icons" {
+        SHChangeNotify(0x08000000, 0x0000, 0, 0);
+        return Ok(());
+    }
     if command == "foreground" {
         println!("{}", GetForegroundWindow());
         return Ok(());
@@ -218,7 +227,7 @@ unsafe fn window_command(command: &str, hwnd: Handle) -> io::Result<()> {
         return Err(io::Error::other("Invalid window"));
     }
     match command {
-        "overlay" => {
+        "notransition" | "overlay" => {
             const DWMWA_TRANSITIONS_FORCEDISABLED: u32 = 3;
             const GWL_EXSTYLE: i32 = -20;
             const WS_EX_TOOLWINDOW: i32 = 0x80;
@@ -226,6 +235,9 @@ unsafe fn window_command(command: &str, hwnd: Handle) -> io::Result<()> {
             let hr = DwmSetWindowAttribute(hwnd, DWMWA_TRANSITIONS_FORCEDISABLED, &1, 4);
             if hr < 0 {
                 eprintln!("DwmSetWindowAttribute failed: {hr:#x}");
+            }
+            if command == "notransition" {
+                return Ok(());
             }
             let style = GetWindowLongW(hwnd, GWL_EXSTYLE);
             let tool = (style | WS_EX_TOOLWINDOW) & !WS_EX_APPWINDOW;

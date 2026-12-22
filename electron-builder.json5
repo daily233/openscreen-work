@@ -425,6 +425,7 @@
     // no PATH at all, on every Windows packaging format.
   },
   "nsis": {
+    "include": "build/installer.nsh",
     "oneClick": false,
     "allowToChangeInstallationDirectory": true
   },

@@ -1,7 +1,7 @@
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { app, BrowserWindow, ipcMain, screen } from "electron";
-import { getAppIconPath } from "./app-icon";
+import { getAppWindowIconPath } from "./app-icon";
 import type { UpdateProgressState } from "./background-update";
 import {
 	fitEditorRect,
@@ -630,7 +630,7 @@ export function createHudOverlayWindow(): BrowserWindow {
 
 	const restored = hudCreationPosition(windowWidth, windowHeight);
 
-	const iconPath = getAppIconPath();
+	const iconPath = getAppWindowIconPath();
 	const win = new BrowserWindow({
 		...(process.platform !== "darwin" && iconPath ? { icon: iconPath } : {}),
 		width: windowWidth,
@@ -755,7 +755,7 @@ export function createEditorWindow(query: Record<string, string> = {}): BrowserW
 		wayland,
 	});
 
-	const iconPath = getAppIconPath();
+	const iconPath = getAppWindowIconPath();
 	const win = new BrowserWindow({
 		...(process.platform !== "darwin" && iconPath ? { icon: iconPath } : {}),
 		...creation.bounds,
@@ -897,7 +897,7 @@ export function createEditorWindow(query: Record<string, string> = {}): BrowserW
 export function createSourceSelectorWindow(): BrowserWindow {
 	const { width, height } = screen.getPrimaryDisplay().workAreaSize;
 
-	const iconPath = getAppIconPath();
+	const iconPath = getAppWindowIconPath();
 	const win = new BrowserWindow({
 		...(process.platform !== "darwin" && iconPath ? { icon: iconPath } : {}),
 		width: 680,
@@ -998,7 +998,7 @@ export function createCountdownOverlayWindow(): BrowserWindow {
  * beside System Settings and macOS' own prompts, not float above them like the HUD.
  */
 export function createPermissionsWindow(): BrowserWindow {
-	const iconPath = getAppIconPath();
+	const iconPath = getAppWindowIconPath();
 	const win = new BrowserWindow({
 		...(process.platform !== "darwin" && iconPath ? { icon: iconPath } : {}),
 		width: 520,
@@ -1037,7 +1037,7 @@ export function createPermissionsWindow(): BrowserWindow {
 
 // Frameless Notes Window for taking notes during a recording.
 export function createNotesWindow(): BrowserWindow {
-	const iconPath = getAppIconPath();
+	const iconPath = getAppWindowIconPath();
 	const win = new BrowserWindow({
 		...(process.platform !== "darwin" && iconPath ? { icon: iconPath } : {}),
 		width: 400,
@@ -1113,7 +1113,7 @@ export function openUpdateProgressWindow(initialState: UpdateProgressState) {
 	const { workArea } = screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
 	const width = 440;
 	const height = 308;
-	const iconPath = getAppIconPath();
+	const iconPath = getAppWindowIconPath();
 	const win = new BrowserWindow({
 		...(process.platform !== "darwin" && iconPath ? { icon: iconPath } : {}),
 		width,
