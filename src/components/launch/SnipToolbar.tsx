@@ -11,6 +11,7 @@ import {
 	Download,
 	Droplets,
 	Eraser,
+	Globe,
 	Grid3X3,
 	Highlighter,
 	Image as ImageIcon,
@@ -22,10 +23,12 @@ import {
 	Pin,
 	Redo2,
 	ScanText,
+	Sparkles,
 	Square,
 	Type,
 	Undo2,
 	X,
+	Zap,
 } from "lucide-react";
 import { motion } from "motion/react";
 import { useLayoutEffect, useRef, useState } from "react";
@@ -96,6 +99,64 @@ export const targetLanguages: [TargetLang, string][] = [
 	["zh-TW", "繁體中文"],
 ];
 
+const engineIcons = { google: Globe, fast: Zap, ai: Sparkles };
+const engineChoices = (["google", "fast", "ai"] as const).map(
+	(id) => [id, engineLabels[id], engineIcons[id]] as const,
+);
+export function TranslationChoices({
+	language,
+	engine,
+	chooseLanguage,
+	chooseEngine,
+	disabled,
+	onOpen,
+}: {
+	language: TargetLang;
+	engine: Engine;
+	chooseLanguage: (language: TargetLang) => void;
+	chooseEngine: (engine: Engine) => void;
+	disabled?: boolean;
+	onOpen?: (open: boolean) => void;
+}) {
+	return (
+		<>
+			<Choice<TargetLang>
+				compact
+				icon={Languages}
+				label="目标语言"
+				value={language}
+				items={targetLanguages}
+				disabled={disabled}
+				choose={chooseLanguage}
+				onOpen={onOpen}
+			/>
+			<Choice<Engine>
+				compact
+				icon={engineIcons[engine]}
+				label="翻译引擎"
+				value={engine}
+				items={engineChoices}
+				disabled={disabled}
+				choose={chooseEngine}
+				onOpen={onOpen}
+			/>
+		</>
+	);
+}
+
+const quickColors = [
+	["红色", "#ff4949"],
+	["黄色", "#facc15"],
+	["绿色", "#22c55e"],
+	["蓝色", "#38bdf8"],
+	["紫色", "#a855f7"],
+	["黑色", "#0f172a"],
+] as const;
+
+function stepAnnotationSize(tool: Tool, current: number, delta: number) {
+	return Math.max(tool === "text" ? 10 : 1, current + delta);
+}
+
 export function sizeShortcut(
 	event: KeyboardEvent,
 	tool: Tool | null,
@@ -111,9 +172,7 @@ export function sizeShortcut(
 	if (event.key !== "1" && event.key !== "2") return;
 	event.preventDefault();
 	const step = event.key === "1" ? -1 : 1;
-	return tool === "text"
-		? Math.max(10, Math.min(72, fontSize + step))
-		: Math.max(1, Math.min(12, width + step));
+	return stepAnnotationSize(tool, tool === "text" ? fontSize : width, step);
 }
 
 type Tint = "blue" | "cyan" | "green" | "amber" | "purple" | "rose";
@@ -205,6 +264,7 @@ export function SnipToolbar(p: {
 }) {
 	const [palette, setPalette] = useState(false);
 	const [spectrum, setSpectrum] = useState(false);
+	const [choiceOpen, setChoiceOpen] = useState(false);
 	const [fontOpen, setFontOpen] = useState(false);
 	const [variants, setVariants] = useState<Partial<Record<Tool, Tool>>>({});
 	const group = groupFor(p.tool);
@@ -233,15 +293,18 @@ export function SnipToolbar(p: {
 	const canColor = p.tool !== "mosaic" && p.tool !== "blur" && p.tool !== "erase";
 	const editingText = p.tool === "text";
 	const hasOptions = Boolean(p.tool && !p.crop && !p.translation);
-	const height = !hasOptions
-		? 60
-		: editingText && fontOpen
-			? 390
-			: canColor && palette
-				? spectrum
-					? 420
-					: 236
-				: 124;
+	const height =
+		p.translation && choiceOpen
+			? 240
+			: !hasOptions
+				? 60
+				: editingText && fontOpen
+					? 390
+					: canColor && palette
+						? spectrum
+							? 420
+							: 236
+						: 124;
 	const { onHeight } = p;
 	useLayoutEffect(() => {
 		onHeight?.(height);
@@ -251,6 +314,8 @@ export function SnipToolbar(p: {
 	const min = editingText ? 10 : 1;
 	const max = editingText ? 72 : 12;
 	const value = editingText ? p.fontSize : p.width;
+	const sliderValue = Math.min(max, Math.max(min, value));
+	const activeColor = p.color.toLowerCase();
 	const setSize = editingText ? p.setFontSize : p.setWidth;
 	const divider = <i className="mx-1 h-[22px] w-px shrink-0 snip-divider" />;
 	return (
@@ -276,36 +341,15 @@ export function SnipToolbar(p: {
 					<>
 						<IconButton icon={ArrowLeft} label="返回" click={p.back} />
 						{p.translationOptions && p.sendControl && (
-							<>
-								<select
-									aria-label="目标语言"
-									value={p.translationOptions.language}
-									onChange={(e) =>
-										p.sendControl?.({ action: "language", value: e.target.value as TargetLang })
-									}
-								>
-									{targetLanguages.map(([id, label]) => (
-										<option key={id} value={id}>
-											{label}
-										</option>
-									))}
-								</select>
-								<select
-									aria-label="翻译引擎"
-									value={p.translationOptions.engine}
-									onChange={(e) =>
-										p.sendControl?.({ action: "engine", value: e.target.value as Engine })
-									}
-								>
-									{Object.entries(engineLabels).map(([id, label]) => (
-										<option key={id} value={id}>
-											{label}
-										</option>
-									))}
-								</select>
-							</>
+							<TranslationChoices
+								{...p.translationOptions}
+								onOpen={setChoiceOpen}
+								chooseLanguage={(value) => p.sendControl?.({ action: "language", value })}
+								chooseEngine={(value) => p.sendControl?.({ action: "engine", value })}
+							/>
 						)}
 						<IconButton
+							tint="cyan"
 							icon={p.comparison ? Columns2 : LetterText}
 							toggle
 							active={p.comparison}
@@ -314,12 +358,14 @@ export function SnipToolbar(p: {
 						/>
 						<IconButton tint="blue" icon={Copy} label="复制" click={p.copyText} />
 						<IconButton
+							tint="purple"
 							icon={ImageIcon}
 							label="复制翻译截图"
 							disabled={!p.translationReady}
 							click={() => p.run("copy")}
 						/>
 						<IconButton
+							tint="green"
 							icon={Download}
 							label="保存翻译截图"
 							disabled={!p.translationReady}
@@ -334,58 +380,42 @@ export function SnipToolbar(p: {
 							/>
 						)}
 					</>
+				) : !p.crop ? (
+					<>
+						{buttons.map(([id, title, icon]) => (
+							<IconButton
+								key={id}
+								label={title}
+								icon={icon}
+								active={p.tool === id}
+								tool={id}
+								click={() => choose(id)}
+							/>
+						))}
+						{divider}
+						<IconButton label="撤销" icon={Undo2} disabled={!p.canUndo} click={p.undo} />
+						<IconButton label="重做" icon={Redo2} disabled={!p.canRedo} click={p.redo} />
+						{divider}
+						{p.pin && (
+							<IconButton label="裁剪" tint="cyan" icon={Crop} click={() => p.run("crop")} />
+						)}
+						<IconButton label="提取文字" tint="cyan" icon={ScanText} click={() => p.run("ocr")} />
+						<IconButton
+							label="翻译"
+							tint="purple"
+							icon={Languages}
+							click={() => p.run("translate")}
+						/>
+						{!p.pin && (
+							<IconButton label="贴图 (P)" tint="amber" icon={Pin} click={() => p.run("pin")} />
+						)}
+						<IconButton label="保存 PNG" tint="green" icon={Download} click={() => p.run("save")} />
+						<IconButton primary label="复制" icon={Copy} click={() => p.run("copy")} />
+					</>
 				) : (
 					<>
-						{!p.crop && (
-							<>
-								{buttons.map(([id, title, icon]) => (
-									<IconButton
-										key={id}
-										label={title}
-										icon={icon}
-										active={p.tool === id}
-										tool={id}
-										click={() => choose(id)}
-									/>
-								))}
-								{divider}
-								<IconButton label="撤销" icon={Undo2} disabled={!p.canUndo} click={p.undo} />
-								<IconButton label="重做" icon={Redo2} disabled={!p.canRedo} click={p.redo} />
-								{divider}
-								{p.pin && (
-									<IconButton label="裁剪" tint="cyan" icon={Crop} click={() => p.run("crop")} />
-								)}
-								<IconButton
-									label="提取文字"
-									tint="cyan"
-									icon={ScanText}
-									click={() => p.run("ocr")}
-								/>
-								<IconButton
-									label="翻译"
-									tint="purple"
-									icon={Languages}
-									click={() => p.run("translate")}
-								/>
-								{!p.pin && (
-									<IconButton label="贴图 (P)" tint="amber" icon={Pin} click={() => p.run("pin")} />
-								)}
-								<IconButton
-									label="保存 PNG"
-									tint="green"
-									icon={Download}
-									click={() => p.run("save")}
-								/>
-								<IconButton label="复制" tint="blue" icon={Copy} click={() => p.run("copy")} />
-							</>
-						)}
 						<IconButton label="取消" tint="rose" icon={X} click={() => p.run("close")} />
-						<IconButton
-							label={p.crop ? "确认裁剪" : "完成"}
-							primary
-							icon={Check}
-							click={() => p.run("done")}
-						/>
+						<IconButton label="确认裁剪" primary icon={Check} click={() => p.run("done")} />
 					</>
 				)}
 			</motion.div>
@@ -395,20 +425,37 @@ export function SnipToolbar(p: {
 					animate={{ opacity: 1, y: 0 }}
 					transition={{ type: "spring", stiffness: 420, damping: 32, mass: 0.8 }}
 					className={styles.hudPopover + " snip-tool-options"}
-					style={{ left: `clamp(0px, ${anchor}px, 100% - min(100%, 320px))` }}
+					style={{ left: `clamp(0px, ${anchor}px, 100% - min(100%, 420px))` }}
 				>
 					{canColor && (
-						<button
-							type="button"
-							className="snip-color"
-							aria-label="标注颜色"
-							aria-expanded={palette}
-							style={{ backgroundColor: p.color }}
-							onClick={() => {
-								setSpectrum(false);
-								setPalette(!palette);
-							}}
-						/>
+						<>
+							{quickColors.map(([name, hex]) => (
+								<button
+									type="button"
+									key={hex}
+									className="snip-quick-color"
+									aria-label={`快选${name}`}
+									aria-pressed={activeColor === hex}
+									style={{ backgroundColor: hex }}
+									onClick={() => {
+										p.setColor(hex);
+										setPalette(false);
+										setSpectrum(false);
+									}}
+								/>
+							))}
+							<button
+								type="button"
+								className="snip-color"
+								aria-label="标注颜色"
+								aria-expanded={palette}
+								data-active={palette || !quickColors.some(([, hex]) => hex === activeColor)}
+								onClick={() => {
+									setSpectrum(false);
+									setPalette(!palette);
+								}}
+							/>{" "}
+						</>
 					)}
 					{obscuring && (
 						<>
@@ -474,13 +521,19 @@ export function SnipToolbar(p: {
 						min={min}
 						max={max}
 						aria-label={editingText ? "字号" : "粗细"}
-						value={value}
+						value={sliderValue}
+						aria-valuetext={String(value)}
 						title={String(value)}
 						style={
-							{ "--dot-size": `${6 + ((value - min) / (max - min)) * 12}px` } as React.CSSProperties
+							{
+								"--dot-size": `${6 + ((sliderValue - min) / (max - min)) * 12}px`,
+							} as React.CSSProperties
 						}
 						onChange={(event) => setSize(+event.target.value)}
 					/>
+					<span className="snip-size-value" aria-live="off">
+						{value}
+					</span>
 					{canColor && palette && (
 						<motion.div
 							className={styles.hudPopover + " snip-palette"}

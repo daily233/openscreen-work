@@ -2,7 +2,7 @@ import { expect, it, vi } from "vitest";
 import { defaults } from "../../../electron/snipCore";
 import { translateBatch } from "../../../electron/snipTranslation";
 import { resizePin } from "./PinWindow";
-import { adjust, computeTranslationCardLayout, toolCursor } from "./SnipSelection";
+import { adjust, cleanSnipError, computeTranslationCardLayout, toolCursor } from "./SnipSelection";
 
 const rect = { x: 50, y: 70, width: 80, height: 90 };
 const display = { x: 10, y: 20, width: 200, height: 200 };
@@ -40,7 +40,8 @@ it("centers circular cursors and limits their diameters", () => {
 	expect(cursor("brush", 1)).toContain('r="3"');
 	expect(cursor("brush", 13)).toContain(") 9 9, crosshair");
 	expect(cursor("highlight", 4)).toContain('r="10"');
-	expect(cursor("erase", 30)).toContain('r="58"');
+	expect(cursor("erase", 30)).toContain('r="60"');
+	expect(cursor("brush", 1000)).toContain('width="124"');
 	expect(toolCursor("brush", 8, "#ff0000", true)).toBe("crosshair");
 });
 
@@ -85,4 +86,11 @@ it.each([
 it("keeps a 260 by 96 document in place and shrinks cards for small displays", () => {
 	expect(computeTranslationCardLayout({ ...rect, width: 260, height: 96 }, display)).toBeNull();
 	expect(computeTranslationCardLayout(rect, display)?.width).toBe(176);
+});
+
+it("strips repeated Electron snip error prefixes only at the start", () => {
+	expect(cleanSnipError(new Error("Error invoking remote method 'snip': Error: 请稍后重试"))).toBe(
+		"请稍后重试",
+	);
+	expect(cleanSnipError("Error: 服务 Error: 503")).toBe("服务 Error: 503");
 });

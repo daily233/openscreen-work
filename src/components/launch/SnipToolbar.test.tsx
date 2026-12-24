@@ -47,6 +47,7 @@ it("applies text styles and hides color swatches for mosaic and blur", () => {
 	const run = vi.fn();
 	rerender(<SnipToolbar {...toolbar.props} pin translation run={run} />);
 	expect((screen.getByLabelText("复制翻译截图") as HTMLButtonElement).disabled).toBe(true);
+	const onHeight = vi.fn();
 	const sendControl = vi.fn();
 	rerender(
 		<SnipToolbar
@@ -57,10 +58,17 @@ it("applies text styles and hides color swatches for mosaic and blur", () => {
 			run={run}
 			translationOptions={{ engine: "fast", language: "zh-CN" }}
 			sendControl={sendControl}
+			onHeight={onHeight}
 		/>,
 	);
-	fireEvent.change(screen.getByLabelText("目标语言"), { target: { value: "en" } });
-	fireEvent.change(screen.getByLabelText("翻译引擎"), { target: { value: "ai" } });
+	fireEvent.click(screen.getByTitle("目标语言：中文"));
+	expect(onHeight).toHaveBeenLastCalledWith(240);
+	fireEvent.click(screen.getByRole("button", { name: "English" }));
+	expect(onHeight).toHaveBeenLastCalledWith(60);
+	fireEvent.click(screen.getByTitle("翻译引擎：极速翻译"));
+	expect(onHeight).toHaveBeenLastCalledWith(240);
+	fireEvent.click(screen.getByRole("button", { name: "AI 精翻" }));
+	expect(onHeight).toHaveBeenLastCalledWith(60);
 	expect(sendControl.mock.calls).toEqual([
 		[{ action: "language", value: "en" }],
 		[{ action: "engine", value: "ai" }],
@@ -69,10 +77,18 @@ it("applies text styles and hides color swatches for mosaic and blur", () => {
 	fireEvent.click(screen.getByLabelText("保存翻译截图"));
 	expect(run.mock.calls).toEqual([["copy"], ["save"]]);
 	expect(screen.queryByLabelText("贴图翻译结果")).toBeNull();
-	rerender(toolbar);
+	rerender(<SnipToolbar {...toolbar.props} crop run={run} />);
+	fireEvent.click(screen.getByLabelText("取消"));
+	fireEvent.click(screen.getByLabelText("确认裁剪"));
+	expect(run.mock.calls.slice(-2)).toEqual([["close"], ["done"]]);
+	rerender(<SnipToolbar {...toolbar.props} run={run} />);
 	const bar = screen.getByRole("toolbar");
 	expect(bar.querySelectorAll('[data-grouped="true"]')).toHaveLength(4);
-	expect(bar.querySelector('[data-primary="true"]')?.getAttribute("aria-label")).toBe("完成");
+	expect(bar.querySelector('[data-primary="true"]')?.getAttribute("aria-label")).toBe("复制");
+	expect(screen.queryByLabelText("取消")).toBeNull();
+	expect(screen.queryByLabelText("完成")).toBeNull();
+	fireEvent.click(screen.getByLabelText("复制"));
+	expect(run).toHaveBeenLastCalledWith("copy");
 	expect(bar.firstElementChild?.getAttribute("data-tool")).toBe("rectangle");
 	expect(bar.querySelector(".snip-color")).toBeNull();
 	fireEvent.click(screen.getByLabelText("字体"));
@@ -91,7 +107,9 @@ it("applies text styles and hides color swatches for mosaic and blur", () => {
 	expect(setColor).toHaveBeenCalledWith("#3b82f6");
 	for (const tool of ["mosaic", "blur", "erase"] as const) {
 		rerender(<SnipToolbar {...toolbar.props} tool={tool} />);
-		expect(container.querySelector('.snip-color, .snip-swatch, input[type="color"]')).toBeNull();
+		expect(
+			container.querySelector('.snip-color, .snip-quick-color, .snip-swatch, input[type="color"]'),
+		).toBeNull();
 		if (tool !== "erase") {
 			expect(container.querySelectorAll(".snip-variant")).toHaveLength(2);
 			expect(screen.getByText("高斯模糊")).toBeTruthy();
@@ -100,12 +118,36 @@ it("applies text styles and hides color swatches for mosaic and blur", () => {
 		expect(sizeShortcut(new KeyboardEvent("keydown", { key: "1" }), tool, 4, 20)).toBe(3);
 		expect(sizeShortcut(new KeyboardEvent("keydown", { key: "2" }), tool, 4, 20)).toBe(5);
 	}
+	for (const tool of ["brush", "text"] as const) {
+		const setSize = vi.fn();
+		rerender(
+			<SnipToolbar
+				{...toolbar.props}
+				tool={tool}
+				width={24}
+				fontSize={110}
+				setWidth={setSize}
+				setFontSize={setSize}
+				color="#123abc"
+			/>,
+		);
+		const slider = screen.getByRole("slider") as HTMLInputElement;
+		expect(slider.value).toBe(tool === "text" ? "72" : "12");
+		expect(slider.style.getPropertyValue("--dot-size")).toBe("18px");
+		expect(slider.nextElementSibling?.textContent).toBe(tool === "text" ? "110" : "24");
+		expect(screen.getByLabelText("标注颜色").getAttribute("data-active")).toBe("true");
+		fireEvent.change(slider, { target: { value: "11" } });
+		expect(setSize).toHaveBeenCalledWith(11);
+	}
 	const tools = ["brush", "rectangle", "ellipse", "arrow", "line", "highlight", "text"] as const;
 	for (const tool of tools) {
 		rerender(<SnipToolbar {...toolbar.props} tool={tool} />);
 		const palette = screen.getByRole("button", { name: "标注颜色" });
 		const options = container.querySelector(".snip-tool-options");
-		expect(options?.firstElementChild).toBe(palette);
+		const dots = container.querySelectorAll(".snip-tool-options .snip-quick-color");
+		expect(dots).toHaveLength(6);
+		expect(dots[0].getAttribute("aria-pressed")).toBe("true");
+		expect(dots[5].nextElementSibling).toBe(palette);
 		expect(palette.classList.contains("snip-color")).toBe(true);
 		fireEvent.click(palette);
 		expect(options?.querySelectorAll(".snip-swatch")).toHaveLength(16);
@@ -115,6 +157,11 @@ it("applies text styles and hides color swatches for mosaic and blur", () => {
 		expect(screen.getByRole("slider", { name: "色相" })).toBeTruthy();
 		fireEvent.change(screen.getByLabelText("HEX"), { target: { value: "#123abc" } });
 		expect(setColor).toHaveBeenCalledWith("#123abc");
+		fireEvent.click(dots[3]);
+		expect(setColor).toHaveBeenLastCalledWith("#38bdf8");
+		expect(palette.getAttribute("aria-expanded")).toBe("false");
+		fireEvent.click(palette);
+		expect(screen.queryByLabelText("HEX")).toBeNull();
 		fireEvent.click(palette);
 		expect(options?.querySelector(".snip-palette")).toBeNull();
 	}
@@ -123,6 +170,25 @@ it("applies text styles and hides color swatches for mosaic and blur", () => {
 it("adjusts the active size and leaves numeric keys in the text editor", () => {
 	expect(sizeShortcut(new KeyboardEvent("keydown", { key: "1" }), "brush", 4, 20)).toBe(3);
 	expect(sizeShortcut(new KeyboardEvent("keydown", { key: "2" }), "text", 4, 20)).toBe(21);
+	for (const tool of [
+		"brush",
+		"rectangle",
+		"ellipse",
+		"arrow",
+		"line",
+		"highlight",
+		"mosaic",
+		"blur",
+		"erase",
+		"text",
+	] as const) {
+		expect(sizeShortcut(new KeyboardEvent("keydown", { key: "2" }), tool, 24, 110)).toBe(
+			tool === "text" ? 111 : 25,
+		);
+		expect(sizeShortcut(new KeyboardEvent("keydown", { key: "1" }), tool, 1, 10)).toBe(
+			tool === "text" ? 10 : 1,
+		);
+	}
 	const input = document.createElement("input");
 	const event = new KeyboardEvent("keydown", { key: "2" });
 	input.dispatchEvent(event);

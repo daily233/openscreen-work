@@ -3,6 +3,7 @@ import { intersectRegion } from "../../../electron/regionIntersection";
 import type { SnipCommand, SnipInkState, SnipOverlayEvent } from "../../../electron/snipCore";
 import { localRect } from "../../../electron/snipGeometry";
 import { useHudTheme } from "../../lib/hudTheme";
+import { SnipInspector } from "./SnipInspector";
 import { type Rect, SnipSelection } from "./SnipSelection";
 
 type Begin = Extract<SnipOverlayEvent, { type: "begin" }>;
@@ -249,6 +250,7 @@ export function SnipOverlay() {
 				gesture("selection-release");
 			}}
 		>
+			{display && <SnipInspector key={display.generation} display={display} />}
 			{!display?.nativeBackdrop && source && confirmed && local && (
 				<div
 					className="absolute pointer-events-none overflow-hidden"
@@ -293,7 +295,7 @@ export function SnipOverlay() {
 						ink: {
 							state: ink,
 							update: setInk,
-							preview: () => {},
+							preview: () => undefined,
 							remote: null,
 							source: source?.canvas ?? null,
 							ready: !!source && source.selection === selection,

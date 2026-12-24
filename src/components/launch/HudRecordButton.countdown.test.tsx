@@ -1,9 +1,12 @@
 // @vitest-environment jsdom
+import { readFileSync } from "node:fs";
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { TooltipProvider } from "../ui/tooltip";
 import { HudRecordButton } from "./HudControls";
 import styles from "./LaunchWindow.module.css";
+
+const css = readFileSync("src/components/launch/LaunchWindow.module.css", "utf8");
 
 function renderButton(props: Partial<Parameters<typeof HudRecordButton>[0]> = {}) {
 	return render(
@@ -31,14 +34,15 @@ describe("HudRecordButton instant start", () => {
 			"group",
 			"cursor-pointer",
 			"disabled:cursor-not-allowed",
-			"transition-[background-color,box-shadow,opacity,transform]",
-			"duration-150",
-			"active:scale-[0.88]",
-			"active:bg-[rgba(248,113,113,0.32)]",
-			"active:shadow-[0_0_0_4px_rgba(248,113,113,0.24)]",
+			styles.recordButton,
 		]) {
 			expect(button.classList.contains(token)).toBe(true);
 		}
+		expect(button.dataset.busy).toBe("false");
+		expect(css).toContain(
+			"box-shadow: var(--record-ring), var(--record-glint), var(--record-halo)",
+		);
+		expect(css).toMatch(/\.recordButton:enabled:active\s*\{[^}]*scale\(0\.88\)/);
 		expect(
 			button.getElementsByClassName(
 				"transition-[opacity,transform] duration-150 group-hover:scale-105 group-active:scale-90",
@@ -48,7 +52,9 @@ describe("HudRecordButton instant start", () => {
 
 	it("disables press feedback while saving", () => {
 		renderButton({ saving: true });
-		expect(screen.getByTestId("launch-record-button").className).not.toContain("active:scale-");
+		const button = screen.getByTestId("launch-record-button");
+		expect(button.hasAttribute("disabled")).toBe(true);
+		expect(button.dataset.busy).toBe("true");
 	});
 
 	it("shows the recording pill immediately while capture opens", () => {
@@ -90,6 +96,7 @@ describe("HudRecordButton instant start", () => {
 		const { rerender } = renderButton({ starting: true });
 		const button = screen.getByTestId("launch-record-button");
 		expect(button.textContent).toBe("00:00");
+		expect(button.dataset.busy).toBe("true");
 		const armed = button.className;
 		rerender(
 			<TooltipProvider>
@@ -109,16 +116,12 @@ describe("HudRecordButton instant start", () => {
 		expect(screen.queryByTestId("launch-record-countdown")).toBeNull();
 		expect(button.getElementsByClassName(styles.recordDot)).toHaveLength(1);
 		expect(button.textContent).toBe("00:00");
-		const live = button.className;
-		for (const token of [
-			"active:scale-[0.94]",
-			"ring-2",
-			"ring-[#f87171]",
-			"shadow-[0_0_0_4px_rgba(248,113,113,0.18)]",
-			"bg-[rgba(248,113,113,0.30)]",
-		]) {
-			expect(armed).toContain(token);
-			expect(live).toContain(token);
-		}
+		expect(button.dataset.busy).toBe("true");
+		expect(button.className).toBe(armed);
+		expect(button.classList.contains(styles.recordButton)).toBe(true);
+		expect(button.className).not.toMatch(/ring-2|shadow-\[/);
+		expect(css).toMatch(
+			/\.recordButton\[data-busy="true"\]:enabled:active\s*\{[^}]*scale\(0\.94\)/,
+		);
 	});
 });

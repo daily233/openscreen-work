@@ -72,6 +72,23 @@ async function fast(lines: string[], to: string, request: typeof fetch, engine: 
 	return plans.map((render) => render(parts, full));
 }
 
+function googleText(data: unknown, dictionary: boolean) {
+	if (dictionary && typeof data === "string") return data;
+	let parts: unknown;
+	if (Array.isArray(data)) parts = dictionary ? data : data[0];
+	else if (data && typeof data === "object" && "sentences" in data) parts = data.sentences;
+	if (!Array.isArray(parts)) return "";
+	return parts
+		.map((part: unknown) => {
+			if (Array.isArray(part)) return typeof part[0] === "string" ? part[0] : "";
+			if (part && typeof part === "object" && "trans" in part) {
+				return typeof part.trans === "string" ? part.trans : "";
+			}
+			return dictionary && typeof part === "string" ? part : "";
+		})
+		.join(dictionary ? "\n" : "");
+}
+
 async function fastGroup(
 	lines: string[],
 	to: string,
@@ -80,20 +97,31 @@ async function fastGroup(
 	engine: "google" | "fast",
 ) {
 	if (!lines.some((line) => line.trim())) return lines;
+	const primary = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=${source}&dt=t&tl=${to}`;
+	const dictionary = `https://clients5.google.com/translate_a/t?client=dict-chrome-ex&sl=${source}&tl=${to}`;
+	const alternate = `https://translate.googleapis.com/translate_a/single?client=dict-chrome-ex&sl=${source}&dt=t&tl=${to}`;
+	const rateLimit = Error("Google 翻译请求过于频繁 (429)");
 	async function google(input: string): Promise<string> {
-		const response = await request(
-			`https://translate.googleapis.com/translate_a/single?client=gtx&sl=${source}&dt=t&tl=${to}`,
-			{
-				method: "POST",
-				signal: AbortSignal.timeout(6000),
-				body: new URLSearchParams({ q: input }),
-			},
-		);
-		if (!response.ok) throw Error("Google HTTP " + response.status);
-		const text = (await response.json())[0].map((part: string[]) => part[0]).join("");
-		if (!text.trim()) throw Error("Google returned empty text");
-		return text;
+		for (const url of [primary, dictionary, alternate]) {
+			try {
+				const response = await request(url, {
+					method: "POST",
+					signal: AbortSignal.timeout(6000),
+					body: new URLSearchParams({ q: input }),
+				});
+				if (response.status === 429) continue;
+				if (!response.ok) throw Error("Google HTTP " + response.status);
+				const text = googleText(await response.json(), url === dictionary);
+				if (!text.trim()) throw Error("Google returned empty text");
+				return text;
+			} catch (error) {
+				// Only a primary 429 starts retries. A broken dictionary response can still use single.
+				if (url !== dictionary) throw error;
+			}
+		}
+		throw rateLimit;
 	}
+	let limited = false;
 	const errors: string[] = [];
 	try {
 		const text = await google(lines.join("\n"));
@@ -106,7 +134,8 @@ async function fastGroup(
 		}
 		return await parallel(lines, 6, async (line) => (await google(line)).trim());
 	} catch (error) {
-		if (engine === "google") throw Error(`Google 翻译失败：${String(error)}`);
+		limited = error === rateLimit;
+		if (!limited && engine === "google") throw Error(`Google 翻译失败：${String(error)}`);
 		errors.push(String(error));
 	}
 	try {
@@ -128,6 +157,7 @@ async function fastGroup(
 			return text;
 		});
 	} catch (error) {
+		if (limited) throw Error(rateLimit.message + "，且备用引擎不可用，请切换 AI 精翻");
 		throw Error([...errors, String(error)].join(" / "));
 	}
 }

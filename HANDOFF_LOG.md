@@ -20,6 +20,31 @@ Cross-agent change & handoff log for `daily233/openscreen-work` (Windows x64 for
 
 ---
 
+## [2026-12-24] v2.5.18 — Snip & Pin shortcuts, configurable pin gestures, guides, eyedropper and groups, Google 429 recovery, Snip controls and recording feedback
+- **Agent / PR / Commit** — Codex · local snapshot, no PR
+- **Summary & Why**
+  - Add 贴图快捷操作（键鼠） for 调整透明度, 关闭贴图 and 重置贴图. Persist choices in snip.json and apply them when pins initialize. Reset restores original size and 100% opacity.
+  - Persist four customizable shortcuts and roll back new global registrations on conflict or save failure. Empty group shortcuts disable the corresponding binding.
+  - Hold G for crosshair guides or C for an 11×11 physical-pixel magnifier over the frozen capture. Click, Enter or Space copies HEX, with Shift for RGB.
+  - Ctrl+F3 cycles session-only pin groups and starts a second group on first use with pins. Shift+F3 toggles the current group. The pin menu supports switching, moving, creating and closing groups of pins.
+  - Recover from Google 429s via clients5, alternate single and MyMemory. Share compact icon-based translation controls across selection and detached pin, clean IPC errors and center reader controls.
+  - Let 1/2 adjust every annotation size without an upper limit and remove the text drag ceiling. Add six quick colors beside a rainbow trigger for the existing palette. Make Copy the final primary action and reserve Cancel and Confirm for crop.
+  - Prevent record ring flicker by interpolating three matching shadow layers. Fade the recording edge over 260 ms and stop the animation when idle.
+- **Files Changed**
+  - `src/components/launch/pinGestures.ts`, `src/components/launch/pinGestures.test.ts`, `src/components/launch/PinWindow.tsx`, `src/components/launch/SnipSelection.tsx`, `src/SnipWindow.tsx`, `src/SnipWindow.test.tsx`, `electron/snipCore.ts`, `electron/snips.ts`, `electron/snips.test.ts`, `HANDOFF_LOG.md` — gesture preferences, matching, event routing, reset and regression coverage.
+  - `electron/snipCore.ts`, `electron/snips.ts`, `electron/snips.test.ts`, `src/SnipWindow.tsx` — settings, global registration, overlay IPC and pin windows.
+  - `electron/pinGroups.ts`, `electron/pinGroups.test.ts`, `electron/snipComposite.ts`, `electron/snipComposite.test.ts` — group membership and visibility, mixed-DPI crop and BGRA to RGBA conversion.
+  - `src/components/launch/SnipOverlay.tsx`, `src/components/launch/SnipInspector.tsx`, `src/components/launch/snipHotkeys.ts`, `src/components/launch/snipHotkeys.test.ts`, `src/components/launch/SnipOverlay.test.tsx`, `src/snip.css` — capture-phase key and pointer handling, guides, swatch, clipboard and feedback.
+  - `electron/snipTranslation.ts`, `electron/snipTranslation.test.ts` — fallback and response handling.
+  - `src/components/launch/SnipPicker.tsx`, `src/components/launch/SnipSelection.tsx`, `src/components/launch/SnipToolbar.tsx`, `src/snip.css` — reader UI, status toast, cursor cap, compact slider with live size, quick colors and actions.
+  - `src/components/launch/useSnipInk.tsx` — text resizing and selected size readout.
+  - `src/components/launch/HudControls.tsx`, `src/components/launch/LaunchWindow.module.css`, `src/components/launch/HudRecordButton.countdown.test.tsx` — record states and edge fade. Restored the missing test from the verification copy and replaced obsolete Tailwind assertions.
+  - `src/components/launch/SnipSelection.test.ts`, `src/components/launch/SnipOverlay.test.tsx`, `src/components/launch/SnipToolbar.test.tsx`, `src/SnipWindow.test.tsx`, `src/components/launch/RegionPicker.test.tsx` — error cleanup, menu sizing, accessible controls, cursor limits, sizing, colors and crop actions. Restored the missing RegionPicker test from v2.5.17 before updating it.
+  - `package.json`, `HANDOFF_LOG.md` — version and handoff.
+- **New Invariants / Do Not Regress** — Default to Ctrl+wheel, double-click and middle click. Only plain wheel scales. Reset wins conflicts. Handle middle click once on pointer down. Keep group visibility gated on pin-ready, hide detached toolbars and restore without focus. Preserve closeAll across groups. Reset holds on blur, visibility change and capture replacement. Crop before reading bytes and pad monitor edges. Keep gtx first, primary 503 call counts, Google/MyMemory concurrency 6/4 and the unchanged snipUpgrade suite. Detached menus expand the window from 60 to 240 px. Clamp only slider visuals at 12/72 and cursor diameter at 120 px. Preserve press scales and suppress edge transitions during orientation changes and reduced motion.
+- **Verification & Release** — Standalone Biome and CSS format clean. Overlaid snapshot changes on a temporary v2.5.17 source archive for complete Windows checks. Both TypeScript checks passed. Lint passed with VCS disabled (47 warnings elsewhere). After gesture changes, standalone Biome passed on all nine TS/TSX files. Full lint excluded three temporary benchmark artifacts. Vitest passed 5,352 with 12 skipped, including the unchanged snipUpgrade suite. Standalone Electron benchmark on a synthetic 4K NativeImage measured 0.122 ms p99 over 2,000 samples excluding IPC and rendering. Earlier Vite CSS module transformation passed. No native changes, CI, tag or release. Hot update expected.
+- **Open Follow-ups** — Live service rate limits and Windows Electron visual behavior were not exercised.
+
 ## [2026-12-24] v2.5.17 — Liquid Glass UI, Recording Edge Flow-Light, small-box translation fix and translated screenshot export
 - **Agent / PR / Commit**: Codex · local snapshot, no PR
 - **Summary & Why**: Share Crystal (default) and Obsidian glass across HUD, device settings, picker, screenshot settings and snip/pin tools. Add local and cross-window sync, tinted controls, grouped tool indicators, a bottom action grid and a masked recording edge. Compact translations use a measured, scrollable glass card clear of the toolbar. Boxed phrases wrap into screen space. Copy, save or pin a themed PNG with committed ink, native-resolution overlays or a padded comparison/compact card. Short pins use the detached toolbar. Resized PNGs open at a fitted size.

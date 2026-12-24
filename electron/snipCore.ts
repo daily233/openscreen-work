@@ -1,8 +1,24 @@
 export const releaseRepo = "daily233/openscreen-work";
 export const rollingRelease = "https://github.com/" + releaseRepo + "/releases/latest";
+export type PinOpacityGesture = "ctrl+wheel" | "alt+wheel" | "shift+wheel" | "none";
+export type PinMouseKeyGesture =
+	| "dblclick"
+	| "middle"
+	| "ctrl+dblclick"
+	| "shift+dblclick"
+	| "ctrl+w"
+	| "ctrl+0"
+	| "none";
 export const defaults = {
 	shortcut: "F1",
 	pinShortcut: "F3",
+	pinOpacityGesture: "ctrl+wheel" as PinOpacityGesture,
+	pinCloseGesture: "dblclick" as PinMouseKeyGesture,
+	pinResetGesture: "middle" as PinMouseKeyGesture,
+	pinGroupShortcut: "Ctrl+F3",
+	pinToggleShortcut: "Shift+F3",
+	guideShortcut: "G",
+	eyedropperShortcut: "C",
 	base: "",
 	key: "",
 	model: "",
@@ -20,7 +36,17 @@ export type TargetLang = keyof typeof languages;
 export function target(value?: TargetLang): TargetLang {
 	return value && Object.keys(languages).includes(value) ? value : "zh-CN";
 }
-export type Preferences = typeof defaults & { engine?: Engine; targetLang?: TargetLang };
+export type Preferences = Omit<
+	typeof defaults,
+	| "pinOpacityGesture"
+	| "pinCloseGesture"
+	| "pinResetGesture"
+	| "pinGroupShortcut"
+	| "pinToggleShortcut"
+	| "guideShortcut"
+	| "eyedropperShortcut"
+> &
+	Partial<typeof defaults> & { engine?: Engine; targetLang?: TargetLang };
 export type Progress = { id: string; results: string[]; engine: Engine };
 export const pinScale = (value: number) => Math.min(4, Math.max(0.25, value));
 export const releaseMirrors = ["https://ghfast.top/", "https://gh-proxy.com/", ""];
@@ -189,6 +215,10 @@ export type SnipOverlayEvent =
 			autoPin: boolean;
 			bounds: import("electron").Rectangle;
 			nativeBackdrop?: boolean;
+			displays?: import("electron").Rectangle[];
+			guideShortcut?: string;
+			eyedropperShortcut?: string;
+			pointer?: { x: number; y: number };
 	  }
 	| { type: "clear" }
 	| {
@@ -218,6 +248,7 @@ export interface SnipCommand {
 	action:
 		| "start"
 		| "overlay-online"
+		| "pixel-sample"
 		| "overlay-painted"
 		| "selection-start"
 		| "selection-release"
@@ -270,6 +301,7 @@ export type SnipApi = (command: SnipCommand) => Promise<{
 	targetLang?: TargetLang;
 	selectAll?: boolean;
 	models?: string[];
+	patch?: import("./snipComposite").PixelPatch;
 	frame?: { width: number; height: number; bitmap: Uint8Array };
 	windowBounds?: import("electron").Rectangle | null;
 	done?: boolean;
