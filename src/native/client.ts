@@ -384,6 +384,12 @@ export const nativeBridgeClient = {
 				action: "captions.translate",
 				payload: input,
 			}),
+		transcriptProofreadCancel: (runId: string) =>
+			requireNativeBridgeData<{ accepted: boolean }>({
+				domain: "aiEdition",
+				action: "transcript.proofreadCancel",
+				payload: { runId },
+			}),
 		transcriptProofread: (input: AiEditionTranscriptProofreadInput) =>
 			requireNativeBridgeData<AiEditionTranscriptProofreadResult>({
 				domain: "aiEdition",

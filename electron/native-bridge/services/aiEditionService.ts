@@ -18,6 +18,7 @@ import type {
 	AiEditionLlmSnapshot,
 	AiEditionMcpStatus,
 	AiEditionProjectSummary,
+	AiEditionTranscriptProofreadInput,
 	AiEditionTranscriptProofreadResult,
 } from "../../../src/native/contracts";
 import {
@@ -38,7 +39,7 @@ import {
 import { PROVIDER_DEFINITIONS } from "../../ai-edition/provider-registry";
 import {
 	proofreadTranscriptSegments,
-	type TranscriptProofreadSegment,
+	type TranscriptProofreadOptions,
 } from "../../ai-edition/transcript-proofread";
 import type { McpController } from "../../mcp/mcp-controller";
 
@@ -79,7 +80,12 @@ export interface AiEditionServiceOptions {
 	getContextUsage: (
 		projectId: string,
 		sessionId: string,
-	) => { usedTokens: number; budgetTokens: number; ratio: number; fillPercent: number } | null;
+	) => {
+		usedTokens: number;
+		budgetTokens: number;
+		ratio: number;
+		fillPercent: number;
+	} | null;
 	// ponytail: legacy per-batch undo retired in favor of per-message rewind.
 	// Kept on the surface for IPC compatibility; always returns success=false.
 	undoLastToolBatch: (projectId: string, sessionId: string) => AiEditionChatResult;
@@ -178,7 +184,11 @@ export class AiEditionService {
 		label?: string,
 		kind?: "video" | "audio",
 	): Promise<AiEditionAssetResult> {
-		const document = await this.options.documents.addAsset(projectId, { path, label, kind });
+		const document = await this.options.documents.addAsset(projectId, {
+			path,
+			label,
+			kind,
+		});
 		// The just-added asset is always the last one; primaryAssetId is only a
 		// fallback for the video case and would point at the wrong asset for an
 		// audio import (which never claims primary), so prefer the tail.
@@ -223,7 +233,10 @@ export class AiEditionService {
 			await this.llmConfig.setConfig(config);
 			return { success: true };
 		} catch (error) {
-			return { success: false, error: error instanceof Error ? error.message : String(error) };
+			return {
+				success: false,
+				error: error instanceof Error ? error.message : String(error),
+			};
 		}
 	}
 
@@ -233,7 +246,10 @@ export class AiEditionService {
 			await this.llmConfig.setCredential(providerId, entry);
 			return { success: true };
 		} catch (error) {
-			return { success: false, error: error instanceof Error ? error.message : String(error) };
+			return {
+				success: false,
+				error: error instanceof Error ? error.message : String(error),
+			};
 		}
 	}
 
@@ -242,7 +258,10 @@ export class AiEditionService {
 			await this.llmConfig.removeCredential(providerId);
 			return { success: true };
 		} catch (error) {
-			return { success: false, error: error instanceof Error ? error.message : String(error) };
+			return {
+				success: false,
+				error: error instanceof Error ? error.message : String(error),
+			};
 		}
 	}
 
@@ -284,11 +303,19 @@ export class AiEditionService {
 			}
 			if (providerId === "openai" || providerId === "openai-compatible") {
 				if (!baseUrl) return { models: [], error: "Missing base URL" };
-				return { models: await listOpenAiCompatibleModels(baseUrl, cred.value) };
+				return {
+					models: await listOpenAiCompatibleModels(baseUrl, cred.value),
+				};
 			}
-			return { models: [], error: `Provider ${providerId} does not expose a dynamic model list` };
+			return {
+				models: [],
+				error: `Provider ${providerId} does not expose a dynamic model list`,
+			};
 		} catch (error) {
-			return { models: [], error: error instanceof Error ? error.message : String(error) };
+			return {
+				models: [],
+				error: error instanceof Error ? error.message : String(error),
+			};
 		}
 	}
 
@@ -329,7 +356,10 @@ export class AiEditionService {
 	}
 
 	chatUndoLastBatch(_projectId: string, _sessionId: string): AiEditionChatResult {
-		return { success: false, error: "Per-tool-batch undo retired in favor of per-message rewind." };
+		return {
+			success: false,
+			error: "Per-tool-batch undo retired in favor of per-message rewind.",
+		};
 	}
 
 	chatRewindToMessage(
@@ -431,17 +461,29 @@ export class AiEditionService {
 		return { ...result, model: config.model };
 	}
 
-	async transcriptProofread(input: {
-		segments: TranscriptProofreadSegment[];
-		sourceLanguage?: string;
-		hotwords?: string;
-	}): Promise<AiEditionTranscriptProofreadResult> {
+	async transcriptProofread(
+		{ segments, sourceLanguage }: AiEditionTranscriptProofreadInput,
+		options?: Pick<TranscriptProofreadOptions, "onProgress" | "signal">,
+	): Promise<AiEditionTranscriptProofreadResult> {
+		const run = async (
+			config: Pick<
+				TranscriptProofreadOptions,
+				"provider" | "model" | "baseUrl" | "apiKey" | "reasoningEffort"
+			>,
+		) => ({
+			...(await proofreadTranscriptSegments({
+				segments,
+				sourceLanguage,
+				...options,
+				...config,
+			})),
+			model: config.model,
+		});
 		const config = this.llmConfig.getConfig();
 		if (config) {
 			const def = PROVIDER_DEFINITIONS.find((d) => d.id === config.provider);
 			const credential = def ? this.llmConfig.getCredential(def.id, def.envKeys) : null;
-			return proofreadTranscriptSegments({
-				...input,
+			return run({
 				provider: config.provider,
 				model: config.model,
 				baseUrl: config.baseUrl,
@@ -455,8 +497,7 @@ export class AiEditionService {
 			);
 			if (snip.base?.trim() && snip.model?.trim()) {
 				const apiKey = snip.key ? safeStorage.decryptString(Buffer.from(snip.key, "base64")) : "";
-				return proofreadTranscriptSegments({
-					...input,
+				return run({
 					provider: "openai-compatible",
 					baseUrl: snip.base.trim(),
 					model: snip.model.trim(),
@@ -466,6 +507,10 @@ export class AiEditionService {
 		} catch {
 			// Missing settings or a key that cannot be decrypted on this Windows account.
 		}
-		return { success: false, segments: {}, error: "请先在 AI 设置或截屏设置中配置 AI 模型接口" };
+		return {
+			success: false,
+			segments: {},
+			error: "请先在 AI 设置或截屏设置中配置 AI 模型接口",
+		};
 	}
 }

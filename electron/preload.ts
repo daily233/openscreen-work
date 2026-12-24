@@ -8,6 +8,7 @@ import type {
 	AiEditionChatEvent,
 	AiEditionMcpHostRequest,
 	AiEditionMcpHostResponse,
+	AiEditionTranscriptProofreadProgress,
 	CompositorSharedFrameMeta,
 } from "../src/native/contracts";
 import {
@@ -15,6 +16,7 @@ import {
 	AI_EDITION_MCP_REQUEST_CHANNEL,
 	AI_EDITION_MCP_RESPONSE_CHANNEL,
 	AI_EDITION_OPEN_PROJECT_CHANNEL,
+	AI_EDITION_PROOFREAD_PROGRESS_CHANNEL,
 	NATIVE_BRIDGE_CHANNEL,
 	type NativeBridgeRequest,
 } from "../src/native/contracts";
@@ -93,7 +95,9 @@ contextBridge.exposeInMainWorld("electronAPI", {
 		return () => ipcRenderer.off("export:frame-ack", handler);
 	},
 	exportFinish: (sessionId: string) =>
-		ipcRenderer.invoke("export:finish", sessionId) as Promise<{ outputPath: string }>,
+		ipcRenderer.invoke("export:finish", sessionId) as Promise<{
+			outputPath: string;
+		}>,
 	exportCancel: (sessionId: string) =>
 		ipcRenderer.invoke("export:cancel", sessionId) as Promise<void>,
 	/** Export bench only (--bench=): tells main the run is over so it can quit. */
@@ -152,7 +156,12 @@ contextBridge.exposeInMainWorld("electronAPI", {
 		width: number,
 		height: number,
 		content: { x: number; y: number; width: number; height: number },
-		anchorViewportRect?: { x: number; y: number; width: number; height: number },
+		anchorViewportRect?: {
+			x: number;
+			y: number;
+			width: number;
+			height: number;
+		},
 	) => {
 		ipcRenderer.send("hud-overlay-set-size", width, height, content, anchorViewportRect);
 	},
@@ -160,7 +169,12 @@ contextBridge.exposeInMainWorld("electronAPI", {
 		width: number,
 		height: number,
 		content: { x: number; y: number; width: number; height: number },
-		anchorViewportRect?: { x: number; y: number; width: number; height: number },
+		anchorViewportRect?: {
+			x: number;
+			y: number;
+			width: number;
+			height: number;
+		},
 	) => ipcRenderer.invoke("hud-overlay-set-size-sync", width, height, content, anchorViewportRect),
 	getHudOverlayRoomBelow: () => ipcRenderer.invoke("hud-overlay-room-below"),
 	setHudOverlayContent: (
@@ -762,6 +776,14 @@ contextBridge.exposeInMainWorld("electronAPI", {
 	// One-way fire-and-forget; we deliberately don't await the IPC.
 	rendererConsole: (channel: "log" | "warn" | "error", args: unknown[]) => {
 		ipcRenderer.send(`renderer-console-${channel}`, ...args);
+	},
+	onAiEditionProofreadProgress: (
+		callback: (event: AiEditionTranscriptProofreadProgress) => void,
+	) => {
+		const listener = (_e: unknown, payload: AiEditionTranscriptProofreadProgress) =>
+			callback(payload);
+		ipcRenderer.on(AI_EDITION_PROOFREAD_PROGRESS_CHANNEL, listener);
+		return () => ipcRenderer.removeListener(AI_EDITION_PROOFREAD_PROGRESS_CHANNEL, listener);
 	},
 	onAiEditionChatEvent: (callback: (event: AiEditionChatEvent) => void) => {
 		const listener = (_e: unknown, payload: AiEditionChatEvent) => callback(payload);

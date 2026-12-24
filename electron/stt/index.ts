@@ -64,29 +64,15 @@ const SIMPLIFIED_CHINESE_PROMPT =
 export function buildSttPrompt({
 	language,
 	requestPrompt,
-	hotwords,
 }: {
 	language?: string;
 	requestPrompt?: string;
-	hotwords?: string;
 }): string | undefined {
 	const base =
 		!language || language === "auto" || language.toLowerCase().startsWith("zh")
 			? SIMPLIFIED_CHINESE_PROMPT
 			: "";
-	const terms = [
-		...new Set(
-			(hotwords ?? "")
-				.split(/[,，、;；\r\n]+/u)
-				.map((term) => term.trim())
-				.filter(Boolean),
-		),
-	];
-	// Reserve room for explicit context before adding optional terms. UTF-8
-	// bytes bound the number of byte-level BPE tokens even for unusual names.
-	const context = requestPrompt?.trim() ?? "";
-	const label = terms.length ? "常用词：" : "";
-	const room = 220 - Buffer.byteLength([base, label, context].filter(Boolean).join("\n"));
+	// Bound the UTF-8 byte count without splitting a code point.
 	function limit(value: string, bytes: number) {
 		let result = "";
 		for (const char of value) {
@@ -96,11 +82,7 @@ export function buildSttPrompt({
 		}
 		return result;
 	}
-	const names = limit(terms.join("、"), room).replace(/、$/u, "");
-	return (
-		limit([base, names ? label + names : "", context].filter(Boolean).join("\n"), 220).trim() ||
-		undefined
-	);
+	return limit([base, requestPrompt?.trim()].filter(Boolean).join("\n"), 220).trim() || undefined;
 }
 
 function settingsPath(): string {
@@ -263,7 +245,6 @@ export class SttManager {
 				if (existsSync(file)) {
 					const saved = JSON.parse(readFileSync(file, "utf8"));
 					this.settings.skipVad = saved?.skipVad === true;
-					if (typeof saved?.hotwords === "string") this.settings.hotwords = saved.hotwords;
 				}
 			} catch {
 				// Missing or unreadable preferences keep silence filtering enabled.
@@ -275,9 +256,8 @@ export class SttManager {
 	async setSettings(patch: Partial<SttSettings>): Promise<SttSettings> {
 		const current = this.getSettings();
 		const skipVad = typeof patch.skipVad === "boolean" ? patch.skipVad : current.skipVad;
-		const hotwords = typeof patch.hotwords === "string" ? patch.hotwords : current.hotwords;
-		if (skipVad === current.skipVad && hotwords === current.hotwords) return current;
-		this.settings = { skipVad, ...(hotwords !== undefined ? { hotwords } : {}) };
+		if (skipVad === current.skipVad) return current;
+		this.settings = { skipVad };
 		try {
 			const file = settingsPath();
 			mkdirSync(path.dirname(file), { recursive: true });
@@ -286,7 +266,6 @@ export class SttManager {
 			console.warn("[stt] Could not save settings", error);
 		}
 
-		if (skipVad === current.skipVad) return this.getSettings();
 		// Drain any pending start before stopping it. New callers wait for the reset.
 		this.cancel();
 		if (!this.resetting) {
@@ -366,7 +345,12 @@ export class SttManager {
 		if (this.shuttingDown) throw cancelledError();
 		const { skipVad } = this.getSettings();
 		const modelsDir = this.getModelsDir();
-		this.emit({ phase: "model", model: "whisper", downloadedBytes: 0, totalBytes: 0 });
+		this.emit({
+			phase: "model",
+			model: "whisper",
+			downloadedBytes: 0,
+			totalBytes: 0,
+		});
 		await ensureModels({
 			baseDir: modelsDir,
 			...(skipVad ? { only: ["whisper" as const] } : {}),
@@ -440,7 +424,10 @@ export class SttManager {
 				if (attempt === CHUNK_ATTEMPTS) break;
 				if (this.modelPath) {
 					await this.server
-						.start({ modelPath: this.modelPath, vadModelPath: this.vadModelPath })
+						.start({
+							modelPath: this.modelPath,
+							vadModelPath: this.vadModelPath,
+						})
 						.catch(() => undefined);
 				}
 				if (this.shuttingDown) throw cancelledError();
@@ -459,7 +446,9 @@ export class SttManager {
 		const controller = new AbortController();
 		this.extraction = controller;
 		try {
-			return await extractMono16kPcm(req.sourcePath, { signal: controller.signal });
+			return await extractMono16kPcm(req.sourcePath, {
+				signal: controller.signal,
+			});
 		} finally {
 			// Only if it is still ours: a cancel that started a new run must not have its
 			// controller cleared by the old one unwinding.
@@ -528,7 +517,6 @@ export class SttManager {
 				buildSttPrompt({
 					language,
 					requestPrompt: req.prompt,
-					hotwords: this.getSettings().hotwords,
 				}),
 			).catch((error) => {
 				if (error instanceof Error && error.name === "AbortError") throw error;

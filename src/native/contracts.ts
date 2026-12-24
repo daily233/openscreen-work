@@ -339,7 +339,12 @@ export interface AiEditionMcpStatus {
  */
 export type AiEditionMcpHostRequest =
 	| { requestId: string; op: "snapshot" }
-	| { requestId: string; op: "apply"; document: unknown; expectedRevision: number }
+	| {
+			requestId: string;
+			op: "apply";
+			document: unknown;
+			expectedRevision: number;
+	  }
 	| {
 			requestId: string;
 			op: "transcribe";
@@ -466,7 +471,24 @@ export interface AiEditionCaptionTranslateResult {
 	error?: string;
 }
 
+export const AI_EDITION_PROOFREAD_PROGRESS_CHANNEL = "ai-edition.proofread-progress";
+export interface AiEditionTokenUsage {
+	inputTokens: number;
+	outputTokens: number;
+	totalTokens: number;
+}
+export interface AiEditionTranscriptProofreadProgress {
+	runId: string;
+	completedBatches: number;
+	totalBatches: number;
+	completedSegments: number;
+	totalSegments: number;
+	usage?: AiEditionTokenUsage;
+}
 export interface AiEditionTranscriptProofreadResult {
+	usage?: AiEditionTokenUsage;
+	model?: string;
+	cancelled?: boolean;
 	success: boolean;
 	segments: Record<string, string>;
 	error?: string;
@@ -474,7 +496,7 @@ export interface AiEditionTranscriptProofreadResult {
 export interface AiEditionTranscriptProofreadInput {
 	segments: Array<{ id: string; text: string }>;
 	sourceLanguage?: string;
-	hotwords?: string;
+	runId?: string;
 }
 
 // ---- Style presets domain -------------------------------------------------
@@ -663,7 +685,12 @@ export type NativeBridgeRequest =
 	| {
 			domain: "aiEdition";
 			action: "document.addAsset";
-			payload: { projectId: string; path: string; label?: string; kind?: "video" | "audio" };
+			payload: {
+				projectId: string;
+				path: string;
+				label?: string;
+				kind?: "video" | "audio";
+			};
 			requestId?: string;
 	  }
 	| {
@@ -822,6 +849,12 @@ export type NativeBridgeRequest =
 			domain: "aiEdition";
 			action: "chat.compactNow";
 			payload: { projectId: string; sessionId: string };
+			requestId?: string;
+	  }
+	| {
+			domain: "aiEdition";
+			action: "transcript.proofreadCancel";
+			payload: { runId: string };
 			requestId?: string;
 	  }
 	| {
@@ -1049,7 +1082,13 @@ export type AiEditionChatEvent = { projectId: string; runId: string } & (
 	| { kind: "text"; sessionId: string; delta: string }
 	| { kind: "thinking"; sessionId: string; delta: string }
 	| { kind: "toolStart"; sessionId: string; name: string; args: unknown }
-	| { kind: "toolEnd"; sessionId: string; name: string; ok: boolean; summary?: string }
+	| {
+			kind: "toolEnd";
+			sessionId: string;
+			name: string;
+			ok: boolean;
+			summary?: string;
+	  }
 	| { kind: "error"; sessionId: string; message: string }
 	| { kind: "document"; sessionId: string; document: unknown }
 );

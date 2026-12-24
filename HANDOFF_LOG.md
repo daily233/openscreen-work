@@ -20,6 +20,13 @@ Cross-agent change & handoff log for `daily233/openscreen-work` (Windows x64 for
 
 ---
 
+## [2026-12-24] v2.5.20 — Persistent AI proofreading
+- **Agent** — Codex · Windows x64 staging subset.
+- **Changes** — The Zustand proofread store retains mode, live progress, review selections and outcomes across pane switches. Electron reports batch and token counts and limits cancellation to the originating window. The transcript toolbar uses icons. Removed hotwords from STT, proofreading and all three locales.
+- **Invariant** — Unmounting leaves a run intact. Reconcile against project, lane, transcription activity and timed source words. Ignore late replies.
+- **Verification** — 74 focused checks passed in an isolated Vitest harness with substitutes for missing modules. Biome formatting and import checks passed. All three settings locales have 410 matching keys.
+- **Follow-up** — Run the full build and renderer suite in the complete repository and smoke-test live provider progress and cancellation in Electron. No installer built.
+
 ## [2026-12-24] v2.5.19 — AI proofreading and transcript editing
 - **Agent / PR / Commit** — Codex · local staging snapshot, no PR or commit.
 - **Summary & Why**

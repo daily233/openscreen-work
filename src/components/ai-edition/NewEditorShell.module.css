@@ -2559,14 +2559,9 @@ textarea.control {
 	box-sizing: border-box;
 	border-radius: var(--r-sm);
 	border: 1px solid transparent;
-	background: linear-gradient(
-			180deg,
-			color-mix(in oklab, var(--clip) 78%, white),
-			var(--clip)
-		)
+	background: linear-gradient(180deg, color-mix(in oklab, var(--clip) 78%, white), var(--clip))
 		border-box;
-	box-shadow: 0 3px 10px
-		color-mix(in oklab, var(--clip) var(--candy-glow), transparent);
+	box-shadow: 0 3px 10px color-mix(in oklab, var(--clip) var(--candy-glow), transparent);
 }
 /* The selected clip's halo ring, its gap in the card's colour. */
 .editClipRangeDragging {
@@ -2847,28 +2842,6 @@ textarea.control {
 	cursor: not-allowed;
 }
 
-/* A labelled sibling of .iconBtn. Captions lost their own tab (issue #560), so the
-   control that replaces it cannot be an icon you must hover to identify: the whole
-   point of folding it in here was that people find it. */
-.paneHeadBtn {
-	display: inline-flex;
-	align-items: center;
-	gap: 6px;
-	height: 30px;
-	padding: 0 10px;
-	border-radius: var(--r-md);
-	background: color-mix(in oklab, var(--fg) 7%, transparent);
-	border: 1px solid transparent;
-	color: var(--fg-2);
-	font: 500 13px / 1 var(--font-body);
-	white-space: nowrap;
-	cursor: pointer;
-}
-.paneHeadBtn:hover {
-	background: color-mix(in oklab, var(--fg) 12%, transparent);
-	color: var(--fg);
-}
-
 /* Two mutually exclusive readings of the same tab, so: one track, one lit half.
    Not tabs — tabs would say the two transcripts sit side by side, and only one of
    them exists as far as everything downstream is concerned (issue #560). */
@@ -3085,11 +3058,27 @@ textarea.control {
 	font-variant-numeric: tabular-nums;
 	margin-right: auto;
 }
-.hotwordSettings {
-	display: grid;
-	gap: 6px;
-	color: var(--muted);
-	font: 400 12px / 1.5 var(--font-body);
+.proofHeader,
+.proofTools > .proofActions:first-child,
+.proofModes {
+	display: flex;
+	flex-wrap: nowrap;
+	align-items: center;
+	gap: 4px;
+}
+.proofModes button,
+.proofActions button[aria-label] {
+	width: 28px;
+	height: 28px;
+	padding: 0;
+}
+.iconBtn.aiProofBtn {
+	background: color-mix(in oklab, var(--accent) 14%, transparent);
+	color: var(--accent);
+	opacity: 1;
+}
+.aiProofBtn[aria-busy="true"] {
+	cursor: progress;
 }
 .proofTools input,
 .sentenceRow textarea {
@@ -3120,7 +3109,6 @@ textarea.control {
 	border-color: var(--accent);
 }
 
-.aiProof,
 .proofActions button.aiPrimary {
 	background: color-mix(in oklab, var(--accent) 22%, transparent);
 	color: var(--fg);
@@ -3130,13 +3118,50 @@ textarea.control {
 	font: 600 12px / 1.5 var(--font-body);
 	cursor: pointer;
 }
-.aiProof:disabled {
-	opacity: 0.6;
-	cursor: default;
+.aiTrack {
+	height: 5px;
+	border-radius: 5px;
+	overflow: hidden;
+	background: color-mix(in oklab, var(--fg) 10%, transparent);
 }
-.aiProof[aria-busy="true"] {
-	cursor: progress;
+.aiTrack > div {
+	height: 100%;
+	border-radius: inherit;
+	background:
+		linear-gradient(105deg, transparent 35%, #ffffff66 50%, transparent 65%) 100% 0 / 300% 100%,
+		var(--accent);
+	transition: width 260ms ease;
+	animation: proofSheen 1.6s linear infinite;
 }
+@keyframes proofSheen {
+	to {
+		background-position: 0 0;
+	}
+}
+@media (prefers-reduced-motion: reduce) {
+	.aiTrack > div {
+		animation: none;
+		transition: none;
+	}
+}
+.aiTokens {
+	display: block;
+	font: 400 11px / 1.45 var(--font-body);
+	font-variant-numeric: tabular-nums;
+	color: var(--muted);
+}
+.aiProgress .proofActions span {
+	flex: 1 1 120px;
+}
+.aiProgress strong {
+	font-variant-numeric: tabular-nums;
+	color: var(--fg);
+}
+.aiProgress button {
+	background: var(--surface-3);
+}
+.aiStatus,
+.aiProgress,
 .aiReview {
 	display: grid;
 	gap: 8px;
@@ -3147,6 +3172,14 @@ textarea.control {
 	background: var(--surface);
 	font: 500 13px / 1.55 var(--font-body);
 	color: var(--fg);
+}
+.aiStatus {
+	grid-template-columns: minmax(0, 1fr) auto;
+	align-items: center;
+	overflow-wrap: anywhere;
+}
+.aiStatus[data-error="true"] {
+	border-color: color-mix(in oklab, #e45c55 55%, var(--border));
 }
 .aiList {
 	max-height: 32vh;
