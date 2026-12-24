@@ -32,6 +32,7 @@ import { useRememberedSourceName } from "../../hooks/useRememberedSourceName";
 import { useScreenRecorder } from "../../hooks/useScreenRecorder";
 import { useUpdateBadge } from "../../hooks/useUpdateBadge";
 import type { WebcamQualityId } from "../../hooks/webcamCaptureTarget";
+import { useHudTheme } from "../../lib/hudTheme";
 import type { RecordingAudioFormat } from "../../lib/recordingAudioFormat";
 import type { CaptureFps } from "../../lib/recordingFps";
 import { requestCameraAccess } from "../../lib/requestCameraAccess";
@@ -409,6 +410,7 @@ function glideRecord(
 
 /** Launches the floating recording HUD and its recorder controls. */
 export function LaunchWindow() {
+	const [hudTheme, setHudTheme] = useHudTheme();
 	const t = useScopedT("launch");
 	const tCommon = useScopedT("common");
 	// The microphone check's toast is worded where the camera check's is: in `editor`.
@@ -2254,6 +2256,9 @@ export function LaunchWindow() {
 				30: t("deviceSettings.captureFps30"),
 				60: t("deviceSettings.captureFps60"),
 			},
+			hudTheme: t("deviceSettings.hudTheme"),
+			hudThemeGlassLight: t("deviceSettings.hudThemeGlassLight"),
+			hudThemeGlassDark: t("deviceSettings.hudThemeGlassDark"),
 			appIcon: t("deviceSettings.appIcon"),
 			appIconGlass: t("deviceSettings.appIconGlass"),
 			appIconClassic: t("deviceSettings.appIconClassic"),
@@ -2321,6 +2326,7 @@ export function LaunchWindow() {
 			    needs a measured position and none of them can move the window. */}
 			<div
 				ref={hudAnchorRef}
+				data-hud-theme={hudTheme}
 				className={styles.hudAnchor}
 				data-edge={edge ?? undefined}
 				data-tucked={collapsed || undefined}
@@ -2343,6 +2349,7 @@ export function LaunchWindow() {
 						ref={setHudBarEl}
 						data-hud-interactive="true"
 						data-tray-layout={trayLayout}
+						data-recording={takeUiStarted ? "true" : undefined}
 						className={`${styles.hudBar} ${isVertical ? styles.hudBarVertical : styles.hudBarHorizontal}`}
 						onPointerEnter={enableHudMouseEvents}
 						onPointerDownCapture={() => {
@@ -2573,6 +2580,8 @@ export function LaunchWindow() {
 								captureFps={captureFps}
 								onSelectCaptureFps={handleSelectCaptureFps}
 								recordingAudioFormat={recordingAudioFormat}
+								hudTheme={hudTheme}
+								onSelectHudTheme={setHudTheme}
 								appIconStyle={appIconStyle}
 								onSelectAppIconStyle={handleSelectAppIconStyle}
 								skipSttVad={skipSttVad}

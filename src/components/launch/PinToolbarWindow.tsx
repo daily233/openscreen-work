@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import type { PinControl, PinToolbarState } from "../../../electron/snipCore";
+import { useHudTheme } from "../../lib/hudTheme";
 import { SnipToolbar, sizeShortcut } from "./SnipToolbar";
 
 function send(control: PinControl) {
@@ -11,6 +12,7 @@ function resizeToolbar(toolbarHeight: number) {
 }
 
 export function PinToolbarWindow() {
+	useHudTheme();
 	const [state, setState] = useState<PinToolbarState>();
 	useEffect(() => {
 		let active = true;
@@ -48,6 +50,7 @@ export function PinToolbarWindow() {
 		<div className="flex w-full justify-center">
 			<SnipToolbar
 				{...state}
+				sendControl={send}
 				pin
 				onHeight={resizeToolbar}
 				select={(value) => send({ action: "select", value })}

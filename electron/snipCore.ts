@@ -148,10 +148,14 @@ export interface PinToolbarState {
 	canRedo: boolean;
 	crop: boolean;
 	translation: boolean;
+	translationReady?: boolean;
+	translationOptions?: { engine: Engine; language: TargetLang };
 	comparison: boolean;
 }
 
 export type PinControl =
+	| { action: "engine"; value: Engine }
+	| { action: "language"; value: TargetLang }
 	| { action: "run"; value: PinAction }
 	| { action: "select"; value: SnipTool | null }
 	| { action: "color"; value: string }

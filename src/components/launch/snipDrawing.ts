@@ -150,7 +150,7 @@ export function paint(ctx: CanvasRenderingContext2D, mark: Mark, base: HTMLCanva
 	}
 	ctx.restore();
 }
-export function flatten(
+export function flattenCanvas(
 	base: HTMLCanvasElement,
 	marks: Mark[],
 	transform?: Transform,
@@ -178,5 +178,9 @@ export function flatten(
 	}
 	ctx.drawImage(base, 0, 0);
 	ctx.drawImage(layer, 0, 0);
-	return result.toDataURL("image/png");
+	return result;
+}
+
+export function flatten(...args: Parameters<typeof flattenCanvas>) {
+	return flattenCanvas(...args).toDataURL("image/png");
 }

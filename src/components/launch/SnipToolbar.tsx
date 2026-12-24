@@ -13,6 +13,7 @@ import {
 	Eraser,
 	Grid3X3,
 	Highlighter,
+	Image as ImageIcon,
 	Italic,
 	Languages,
 	LetterText,
@@ -28,7 +29,13 @@ import {
 } from "lucide-react";
 import { motion } from "motion/react";
 import { useLayoutEffect, useRef, useState } from "react";
-import type { AnnotationFont } from "../../../electron/snipCore";
+import type {
+	AnnotationFont,
+	Engine,
+	PinControl,
+	PinToolbarState,
+	TargetLang,
+} from "../../../electron/snipCore";
 import { ICON_SIZE } from "./HudIcons";
 import styles from "./LaunchWindow.module.css";
 import { Choice, Spectrum } from "./SnipPicker";
@@ -76,6 +83,19 @@ const colors = [
 	["黑色", "#000000"],
 ];
 
+export const engineLabels: Record<Engine, string> = {
+	google: "Google 翻译",
+	fast: "极速翻译",
+	ai: "AI 精翻",
+};
+export const targetLanguages: [TargetLang, string][] = [
+	["zh-CN", "中文"],
+	["en", "English"],
+	["ja", "日本語"],
+	["ko", "한국어"],
+	["zh-TW", "繁體中文"],
+];
+
 export function sizeShortcut(
 	event: KeyboardEvent,
 	tool: Tool | null,
@@ -96,6 +116,20 @@ export function sizeShortcut(
 		: Math.max(1, Math.min(12, width + step));
 }
 
+type Tint = "blue" | "cyan" | "green" | "amber" | "purple" | "rose";
+const toolTints: Partial<Record<Tool, Tint>> = {
+	rectangle: "blue",
+	ellipse: "blue",
+	arrow: "cyan",
+	line: "cyan",
+	brush: "amber",
+	highlight: "amber",
+	mosaic: "purple",
+	blur: "purple",
+	text: "green",
+	erase: "rose",
+};
+
 export function IconButton({
 	icon: Icon,
 	label,
@@ -104,6 +138,8 @@ export function IconButton({
 	disabled,
 	toggle,
 	tool,
+	tint,
+	primary,
 }: {
 	icon: LucideIcon;
 	label: string;
@@ -112,11 +148,16 @@ export function IconButton({
 	disabled?: boolean;
 	toggle?: boolean;
 	tool?: Tool;
+	tint?: Tint;
+	primary?: boolean;
 }) {
 	return (
 		<button
 			className="snip-icon shrink-0 whitespace-nowrap"
 			data-tool={tool}
+			data-tint={tool ? toolTints[tool] : tint}
+			data-primary={primary}
+			data-grouped={tool && groupFor(tool) ? "true" : undefined}
 			type="button"
 			disabled={disabled}
 			title={label}
@@ -157,6 +198,9 @@ export function SnipToolbar(p: {
 	back: () => void;
 	copyText: () => void;
 	translation: boolean;
+	translationReady?: boolean;
+	translationOptions?: PinToolbarState["translationOptions"];
+	sendControl?: (control: PinControl) => void;
 	crop: boolean;
 }) {
 	const [palette, setPalette] = useState(false);
@@ -181,6 +225,7 @@ export function SnipToolbar(p: {
 	const [anchor, setAnchor] = useState(0);
 	const toolbar = useRef<HTMLDivElement>(null);
 	useLayoutEffect(() => {
+		if (!p.tool) return;
 		const bar = toolbar.current;
 		const active = bar?.querySelector<HTMLElement>("[data-tool][aria-pressed=true]");
 		if (bar && active) setAnchor(active.offsetLeft - bar.scrollLeft);
@@ -207,7 +252,7 @@ export function SnipToolbar(p: {
 	const max = editingText ? 72 : 12;
 	const value = editingText ? p.fontSize : p.width;
 	const setSize = editingText ? p.setFontSize : p.setWidth;
-	const divider = <i className="mx-1 h-[22px] w-px shrink-0 bg-white/15" />;
+	const divider = <i className="mx-1 h-[22px] w-px shrink-0 snip-divider" />;
 	return (
 		<div className="relative inline-block w-fit max-w-full pointer-events-auto">
 			<motion.div
@@ -230,6 +275,36 @@ export function SnipToolbar(p: {
 				{p.translation ? (
 					<>
 						<IconButton icon={ArrowLeft} label="返回" click={p.back} />
+						{p.translationOptions && p.sendControl && (
+							<>
+								<select
+									aria-label="目标语言"
+									value={p.translationOptions.language}
+									onChange={(e) =>
+										p.sendControl?.({ action: "language", value: e.target.value as TargetLang })
+									}
+								>
+									{targetLanguages.map(([id, label]) => (
+										<option key={id} value={id}>
+											{label}
+										</option>
+									))}
+								</select>
+								<select
+									aria-label="翻译引擎"
+									value={p.translationOptions.engine}
+									onChange={(e) =>
+										p.sendControl?.({ action: "engine", value: e.target.value as Engine })
+									}
+								>
+									{Object.entries(engineLabels).map(([id, label]) => (
+										<option key={id} value={id}>
+											{label}
+										</option>
+									))}
+								</select>
+							</>
+						)}
 						<IconButton
 							icon={p.comparison ? Columns2 : LetterText}
 							toggle
@@ -237,7 +312,27 @@ export function SnipToolbar(p: {
 							label={p.comparison ? "原文对比 · 切换仅显示译文" : "仅显示译文 · 切换原文对比"}
 							click={p.toggle}
 						/>
-						<IconButton icon={Copy} label="复制" click={p.copyText} />
+						<IconButton tint="blue" icon={Copy} label="复制" click={p.copyText} />
+						<IconButton
+							icon={ImageIcon}
+							label="复制翻译截图"
+							disabled={!p.translationReady}
+							click={() => p.run("copy")}
+						/>
+						<IconButton
+							icon={Download}
+							label="保存翻译截图"
+							disabled={!p.translationReady}
+							click={() => p.run("save")}
+						/>
+						{!p.pin && (
+							<IconButton
+								icon={Pin}
+								label="贴图翻译结果"
+								disabled={!p.translationReady}
+								click={() => p.run("pin")}
+							/>
+						)}
 					</>
 				) : (
 					<>
@@ -257,17 +352,37 @@ export function SnipToolbar(p: {
 								<IconButton label="撤销" icon={Undo2} disabled={!p.canUndo} click={p.undo} />
 								<IconButton label="重做" icon={Redo2} disabled={!p.canRedo} click={p.redo} />
 								{divider}
-								{p.pin && <IconButton label="裁剪" icon={Crop} click={() => p.run("crop")} />}
-								<IconButton label="提取文字" icon={ScanText} click={() => p.run("ocr")} />
-								<IconButton label="翻译" icon={Languages} click={() => p.run("translate")} />
-								{!p.pin && <IconButton label="贴图 (P)" icon={Pin} click={() => p.run("pin")} />}
-								<IconButton label="保存 PNG" icon={Download} click={() => p.run("save")} />
-								<IconButton label="复制" icon={Copy} click={() => p.run("copy")} />
+								{p.pin && (
+									<IconButton label="裁剪" tint="cyan" icon={Crop} click={() => p.run("crop")} />
+								)}
+								<IconButton
+									label="提取文字"
+									tint="cyan"
+									icon={ScanText}
+									click={() => p.run("ocr")}
+								/>
+								<IconButton
+									label="翻译"
+									tint="purple"
+									icon={Languages}
+									click={() => p.run("translate")}
+								/>
+								{!p.pin && (
+									<IconButton label="贴图 (P)" tint="amber" icon={Pin} click={() => p.run("pin")} />
+								)}
+								<IconButton
+									label="保存 PNG"
+									tint="green"
+									icon={Download}
+									click={() => p.run("save")}
+								/>
+								<IconButton label="复制" tint="blue" icon={Copy} click={() => p.run("copy")} />
 							</>
 						)}
-						<IconButton label="取消" icon={X} click={() => p.run("close")} />
+						<IconButton label="取消" tint="rose" icon={X} click={() => p.run("close")} />
 						<IconButton
 							label={p.crop ? "确认裁剪" : "完成"}
+							primary
 							icon={Check}
 							click={() => p.run("done")}
 						/>

@@ -17,16 +17,12 @@
 	height: 100%;
 	overflow: hidden;
 	border-radius: 20px;
-	background: linear-gradient(180deg, rgba(18, 22, 34, 0.88) 0%, rgba(10, 12, 18, 0.94) 100%);
-	backdrop-filter: blur(40px) saturate(195%);
-	box-shadow:
-		inset 0 0 0 1px rgba(255, 255, 255, 0.14),
-		inset 0 1px 0 rgba(255, 255, 255, 0.22),
-		0 22px 48px -12px rgba(0, 0, 0, 0.72),
-		0 0 28px -10px rgba(52, 211, 153, 0.16);
-	color-scheme: dark;
-	color: #f5f7fa;
-	font: 13px/1.4 system-ui;
+	background: var(--hud-glass);
+	backdrop-filter: var(--hud-filter);
+	box-shadow: var(--hud-shadow);
+	color-scheme: var(--hud-scheme);
+	color: var(--hud-ink);
+	font: 13px / 1.4 system-ui;
 }
 
 .snip-header,
@@ -66,8 +62,8 @@
 	gap: 8px;
 	padding: 12px 14px;
 	border-radius: 14px;
-	background: rgba(255, 255, 255, 0.03);
-	box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.07);
+	background: var(--hud-card);
+	box-shadow: inset 0 0 0 1px var(--hud-line);
 }
 
 .snip-card + .snip-card {
@@ -88,7 +84,7 @@
 }
 
 .snip-field label {
-	color: #94a3b8;
+	color: var(--hud-muted);
 	font-size: 12.5px;
 }
 
@@ -96,13 +92,15 @@
 .snip select {
 	min-width: 0;
 	padding: 8px 11px;
-	border: 1px solid rgba(255, 255, 255, 0.1);
+	border: 1px solid var(--hud-line);
 	border-radius: 10px;
 	outline: none;
-	background: rgba(8, 10, 16, 0.65);
-	color: #f5f7fa;
-	font: 13px/18px system-ui;
-	transition: border-color 150ms, box-shadow 150ms;
+	background: var(--hud-input);
+	color: var(--hud-ink);
+	font: 13px / 18px system-ui;
+	transition:
+		border-color 150ms,
+		box-shadow 150ms;
 }
 
 .snip input {
@@ -116,7 +114,7 @@
 }
 
 .snip option {
-	background: #121622;
+	background: Canvas;
 }
 
 .snip input:focus,
@@ -135,14 +133,16 @@
 	padding: 0;
 	border: none;
 	border-radius: 9999px;
-	background: rgba(255, 255, 255, 0.05);
-	color: #bac5d4;
-	transition: background-color 150ms, color 150ms;
+	background: var(--hud-wash);
+	color: var(--hud-ink);
+	transition:
+		background-color 150ms,
+		color 150ms;
 }
 
 .snip button:enabled:hover {
-	background-color: rgba(255, 255, 255, 0.12);
-	color: #f5f7fa;
+	background-color: var(--hud-hover);
+	color: var(--hud-ink);
 }
 
 .snip button:disabled {
@@ -158,12 +158,12 @@
 
 .snip-header button:enabled:hover {
 	background-color: rgba(255, 255, 255, 0.08);
-	color: #fca5a5;
+	color: var(--hud-rose);
 }
 
 .snip p {
 	margin: 0;
-	color: rgba(255, 255, 255, 0.48);
+	color: var(--hud-muted);
 	font-size: 12px;
 	overflow-wrap: anywhere;
 }
@@ -189,10 +189,40 @@
 	padding: 0 18px;
 }
 
-.snip-footer .snip-save {
-	background: linear-gradient(180deg, rgba(52, 211, 153, 0.28), rgba(16, 185, 129, 0.18));
-	color: #6ee7b7;
-	box-shadow: inset 0 0 0 1px rgba(110, 231, 183, 0.38);
+.snip-footer .snip-save,
+.snip-icon[data-primary="true"] {
+	background: var(--hud-primary);
+	color: white;
+	box-shadow:
+		inset 0 1px 0 #ffffff66,
+		0 3px 8px #4338ca40;
+}
+
+.snip-footer .snip-save:enabled:hover,
+.snip-icon[data-primary="true"]:hover {
+	color: white;
+	filter: brightness(1.1);
+}
+
+.snip-divider {
+	background: var(--hud-line);
+}
+
+.snip-icon[data-grouped="true"] {
+	position: relative;
+}
+
+.snip-icon[data-grouped="true"]::after {
+	content: "";
+	position: absolute;
+	right: 4px;
+	bottom: 4px;
+	width: 3px;
+	height: 3px;
+	border-radius: 50%;
+	background: currentColor;
+	opacity: 0.68;
+	pointer-events: none;
 }
 
 .snip-tools {
@@ -208,26 +238,15 @@
 
 .snip-tools,
 .snip-crop-pill,
-.snip-actions {
-	border: none;
-	background: linear-gradient(180deg, rgba(20, 25, 38, 0.78) 0%, rgba(10, 12, 18, 0.86) 100%);
-	background-clip: padding-box;
-	backdrop-filter: blur(36px) saturate(190%);
-	box-shadow:
-		inset 0 0 0 1px rgba(255, 255, 255, 0.14),
-		inset 0 1px 0 rgba(255, 255, 255, 0.22);
-}
-
+.snip-actions,
 .snip-tool-options.snip-tool-options,
 .snip-menu.snip-menu,
 .snip-palette.snip-palette {
 	border: none;
-	background: linear-gradient(180deg, rgba(18, 22, 34, 0.86) 0%, rgba(10, 12, 18, 0.92) 100%);
-	background-clip: padding-box;
-	backdrop-filter: blur(40px) saturate(195%);
-	box-shadow:
-		inset 0 0 0 1px rgba(255, 255, 255, 0.14),
-		inset 0 1px 0 rgba(255, 255, 255, 0.22);
+	background: var(--hud-glass);
+	color: var(--hud-ink);
+	backdrop-filter: var(--hud-filter);
+	box-shadow: var(--hud-shadow);
 }
 
 .snip-icon {
@@ -238,30 +257,31 @@
 	height: 34px;
 	border-radius: 9999px;
 	white-space: nowrap;
-	color: #9aa3ae;
-	transition: background-color 150ms, color 150ms, transform 150ms;
+	color: var(--hud-tint, var(--hud-ink));
+	transition:
+		background-color 150ms,
+		color 150ms,
+		transform 150ms;
 }
 
 .snip-icon:hover {
-	background: #ffffff14;
-	color: #f5f7fa;
+	background: var(--hud-hover);
+	color: var(--hud-ink);
 }
 
 .snip-icon:active {
 	transform: scale(0.95);
 }
 
-.snip-icon:is([aria-pressed=true], [aria-checked=true]),
-.snip-variant[aria-pressed=true],
-.snip-actions button[aria-pressed=true] {
-	background: linear-gradient(180deg, rgba(52, 211, 153, 0.26), rgba(16, 185, 129, 0.14));
-	color: #6ee7b7;
+.snip-icon:is([aria-pressed="true"], [aria-checked="true"]),
+.snip-variant[aria-pressed="true"],
+.snip-actions button[aria-pressed="true"] {
+	background: var(--hud-active);
+	color: var(--hud-accent);
 	border: none;
-	background-clip: padding-box;
 	box-shadow:
-		inset 0 0 0 1px rgba(110, 231, 183, 0.34),
-		inset 0 1px 0 rgba(255, 255, 255, 0.20),
-		0 4px 18px -4px rgba(16, 185, 129, 0.28);
+		inset 0 0 0 1px #38bdf85c,
+		inset 0 1px 0 #ffffff42;
 }
 
 .snip-icon:disabled {
@@ -281,7 +301,7 @@
 	overflow: visible;
 	border-radius: 9999px;
 	padding: 6px;
-	color: white;
+	color: var(--hud-ink);
 	font-size: 12px;
 	font-variant-numeric: tabular-nums;
 }
@@ -292,12 +312,16 @@
 }
 
 .snip-variant {
+	color: var(--hud-ink);
 	min-height: 30px;
 	padding: 0 10px;
 	border: none;
 	border-radius: 9999px;
-	background: #ffffff0a;
-	transition: background-color 150ms, color 150ms, box-shadow 150ms;
+	background: var(--hud-wash);
+	transition:
+		background-color 150ms,
+		color 150ms,
+		box-shadow 150ms;
 }
 
 .snip-tool-options input[type="range"] {
@@ -319,7 +343,7 @@
 	height: var(--dot-size);
 	margin-top: calc((2px - var(--dot-size)) / 2);
 	border-radius: 50%;
-	background: #6ee7b7;
+	background: var(--hud-blue);
 }
 
 .snip-menu.snip-menu {
@@ -332,7 +356,7 @@
 	max-height: min(250px, calc(100vh - 130px));
 	overflow-y: auto;
 	padding: 6px;
-	color: white;
+	color: var(--hud-ink);
 	scrollbar-width: thin;
 }
 
@@ -346,11 +370,11 @@
 }
 
 .snip-menu button:hover {
-	background-color: #ffffff12;
+	background-color: var(--hud-hover);
 }
 
 .snip-swatch[aria-pressed="true"] {
-	outline: 2px solid #6ee7b7;
+	outline: 2px solid var(--hud-blue);
 	outline-offset: 1px;
 }
 
@@ -366,7 +390,7 @@
 }
 
 .snip-crop-pill button:first-child {
-	color: #34d399;
+	color: var(--hud-green);
 }
 
 .snip-color {
@@ -401,10 +425,10 @@
 	justify-content: center;
 	gap: 8px;
 	height: 30px;
-	border: 1px solid #ffffff24;
+	border: 1px solid var(--hud-line);
 	border-radius: 9999px;
-	background: #ffffff0a;
-	color: white;
+	background: var(--hud-wash);
+	color: var(--hud-ink);
 	font-variant-numeric: tabular-nums;
 }
 
@@ -446,23 +470,51 @@
 
 :is(.snip, .snip-tools, .snip-tool-options, .snip-surface),
 :is(.snip, .snip-tools, .snip-tool-options, .snip-surface) * {
-	color-scheme: dark;
+	color-scheme: var(--hud-scheme);
 	scrollbar-width: thin;
-	scrollbar-color: rgba(91, 111, 132, .72) transparent;
+	scrollbar-color: rgba(91, 111, 132, 0.72) transparent;
 }
 
-:is(.snip, .snip-tools, .snip-tool-options, .snip-surface, .snip-surface *, .snip *)::-webkit-scrollbar {
+:is(
+		.snip,
+		.snip-tools,
+		.snip-tool-options,
+		.snip-surface,
+		.snip-surface *,
+		.snip *
+	)::-webkit-scrollbar {
 	width: 6px;
 	height: 6px;
 }
 
-:is(.snip, .snip-tools, .snip-tool-options, .snip-surface, .snip-surface *, .snip *)::-webkit-scrollbar-thumb {
-	background: rgba(91, 111, 132, .72);
+:is(
+		.snip,
+		.snip-tools,
+		.snip-tool-options,
+		.snip-surface,
+		.snip-surface *,
+		.snip *
+	)::-webkit-scrollbar-thumb {
+	background: rgba(91, 111, 132, 0.72);
 	border-radius: 10px;
 }
 
-:is(.snip, .snip-tools, .snip-tool-options, .snip-surface, .snip-surface *, .snip *)::-webkit-scrollbar-track,
-:is(.snip, .snip-tools, .snip-tool-options, .snip-surface, .snip-surface *, .snip *)::-webkit-scrollbar-corner {
+:is(
+		.snip,
+		.snip-tools,
+		.snip-tool-options,
+		.snip-surface,
+		.snip-surface *,
+		.snip *
+	)::-webkit-scrollbar-track,
+:is(
+		.snip,
+		.snip-tools,
+		.snip-tool-options,
+		.snip-surface,
+		.snip-surface *,
+		.snip *
+	)::-webkit-scrollbar-corner {
 	background: transparent;
 }
 
@@ -491,7 +543,21 @@
 	overflow: hidden;
 }
 
-.snip-line, .snip-phrase {
+.snip-translated {
+	overflow: visible;
+}
+.snip-document,
+.snip-phrase span,
+.snip-actions {
+	box-sizing: border-box;
+	color: var(--hud-ink);
+	background: var(--hud-glass), var(--hud-input);
+	backdrop-filter: var(--hud-filter);
+	box-shadow: var(--hud-shadow);
+	color-scheme: var(--hud-scheme);
+}
+.snip-line,
+.snip-phrase {
 	position: absolute;
 }
 
@@ -519,13 +585,13 @@
 	width: max-content;
 	min-width: 100%;
 	max-width: var(--room);
-	padding: 0 5px;
-	overflow: hidden;
-	white-space: nowrap;
-	text-overflow: ellipsis;
+	padding: 2px 5px;
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+	max-height: var(--height);
+	overflow-y: auto;
 	line-height: 1.35;
-	background: rgb(12 20 31 / 92%);
-	box-shadow: 0 1px 3px #0003;
+	box-shadow: 0 1px 4px #0003;
 	border-radius: 5px;
 }
 
@@ -537,22 +603,14 @@
 	z-index: 1;
 }
 
-.snip-phrase:hover span {
-	white-space: pre-wrap;
-	overflow-wrap: anywhere;
-	max-height: var(--height);
-	overflow: auto;
-	background: #152336;
-}
-
 .snip-document {
 	resize: none;
 	overflow: auto;
 	white-space: pre-wrap;
 	overflow-wrap: anywhere;
 	padding: clamp(6px, 2%, 22px);
-	background: rgb(12 20 31 / 94%);
-	font: 16px/1.65 system-ui;
+	border-radius: 14px;
+	font: 16px / 1.65 system-ui;
 	border: none;
 	outline: none;
 }
@@ -560,12 +618,12 @@
 .snip-pair + .snip-pair {
 	margin-top: 12px;
 	padding-top: 12px;
-	border-top: 1px solid #ffffff1f;
+	border-top: 1px solid var(--hud-line);
 }
 
 .snip-pair p {
 	margin-bottom: 3px;
-	color: #a7c2d5;
+	color: var(--hud-muted);
 	font-size: 14px;
 }
 
@@ -577,7 +635,7 @@
 	pointer-events: auto;
 	padding: 4px;
 	border-radius: 22px;
-	color: #eef4fa;
+	color: var(--hud-ink);
 }
 
 .snip-actions:has(.snip-menu) {
@@ -590,23 +648,27 @@
 }
 
 .snip-actions button {
-	padding: 6px 10px;
-	font: 13px/20px system-ui;
+	padding: 6px 8px;
+	font: 13px / 20px system-ui;
 	white-space: nowrap;
 	border-radius: 18px;
 	cursor: pointer;
 }
 
 .snip-actions button:hover {
-	background: #ffffff16;
+	background: var(--hud-hover);
 }
 
 .snip-actions button:disabled {
-	opacity: .5;
+	opacity: 0.5;
 }
 
-[data-reader-inset] .snip-document {
+[data-reader-inset] textarea.snip-document {
 	padding-bottom: 64px;
+}
+
+[data-reader-inset] div.snip-document {
+	height: calc(100% - 62px);
 }
 
 .snip-actions button {
@@ -626,4 +688,13 @@
 .snip-pin:hover::after,
 .snip-pin:focus-within::after {
 	box-shadow: inset 0 0 0 1.5px rgba(52, 211, 153, 0.72);
+}
+
+.snip-tools select {
+	background: var(--hud-input);
+	color: var(--hud-ink);
+	color-scheme: var(--hud-scheme);
+	border-radius: 12px;
+	font: 13px system-ui;
+	padding: 4px;
 }

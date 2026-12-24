@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
-import type { SnipCommand, SnipOverlayEvent } from "../../../electron/snipCore";
+import type { PinControl, SnipCommand, SnipOverlayEvent } from "../../../electron/snipCore";
 import { SnipOverlay } from "./SnipOverlay";
+import { SnipSelection } from "./SnipSelection";
 
 afterEach(() => {
 	cleanup();
@@ -10,17 +11,26 @@ afterEach(() => {
 	vi.unstubAllGlobals();
 });
 
-function capture(selected = false, nativeBackdrop = false, begin = true) {
+function capture(selected = false, nativeBackdrop = false, begin = true, boxed = false) {
 	const drawImage = vi.fn();
 	vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({
 		createImageData: () => ({ data: new Uint8ClampedArray(4) }),
 		putImageData: vi.fn(),
 		drawImage,
 		scale: vi.fn(),
+		fillRect: vi.fn(),
+		fillText: vi.fn(),
+		measureText: () => ({ width: 40 }),
 	} as unknown as CanvasRenderingContext2D);
 	const snip = vi.fn(async ({ action }: SnipCommand) => {
 		if (action === "selection-source")
 			return { frame: { width: 1, height: 1, bitmap: new Uint8Array(4) } };
+		if (action === "copy" || action === "save" || action === "pin") return { done: true };
+		if (action === "read" && boxed)
+			return {
+				text: "source",
+				lines: [{ text: "source", box: { x: 0.9, y: 0.1, width: 0.1, height: 0.5 } }],
+			};
 		if (action === "read") return { text: "source" };
 		if (action === "submit") return { text: "translated" };
 		return {};
@@ -150,4 +160,90 @@ it("keeps the initial drag live and updates the frozen crop during resize", asyn
 	await act(async () => select(true, 160));
 	fireEvent.doubleClick(surface.querySelector(".outline-emerald-400") as HTMLElement);
 	expect(snip).toHaveBeenCalledWith(expect.objectContaining({ action: "copy", generation: 7 }));
+});
+
+it.each([
+	["复制翻译截图", "copy"],
+	["保存翻译截图", "save"],
+	["贴图翻译结果", "pin"],
+])("exports %s with the current generation and no ink", async (label, action) => {
+	const { publish, snip } = capture();
+	const image = "data:image/png;base64,AA==";
+	vi.spyOn(HTMLCanvasElement.prototype, "toDataURL").mockReturnValue(image);
+	await act(async () =>
+		publish({
+			type: "selection",
+			toolbar: true,
+			settled: true,
+			rect: { x: 1080, y: 760, width: 90, height: 28 },
+		}),
+	);
+	fireEvent.click(screen.getByTitle("翻译"));
+	expect((screen.getByLabelText(label) as HTMLButtonElement).disabled).toBe(true);
+	const result = await screen.findByText("translated");
+	expect((result.closest(".snip-document") as HTMLElement).style.width).toBe("300px");
+	expect(screen.getByText("复制译文")).toBeTruthy();
+	fireEvent.click(screen.getByLabelText(label));
+	expect(snip).toHaveBeenCalledWith({ action, generation: 7, image });
+	await vi.waitFor(() => expect(snip).toHaveBeenCalledWith(close));
+});
+
+it("uses the detached controls for a short pin and keeps it open after export", async () => {
+	const { snip } = capture();
+	let control: (event: PinControl) => void = () => undefined;
+	vi.stubGlobal("electronAPI", {
+		snip,
+		onPinControl: (fn: typeof control) => {
+			control = fn;
+		},
+	});
+	const image = "data:image/png;base64,AA==";
+	vi.spyOn(HTMLCanvasElement.prototype, "toDataURL").mockReturnValue(image);
+	const rect = { x: 0, y: 0, width: 90, height: 28 };
+	const cancel = vi.fn();
+	render(
+		<>
+			<canvas width={180} height={56} data-frozen="pin" />
+			<SnipSelection
+				pin={{ replace: vi.fn() }}
+				rect={rect}
+				bounds={rect}
+				cancel={cancel}
+				autoPin={false}
+			/>
+		</>,
+	);
+	await act(async () => control({ action: "run", value: "translate" }));
+	expect(snip).toHaveBeenCalledWith({
+		action: "pin-toolbar-state",
+		toolbarState: expect.objectContaining({ visible: true, translationReady: true }),
+	});
+	for (const action of ["copy", "save"] as const) {
+		await act(async () => control({ action: "run", value: action }));
+		expect(snip).toHaveBeenCalledWith({ action, image });
+		expect(screen.getByRole("status").textContent).toBe(
+			action === "copy" ? "已复制图片" : "已保存",
+		);
+	}
+	expect(cancel).not.toHaveBeenCalled();
+});
+
+it("gives a boxed translation room outside the selection and floats comparison text", async () => {
+	const { publish } = capture(false, false, true, true);
+	await act(async () =>
+		publish({
+			type: "selection",
+			toolbar: true,
+			settled: true,
+			rect: { x: 10, y: 10, width: 220, height: 64 },
+		}),
+	);
+	fireEvent.click(screen.getByTitle("翻译"));
+	const result = await screen.findByText("translated");
+	expect(result.closest(".snip-translated")).toBeTruthy();
+	expect((result.closest(".snip-phrase") as HTMLElement).style.getPropertyValue("--room")).toBe(
+		"280px",
+	);
+	fireEvent.click(screen.getByText("原文对比"));
+	expect(screen.getByText("source").closest(".snip-document")).toBeTruthy();
 });

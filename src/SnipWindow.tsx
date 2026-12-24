@@ -1,6 +1,7 @@
 import { Eye, EyeOff, X } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import type { Engine, Preferences, SnipCommand, SnipState } from "../electron/snipCore";
+import { useHudTheme } from "./lib/hudTheme";
 import "./snip.css";
 import { PinWindow } from "./components/launch/PinWindow";
 import { ModelField } from "./ModelField";
@@ -14,6 +15,7 @@ const fields = {
 	token: ["GitHub Token", "私有仓库只读 Token（直连）"],
 } as const;
 export function SnipWindow() {
+	useHudTheme();
 	const [state, setState] = useState<SnipState>();
 	const [config, setConfig] = useState<Preferences>();
 	const [status, setStatus] = useState("");

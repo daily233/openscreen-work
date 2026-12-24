@@ -2,6 +2,7 @@ import { type CSSProperties, useCallback, useEffect, useRef, useState } from "re
 import { intersectRegion } from "../../../electron/regionIntersection";
 import type { SnipCommand, SnipInkState, SnipOverlayEvent } from "../../../electron/snipCore";
 import { localRect } from "../../../electron/snipGeometry";
+import { useHudTheme } from "../../lib/hudTheme";
 import { type Rect, SnipSelection } from "./SnipSelection";
 
 type Begin = Extract<SnipOverlayEvent, { type: "begin" }>;
@@ -32,6 +33,7 @@ function paintBitmap(surface: HTMLCanvasElement, width: number, height: number, 
 }
 
 export function SnipOverlay() {
+	useHudTheme();
 	const generation = useRef<number | undefined>(undefined);
 	const [display, setDisplay] = useState<Begin | null>(null);
 	const [selection, setSelection] = useState<Selection | null>(null);

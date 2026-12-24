@@ -16,6 +16,7 @@ import {
 	canvas,
 	context,
 	flatten,
+	flattenCanvas,
 	type Mark,
 	type Point,
 	paint,
@@ -388,6 +389,10 @@ export function useSnipInk(r: Rect, b: Rect, pinned: boolean, shared?: SharedInk
 		move,
 		finish,
 		exportImage,
+		getBaseCanvas() {
+			if (shared && !shared.ready) return null;
+			return marks.length ? flattenCanvas(source(), marks) : source();
+		},
 		editingText: !!text,
 		editText,
 		cancelDrag: () => {

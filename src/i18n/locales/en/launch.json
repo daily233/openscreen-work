@@ -91,6 +91,9 @@
 		"dontShowAgain": "Don't show again"
 	},
 	"deviceSettings": {
+		"hudTheme": "HUD appearance",
+		"hudThemeGlassLight": "Crystal Glass",
+		"hudThemeGlassDark": "Obsidian Glass",
 		"appIcon": "App icon",
 		"appIconGlass": "Liquid Glass",
 		"appIconClassic": "Classic",

@@ -91,6 +91,9 @@
 		"dontShowAgain": "今後表示しない"
 	},
 	"deviceSettings": {
+		"hudTheme": "HUD外観",
+		"hudThemeGlassLight": "クリスタル",
+		"hudThemeGlassDark": "オブシディアン",
 		"appIcon": "アプリアイコン",
 		"appIconGlass": "リキッドグラス",
 		"appIconClassic": "クラシック",

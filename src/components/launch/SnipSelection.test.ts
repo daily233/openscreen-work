@@ -2,7 +2,7 @@ import { expect, it, vi } from "vitest";
 import { defaults } from "../../../electron/snipCore";
 import { translateBatch } from "../../../electron/snipTranslation";
 import { resizePin } from "./PinWindow";
-import { adjust, toolCursor } from "./SnipSelection";
+import { adjust, computeTranslationCardLayout, toolCursor } from "./SnipSelection";
 
 const rect = { x: 50, y: 70, width: 80, height: 90 };
 const display = { x: 10, y: 20, width: 200, height: 200 };
@@ -59,4 +59,30 @@ it("only falls back to MyMemory in fast mode", async () => {
 		expect.objectContaining({ body: new URLSearchParams({ q: "world" }) }),
 	);
 	await expect(translate("fast")).resolves.toEqual(["你好 世界"]);
+});
+
+it.each([
+	[0, 0],
+	[1180, 765],
+	[560, 415],
+])("keeps a growing card and toolbar apart near %i,%i", (x, y) => {
+	const bounds = { x: -1200, y: 60, width: 1200, height: 800 };
+	const card = computeTranslationCardLayout(
+		{ x: x - 1200, y: y + 60, width: 90, height: 28 },
+		bounds,
+		600,
+	);
+	if (!card) throw Error("expected a floating card");
+	expect(card.width).toBe(300);
+	expect(card.minHeight).toBe(120);
+	expect(card.height).toBe(340);
+	expect(card.x).toBeGreaterThanOrEqual(-1188);
+	expect(card.x + card.width).toBeLessThanOrEqual(-12);
+	expect(card.y).toBeGreaterThanOrEqual(72);
+	expect(card.y + card.height).toBeLessThanOrEqual(848);
+	expect(card.toolbarTop >= card.y + card.height + 10 || card.toolbarTop + 62 <= card.y).toBe(true);
+});
+it("keeps a 260 by 96 document in place and shrinks cards for small displays", () => {
+	expect(computeTranslationCardLayout({ ...rect, width: 260, height: 96 }, display)).toBeNull();
+	expect(computeTranslationCardLayout(rect, display)?.width).toBe(176);
 });
