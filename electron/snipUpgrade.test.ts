@@ -221,7 +221,7 @@ it("groups drawing variants and exposes color and text formatting controls", () 
 
 it("keeps crop actions inside the pin and decodes before replacement", () => {
 	const selection = readFileSync("src/components/launch/SnipSelection.tsx", "utf8");
-	expect(selection).toContain("visible: showTools && !reading && !cropping");
+	expect(selection).toContain("visible: external || (showTools && !reading && !cropping)");
 	const pill = selection.split('className="snip-crop-pill"')[1].split("</div>")[0];
 	expect(pill.match(/<IconButton/g)).toHaveLength(2);
 	expect(pill).toContain("确认裁剪");
@@ -270,8 +270,8 @@ it("highlights the collapsed grip on both axes", () => {
 	const css = readFileSync("src/components/launch/LaunchWindow.module.css", "utf8");
 	expect(css).toMatch(/\.hudGrip\s*\{\s*width: 152px;\s*height: 16px;/);
 	expect(css).toMatch(/\.hudGrip\s*\{\s*height: 152px;\s*width: 16px;/);
-	expect(css).toMatch(/\.hudGrip\s*\{[^}]*backdrop-filter: blur\(32px\) saturate\(190%\);/);
-	expect(css).toMatch(/\.hudGrip\s*\{[^}]*inset 0 0 0 1px rgba\(110, 231, 183, 0\.34\)/);
+	expect(css).toMatch(/\.hudGrip\s*\{[^}]*backdrop-filter: var\(--hud-filter\);/);
+	expect(css).toMatch(/\.hudGrip\s*\{[^}]*box-shadow: var\(--hud-shadow\);/);
 	expect(css).toMatch(/\.hudGripBar\s*\{[^}]*border-radius: 9999px;/);
 });
 
