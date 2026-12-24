@@ -20,6 +20,39 @@ Cross-agent change & handoff log for `daily233/openscreen-work` (Windows x64 for
 
 ---
 
+## [2026-12-24] v2.5.19 — AI proofreading and transcript editing
+- **Agent / PR / Commit** — Codex · local staging snapshot, no PR or commit.
+- **Summary & Why**
+  - Sentence editing and cross-word Find & Replace with Revert All preserve timing and support one-step undo.
+  - AI 纠错 sends active-lane text and saved hotwords to the configured chat endpoint for everyday Chinese/English speech and Chinese song lyrics. Review timestamped diffs and accept all or selected changes together. No additional local model loads.
+  - Local STT defaults to a Simplified Chinese prompt with optional hotwords. The screenshot endpoint is a fallback only when AI Edition has no provider.
+- **Files Changed** — Cumulative v2.5.19 scope
+  - `package.json` (already 2.5.19 in this snapshot), `HANDOFF_LOG.md`.
+  - `electron/ai-edition/{transcript-proofread.ts,transcript-proofread.test.ts}` — tool-free batches, reply validation and provider tests.
+  - `electron/native-bridge/services/aiEditionService.ts`, `electron/ipc/nativeBridge.ts`, `src/native/{contracts.ts,client.ts,browserShim.ts}` — credential resolution and bridge.
+  - `src/components/ai-edition/{NewEditorShell.tsx,RightPanes.tsx,NewEditorShell.module.css,TranscriptPane.proofread.test.tsx}` — editing, review and queued writes.
+  - `src/lib/ai-edition/document/{transcript.ts,transcriptProofread.ts,transcriptProofread.test.ts}`, `src/lib/ai-edition/store/{projectStore.ts,documentWriteAudit.test.ts}` — alignment, search, undo and audit.
+  - `electron/stt/{transcriptionContract.ts,index.ts,index.test.ts}`, `src/i18n/locales/{en,zh-CN,ja-JP}/settings.json` — STT options and localized controls.
+- **New Invariants / Do Not Regress** — Decrypt keys only in main. Deduplicate repeated asset words, filter replies by batch ID, discard stale reviews and seek in placement time. Commit accepted changes once with original asset word IDs. Hotwords must not restart Whisper.
+- **Verification & Release** — Windows temporary v2.5.18 checkout with staging files, Node 22.22.1. Standalone Biome and CSS format passed, both typechecks and i18n passed, lint passed with 47 warnings. Vitest rerun passed (5,389 passed, 12 skipped) after two transient MCP bad-port failures. No native rebuild needed. Hot-update eligible. No CI or release.
+- **Open Follow-ups** — Verify live speech and lyric accuracy with a configured endpoint and review layout in Windows Studio. Automated provider tests used mocks.
+
+## [2026-12-24] v2.5.19 — Sentence proofreading, cross-word replacement and local STT hotwords
+- **Agent / PR / Commit** — Codex · local staging snapshot, no PR
+- **Summary & Why** — Edit timed sentences, navigate cross-word hits, replace or restore a lane in one undo step, and supply local terminology without restarting Whisper.
+- **Files Changed**
+  - `package.json`, `HANDOFF_LOG.md` — version and handoff.
+  - `src/lib/ai-edition/document/{transcript.ts,transcriptProofread.ts,transcriptProofread.test.ts}` — shared joining, batch corrections, alignment, search and tests.
+  - `src/lib/ai-edition/store/{projectStore.ts,documentWriteAudit.test.ts}` — save actions and gesture declarations.
+  - `src/components/ai-edition/{NewEditorShell.tsx,RightPanes.tsx,NewEditorShell.module.css,TranscriptPane.proofread.test.tsx}` — queued writes, controls and UI tests.
+  - `electron/stt/{transcriptionContract.ts,index.ts,index.test.ts}` — optional settings, prompt and server lifecycle.
+  - `src/i18n/locales/{en,zh-CN,ja-JP}/settings.json` — matching labels.
+- **New Invariants / Do Not Regress** — Keep word mode default. Seek in placement time, edit bare asset word IDs and retain original timing and ASR provenance. Preserve both transcript copies. Only skipVad changes restart the server. Auto detection receives the default prompt on the first chunk.
+- **Verification & Release** — Applied this partial workspace to the v2.5.18 tag in a temporary Windows checkout with Node 22.22.1 / npm 10.9.4. Lint passed with 47 warnings, both typechecks and i18n passed, Vitest 5,375 passed / 12 skipped. Standalone Biome zero errors on included files (CSS and Markdown excluded by config). No native changes, CI, release or desktop smoke run.
+- **Open Follow-ups** — Verify live recognition and Studio layout on Windows before shipping.
+
+---
+
 ## [2026-12-24] v2.5.18 — Snip & Pin shortcuts, configurable pin gestures, guides, eyedropper and groups, Google 429 recovery, Snip controls and recording feedback
 - **Agent / PR / Commit** — Codex · local snapshot, no PR
 - **Summary & Why**

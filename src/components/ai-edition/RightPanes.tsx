@@ -22,6 +22,7 @@ import {
 	Music,
 	RotateCcw,
 	RotateCw,
+	Search,
 	Sliders,
 	Smartphone,
 	SquareDashed,
@@ -30,7 +31,6 @@ import {
 	Video,
 	X,
 } from "lucide-react";
-
 import {
 	type ChangeEvent,
 	type CSSProperties,
@@ -71,6 +71,12 @@ import {
 	pickOutputDims,
 } from "@/lib/ai-edition/document/outputFormat";
 import type { InsertSide } from "@/lib/ai-edition/document/transcript";
+import { joinSegmentText, type TranscriptWordEdit } from "@/lib/ai-edition/document/transcript";
+import {
+	alignEditedSegmentToWords,
+	buildReplaceAllEdits,
+	findCrossWordMatches,
+} from "@/lib/ai-edition/document/transcriptProofread";
 import {
 	type AxcutAsset,
 	type AxcutAudioTrack,
@@ -146,6 +152,7 @@ import {
 	wallpaperStyle,
 } from "@/lib/wallpaper";
 import { isNativeCompositorActive, setNativeParam } from "@/native";
+import { nativeBridgeClient } from "@/native/client";
 import {
 	SEGMENTATION_HEIGHT,
 	SEGMENTATION_WIDTH,
@@ -166,6 +173,7 @@ import { transcriptionBusyLabel } from "./transcriptionBusyLabel";
 import { LayoutPicker } from "./v4/LayoutPicker";
 
 interface PaneProps {
+	onFind?: () => void;
 	title: string;
 	icon: ReactNode;
 	// P3.3 — contextual help shown in a popover when the ? button is clicked.
@@ -177,7 +185,7 @@ interface PaneProps {
 	children: ReactNode;
 }
 
-function Pane({ title, icon, helpText, actions, onClose, children }: PaneProps) {
+function Pane({ onFind, title, icon, helpText, actions, onClose, children }: PaneProps) {
 	const ts = useScopedT("settings");
 	const tc = useScopedT("common");
 	const helpLabel = ts("panes.help");
@@ -186,7 +194,20 @@ function Pane({ title, icon, helpText, actions, onClose, children }: PaneProps) 
 	// and every icon-only control inside it has a tooltip.
 	return (
 		<TooltipProvider>
-			<div className={`${styles.pane} ${styles.isActive}`}>
+			<div
+				className={`${styles.pane} ${styles.isActive}`}
+				onKeyDownCapture={
+					onFind
+						? (event) => {
+								if (event.ctrlKey && event.key.toLowerCase() === "f") {
+									event.preventDefault();
+									event.stopPropagation();
+									onFind();
+								}
+							}
+						: undefined
+				}
+			>
 				<header
 					className={styles.paneHead}
 					style={{
@@ -847,7 +868,169 @@ function RetranscribeButton({
 	);
 }
 
+function HotwordSettings() {
+	const ts = useScopedT("settings");
+	const [value, setValue] = useState<string>();
+	const saved = useRef("");
+	useEffect(() => {
+		let disposed = false;
+		window.electronAPI?.stt
+			?.getSettings?.()
+			.then((settings) => {
+				if (disposed) return;
+				saved.current = settings.hotwords ?? "";
+				setValue(saved.current);
+			})
+			.catch(() => toast.error(ts("transcript.hotwordsError")));
+		return () => {
+			disposed = true;
+		};
+	}, [ts]);
+	return (
+		<label className={styles.hotwordSettings}>
+			{ts("transcript.hotwordsHint")}
+			<input
+				aria-label={ts("transcript.hotwords")}
+				disabled={value === undefined}
+				value={value ?? ""}
+				onChange={(e) => setValue(e.target.value)}
+				onKeyDown={(e) => {
+					if (e.key === "Enter" && !e.nativeEvent.isComposing) e.currentTarget.blur();
+				}}
+				onBlur={() => {
+					if (value === undefined || value === saved.current) return;
+					void window.electronAPI.stt
+						.setSettings({ hotwords: value })
+						.then(() => {
+							saved.current = value;
+						})
+						.catch(() => toast.error(ts("transcript.hotwordsError")));
+				}}
+			/>
+		</label>
+	);
+}
+
+function proofreadRows(sections: ClipSection[]) {
+	return sections.flatMap(({ clip, words, transcript }) => {
+		const visible = new Map(
+			words.filter((cw) => !isSilenceWord(cw.word)).map((cw) => [cw.word.id, cw]),
+		);
+		return (transcript?.segments ?? []).flatMap((segment) => {
+			const entries = segment.wordIds.flatMap((id) => visible.get(id) ?? []);
+			if (!entries.length) return [];
+			const tokens = entries.map((cw) => cw.word);
+			return [
+				{
+					id: clip.assetId + "::" + segment.id,
+					key: JSON.stringify([clip.id, segment.id]),
+					assetId: clip.assetId,
+					start: Math.max(clip.timelineStartSec, placementRawSec(clip, segment.startSec)),
+					entries,
+					tokens,
+					text: joinSegmentText(tokens.map((w) => w.text)),
+				},
+			];
+		});
+	});
+}
+
+// Multiple placements may show different slices of one asset segment.
+// Send each visible source word once, in source order, and seek to its first placement.
+function collectProofreadSegments(sections: ClipSection[]) {
+	type Row = ReturnType<typeof proofreadRows>[number];
+	const groups = new Map<string, { row: Row; words: Map<string, Row["tokens"][number]> }>();
+	for (const row of proofreadRows(sections)) {
+		const group = groups.get(row.id) ?? { row, words: new Map<string, Row["tokens"][number]>() };
+		for (const token of row.tokens) group.words.set(token.id, token);
+		groups.set(row.id, group);
+	}
+	return Array.from(groups.values(), ({ row, words }) => {
+		const tokens = Array.from(words.values()).sort((a, b) => a.startSec - b.startSec);
+		return {
+			id: row.id,
+			assetId: row.assetId,
+			start: row.start,
+			tokens,
+			text: joinSegmentText(tokens.map((w) => w.text)),
+		};
+	}).filter((row) => row.text.trim() && (insertionsEnabled() || !row.tokens.some(isInsertedWord)));
+}
+
+type Suggestion = ReturnType<typeof collectProofreadSegments>[number] & {
+	proposed: string;
+	checked: boolean;
+};
+
+type CorrectWords = (edits: TranscriptWordEdit[]) => void;
+const SentenceRow = memo(function SentenceRow({
+	row,
+	busy,
+	onSeek,
+	onCorrectWords,
+	selected,
+}: {
+	row: ReturnType<typeof proofreadRows>[number];
+	busy: boolean;
+	onSeek: (sec: number) => void;
+	onCorrectWords?: CorrectWords;
+	selected: boolean;
+}) {
+	const ts = useScopedT("settings");
+	const { assetId, start, tokens, text } = row;
+	const [draft, setDraft] = useState<string>();
+	const restore = tokens.flatMap((w) =>
+		w.originalText === undefined ? [] : [{ assetId, wordId: w.id, text: w.originalText }],
+	);
+	const time = [Math.floor(start / 60), Math.floor(start % 60)]
+		.map((v) => String(v).padStart(2, "0"))
+		.join(":");
+	const disabled = busy || !onCorrectWords || (!insertionsEnabled() && tokens.some(isInsertedWord));
+	return (
+		<div className={styles.sentenceRow} data-selected={selected} data-sentence={row.key}>
+			<div className={styles.proofActions}>
+				<button type="button" className={styles.timePill} onClick={() => onSeek(start)}>
+					{time}
+				</button>
+				{restore.length > 0 && (
+					<>
+						<span>{ts("transcript.corrected")}</span>
+						<button type="button" disabled={disabled} onClick={() => onCorrectWords?.(restore)}>
+							{ts("transcript.revertSentence")}
+						</button>
+					</>
+				)}
+			</div>
+			<textarea
+				aria-label={ts("transcript.sentencesMode") + " " + time}
+				rows={2}
+				disabled={disabled}
+				value={draft ?? text}
+				onChange={(e) => setDraft(e.target.value)}
+				onBlur={(e) => {
+					const value = e.currentTarget.value;
+					setDraft(undefined);
+					if (disabled || value === text) return;
+					const edits = alignEditedSegmentToWords(tokens, value);
+					if (edits.length) onCorrectWords?.(edits.map((edit) => ({ ...edit, assetId })));
+				}}
+				onKeyDown={(e) => {
+					if (e.nativeEvent.isComposing) return;
+					if (e.key === "Escape" || (e.key === "Enter" && !e.shiftKey)) {
+						e.preventDefault();
+						e.stopPropagation();
+						if (e.key === "Escape") e.currentTarget.value = text;
+						e.currentTarget.blur();
+					}
+				}}
+			/>
+		</div>
+	);
+});
+
 export function TranscriptPane({
+	onCorrectWords,
+	onRevertAll,
 	clips,
 	audioTracks,
 	transcripts,
@@ -868,6 +1051,8 @@ export function TranscriptPane({
 	isTranscribing,
 	blocked,
 }: {
+	onCorrectWords?: CorrectWords;
+	onRevertAll?: (assetIds: readonly string[]) => void;
 	clips: AxcutClip[];
 	/** Every audio track on the timeline. Only the voiceover ones can be read from;
 	 *  music is not transcribed at all, so it never becomes a lane to choose. */
@@ -986,6 +1171,183 @@ export function TranscriptPane({
 		insertionsEnabled() ? "transcript.editingHintDev" : "transcript.editingHint",
 	);
 
+	const [mode, setMode] = useState<"words" | "sentences">("words");
+	const [running, setRunning] = useState(false);
+	const [suggestions, setSuggestions] = useState<Suggestion[]>([]);
+	const reviewRef = useRef<HTMLDivElement>(null);
+	const request = useRef(0);
+	const snapshot = useRef<{
+		lane: TranscriptLane;
+		source: ReturnType<typeof collectProofreadSegments>;
+	} | null>(null);
+	useEffect(() => {
+		// A re-transcription, edit or lane change invalidates the timed word snapshot.
+		if (!snapshot.current) return;
+		const { lane, source } = snapshot.current;
+		const current = collectProofreadSegments(sections);
+		if (
+			laneBusy ||
+			lane !== activeLane ||
+			current.length !== source.length ||
+			current.some((row, i) => {
+				const before = source[i];
+				return (
+					row.id !== before.id ||
+					row.start !== before.start ||
+					row.text !== before.text ||
+					row.tokens.length !== before.tokens.length ||
+					row.tokens.some(
+						(token, j) => token.id !== before.tokens[j].id || token.text !== before.tokens[j].text,
+					)
+				);
+			})
+		) {
+			request.current++;
+			snapshot.current = null;
+			setRunning(false);
+			setSuggestions([]);
+		}
+	}, [sections, laneBusy, activeLane]);
+	useEffect(
+		() => () => {
+			request.current++;
+		},
+		[],
+	);
+	useEffect(() => {
+		if (!running && !suggestions.length) snapshot.current = null;
+	}, [running, suggestions]);
+	const count = suggestions.length;
+	useEffect(() => {
+		if (count) reviewRef.current?.scrollIntoView?.({ block: "nearest" });
+	}, [count]);
+	const accepted = suggestions.filter((s) => s.checked);
+	async function runProofread() {
+		const version = ++request.current;
+		setRunning(true);
+		try {
+			const source = collectProofreadSegments(sections);
+			snapshot.current = { lane: activeLane, source };
+			const settings = await window.electronAPI?.stt?.getSettings?.();
+			if (version !== request.current) return;
+			const result = await nativeBridgeClient.aiEdition.transcriptProofread({
+				segments: source.map(({ id, text }) => ({ id, text })),
+				hotwords: settings?.hotwords,
+			});
+			if (version !== request.current) return;
+			if (!result.success) {
+				toast.error(result.error || ts("transcript.aiError"));
+				return;
+			}
+			const changes = source.flatMap((row) => {
+				const proposed = result.segments[row.id]?.trim();
+				return proposed && proposed !== row.text.trim()
+					? [{ ...row, proposed, checked: true }]
+					: [];
+			});
+			if (!changes.length) toast.success(ts("transcript.aiClean"));
+			setSuggestions(changes);
+		} catch (error) {
+			if (version === request.current)
+				toast.error(error instanceof Error ? error.message : ts("transcript.aiError"));
+		} finally {
+			if (version === request.current) setRunning(false);
+		}
+	}
+	function applySuggestions(changes: Suggestion[]) {
+		if (!onCorrectWords || laneBusy || !changes.length) return;
+		const edits = changes.flatMap(({ tokens, proposed, assetId }) =>
+			alignEditedSegmentToWords(tokens, proposed).map((edit) => ({ ...edit, assetId })),
+		);
+		if (edits.length) onCorrectWords(edits);
+		setSuggestions([]);
+		toast.success(ts("transcript.aiApplied", { count: changes.length }));
+	}
+	const [searchOpen, setSearchOpen] = useState(false);
+	const [hotOpen, setHotOpen] = useState(false);
+	const [query, setQuery] = useState("");
+	const [replacement, setReplacement] = useState("");
+	const [position, setPosition] = useState(0);
+	const findRef = useRef<HTMLInputElement>(null);
+	const toolbar = useRef<HTMLDivElement>(null);
+	const rows = useMemo(
+		() => (mode === "sentences" ? proofreadRows(sections) : []),
+		[mode, sections],
+	);
+	const searchable = useMemo(
+		() =>
+			searchOpen
+				? sections.flatMap(({ clip, words }) =>
+						words
+							.filter((cw) => !isSilenceWord(cw.word))
+							.map(({ word, kept, id }) => ({
+								id: word.id,
+								clipWordId: id,
+								assetId: clip.assetId,
+								text: word.text,
+								removed: !kept,
+								startSec: Math.max(clip.timelineStartSec, placementRawSec(clip, word.startSec)),
+								inserted: isInsertedWord(word),
+							})),
+					)
+				: [],
+		[searchOpen, sections],
+	);
+	const matches = useMemo(() => findCrossWordMatches(searchable, query), [searchable, query]);
+	const index = Math.min(position, Math.max(0, matches.length - 1));
+	const match = matches[index];
+	const selectedId = match ? searchable[match.startWordIndex].clipWordId : undefined;
+	const selectedRow = useMemo(
+		() =>
+			selectedId
+				? rows.find((row) => row.entries.some((entry) => entry.id === selectedId))
+				: undefined,
+		[rows, selectedId],
+	);
+	const corrected = useMemo(
+		() =>
+			transcripts.some(
+				(t) =>
+					laneAssetIds.includes(t.assetId) && t.words.some((w) => w.originalText !== undefined),
+			),
+		[transcripts, laneAssetIds],
+	);
+	function openFind() {
+		setSearchOpen(true);
+		requestAnimationFrame(() => findRef.current?.select());
+	}
+	function jump(delta: number) {
+		if (!matches.length) return;
+		const next = (index + delta + matches.length) % matches.length;
+		setPosition(next);
+		onSeek(matches[next].startSec);
+	}
+	useEffect(() => {
+		if (!selectedId) return;
+		const body = toolbar.current?.parentElement;
+		const element = selectedRow
+			? body?.querySelector('[data-selected="true"][data-sentence]')
+			: Array.from(body?.querySelectorAll<HTMLElement>("[data-word-id]") ?? []).find(
+					(el) => el.dataset.wordId === selectedId,
+				);
+		element?.scrollIntoView?.({ block: "center" });
+		element?.setAttribute("data-found", "true");
+		return () => element?.removeAttribute("data-found");
+	}, [selectedId, selectedRow]);
+	const locked = (hit: typeof match) =>
+		busyAssetIds.includes(hit.assetId) ||
+		(!insertionsEnabled() && searchable[hit.startWordIndex].inserted);
+	function replace(all: boolean) {
+		if (!match) return;
+		const edits = buildReplaceAllEdits(searchable, all ? matches : [match], replacement);
+		if (edits.length) onCorrectWords?.(edits);
+	}
+	const hotButton = (
+		<button type="button" aria-pressed={hotOpen} onClick={() => setHotOpen(!hotOpen)}>
+			{ts("transcript.hotwords")}
+		</button>
+	);
+
 	if (captionsOpen) return <CaptionsPane onClose={() => setCaptionsOpen(false)} />;
 
 	if (placements.length === 0 || !hasAnyTranscript) {
@@ -997,6 +1359,10 @@ export function TranscriptPane({
 				actions={<CaptionSettingsButton onOpen={() => setCaptionsOpen(true)} />}
 			>
 				{laneSwitch}
+				<div className={styles.proofTools}>
+					<div className={styles.proofActions}>{hotButton}</div>
+					{hotOpen && <HotwordSettings />}
+				</div>
 				<div
 					style={{
 						display: "flex",
@@ -1042,56 +1408,239 @@ export function TranscriptPane({
 
 	return (
 		<Pane
+			onFind={openFind}
 			title={ts("transcript.title")}
 			icon={<FileText size={16} />}
 			helpText={helpText}
 			actions={
 				<>
-					{onRetranscribe && (
-						<RetranscribeButton
-							busy={laneBusy}
-							busyLabel={paneBusyLabel}
-							disabled={!canTranscribe || laneBusy || silentMedia || laneAssetIds.length === 0}
-							onClick={() => onRetranscribe(laneAssetIds)}
-						/>
-					)}
+					<button
+						type="button"
+						className={styles.aiProof}
+						disabled={!onCorrectWords || laneBusy || running || count > 0}
+						aria-busy={running}
+						onClick={runProofread}
+					>
+						{ts(running ? "transcript.aiRunning" : "transcript.aiProof")}
+					</button>
 					<CaptionSettingsButton onOpen={() => setCaptionsOpen(true)} />
 				</>
 			}
 		>
 			{laneSwitch}
-			{/* The gestures are invisible until tried: nothing on a plain word stream says
-			 * that double-click corrects and Backspace cuts. One muted line names them; the
-			 * ? popover above carries the long version (amber inserts, hover-bin restore). */}
-			<p
-				style={{
-					margin: 0,
-					padding: "2px 4px 6px",
-					font: "400 12px/1.5 var(--font-body)",
-					color: "var(--muted)",
-				}}
-			>
-				{editingHint}
-			</p>
-			{sections.map((section, idx) => (
-				<TranscriptClipBlock
-					key={section.clip.id}
-					index={idx}
-					section={section}
-					busy={busyAssetIds.includes(section.clip.assetId)}
-					busyLabel={
-						transcriptionBusyLabel(transcriptions?.[section.clip.assetId], transcriptionLabel) ??
-						undefined
-					}
-					cueWordId={cueWordId}
-					onSeek={onSeek}
-					onTrimTimelineSpan={onTrimTimelineSpan}
-					onRemoveTrimRanges={onRemoveTrimRanges}
-					onSetWordText={onSetWordText}
-					onInsertWord={onInsertWord}
-					onRemoveWords={onRemoveWords}
-				/>
-			))}
+			{count > 0 && (
+				<div className={styles.aiReview} ref={reviewRef}>
+					<strong>{ts("transcript.aiReview")}</strong>
+					<div className={styles.proofActions}>
+						<span>{ts("transcript.aiCount", { count })}</span>
+						<button
+							type="button"
+							className={styles.aiPrimary}
+							disabled={laneBusy}
+							onClick={() => applySuggestions(suggestions)}
+						>
+							{ts("transcript.aiAll")}
+						</button>
+						<button type="button" onClick={() => setSuggestions([])}>
+							{ts("transcript.aiCancel")}
+						</button>
+					</div>
+					<div className={styles.aiList}>
+						{suggestions.map((s) => (
+							<div key={s.id} className={styles.aiRow}>
+								<button type="button" className={styles.timePill} onClick={() => onSeek(s.start)}>
+									{formatSec(s.start)}
+								</button>
+								<label>
+									<input
+										type="checkbox"
+										checked={s.checked}
+										onChange={() =>
+											setSuggestions((prev) =>
+												prev.map((item) =>
+													item.id === s.id ? { ...item, checked: !item.checked } : item,
+												),
+											)
+										}
+									/>
+									<span>
+										<del>{s.text}</del> → <ins>{s.proposed}</ins>
+									</span>
+								</label>
+							</div>
+						))}
+					</div>
+					<div className={styles.proofActions}>
+						<button
+							type="button"
+							className={styles.aiPrimary}
+							disabled={laneBusy || !accepted.length}
+							onClick={() => applySuggestions(accepted)}
+						>
+							{ts("transcript.aiApply", { count: accepted.length })}
+						</button>
+					</div>
+				</div>
+			)}
+			<div ref={toolbar} className={styles.proofTools}>
+				<div className={styles.proofActions}>
+					<div className={styles.proofModes}>
+						<button type="button" aria-pressed={mode === "words"} onClick={() => setMode("words")}>
+							{ts("transcript.wordsMode")}
+						</button>
+						<button
+							type="button"
+							aria-pressed={mode === "sentences"}
+							onClick={() => setMode("sentences")}
+						>
+							{ts("transcript.sentencesMode")}
+						</button>
+					</div>
+					<Tooltip content={ts("transcript.findReplace")}>
+						<button
+							type="button"
+							aria-label={ts("transcript.findReplace")}
+							aria-pressed={searchOpen}
+							onClick={() => (searchOpen ? setSearchOpen(false) : openFind())}
+						>
+							<Search size={14} />
+						</button>
+					</Tooltip>
+					{hotButton}
+					{onRetranscribe && (
+						<RetranscribeButton
+							busy={laneBusy}
+							busyLabel={paneBusyLabel}
+							disabled={!canTranscribe || laneBusy || silentMedia || !laneAssetIds.length}
+							onClick={() => onRetranscribe(laneAssetIds)}
+						/>
+					)}
+				</div>
+				{hotOpen && <HotwordSettings />}
+				{searchOpen && (
+					<>
+						<div className={styles.proofActions}>
+							<input
+								ref={findRef}
+								placeholder={ts("transcript.findText")}
+								aria-label={ts("transcript.findText")}
+								value={query}
+								onChange={(e) => {
+									setQuery(e.target.value);
+									setPosition(0);
+								}}
+								onKeyDown={(e) => {
+									if (e.nativeEvent.isComposing) return;
+									if (e.key === "Enter") jump(e.shiftKey ? -1 : 1);
+									if (e.key === "Escape") {
+										e.stopPropagation();
+										setSearchOpen(false);
+									}
+								}}
+							/>
+							<span aria-live="polite">
+								{match ? index + 1 : 0} / {matches.length}
+							</span>
+							<button
+								type="button"
+								aria-label={ts("transcript.prevMatch")}
+								disabled={!match}
+								onClick={() => jump(-1)}
+							>
+								↑
+							</button>
+							<button
+								type="button"
+								aria-label={ts("transcript.nextMatch")}
+								disabled={!match}
+								onClick={() => jump(1)}
+							>
+								↓
+							</button>
+						</div>
+						<div className={styles.proofActions}>
+							<input
+								placeholder={ts("transcript.replaceText")}
+								aria-label={ts("transcript.replaceText")}
+								value={replacement}
+								onChange={(e) => setReplacement(e.target.value)}
+							/>
+							<button
+								type="button"
+								disabled={!onCorrectWords || !match || locked(match)}
+								onClick={() => replace(false)}
+							>
+								{ts("transcript.replaceOne")}
+							</button>
+							<button
+								type="button"
+								disabled={!onCorrectWords || !match || matches.some(locked)}
+								onClick={() => replace(true)}
+							>
+								{ts("transcript.replaceAll")}
+							</button>
+							{corrected && (
+								<button
+									type="button"
+									disabled={laneBusy || !onRevertAll}
+									onClick={() => onRevertAll?.(laneAssetIds)}
+								>
+									{ts("transcript.revertAll")}
+								</button>
+							)}
+						</div>
+					</>
+				)}
+			</div>
+			{mode === "sentences" ? (
+				rows.map((row) => (
+					<SentenceRow
+						key={row.key}
+						row={row}
+						selected={selectedRow === row}
+						busy={busyAssetIds.includes(row.assetId)}
+						onSeek={onSeek}
+						onCorrectWords={onCorrectWords}
+					/>
+				))
+			) : (
+				<>
+					{/* The gestures are invisible until tried: nothing on a plain word stream says
+					 * that double-click corrects and Backspace cuts. One muted line names them; the
+					 * ? popover above carries the long version (amber inserts, hover-bin restore). */}
+					<p
+						style={{
+							margin: 0,
+							padding: "2px 4px 6px",
+							font: "400 12px/1.5 var(--font-body)",
+							color: "var(--muted)",
+						}}
+					>
+						{editingHint}
+					</p>
+					{sections.map((section, idx) => (
+						<TranscriptClipBlock
+							key={section.clip.id}
+							index={idx}
+							section={section}
+							busy={busyAssetIds.includes(section.clip.assetId)}
+							busyLabel={
+								transcriptionBusyLabel(
+									transcriptions?.[section.clip.assetId],
+									transcriptionLabel,
+								) ?? undefined
+							}
+							cueWordId={cueWordId}
+							onSeek={onSeek}
+							onTrimTimelineSpan={onTrimTimelineSpan}
+							onRemoveTrimRanges={onRemoveTrimRanges}
+							onSetWordText={onSetWordText}
+							onInsertWord={onInsertWord}
+							onRemoveWords={onRemoveWords}
+						/>
+					))}
+				</>
+			)}
 		</Pane>
 	);
 }

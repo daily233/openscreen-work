@@ -18,6 +18,7 @@ import {
 	insertDocumentWord,
 	removeDocumentWords,
 	setDocumentWordText,
+	type TranscriptWordEdit,
 } from "@/lib/ai-edition/document/transcript";
 import { isModalOpen } from "@/lib/ai-edition/modalGuard";
 import type {
@@ -1628,7 +1629,24 @@ export function NewEditorShell() {
 		[timelineBaseHeightPx, timelineHeightPx],
 	);
 
+	const writeCorrections = (write: () => Promise<boolean>) => {
+		void enqueueTimelineWrite(async () => {
+			try {
+				if (!(await write())) toast.error(te("errors.wordEditFailed"));
+			} catch (err) {
+				toast.error(te("errors.wordEditFailed"), {
+					description: err instanceof Error ? err.message : String(err),
+				});
+			}
+		});
+	};
 	const transcriptProps = {
+		onCorrectWords: (edits: readonly TranscriptWordEdit[]) => {
+			if (!insertionsEnabled() && edits.some((edit) => isGeneratedAssetId(edit.assetId))) return;
+			writeCorrections(() => useProjectStore.getState().correctTranscriptWords(edits));
+		},
+		onRevertAll: (ids: readonly string[]) =>
+			writeCorrections(() => useProjectStore.getState().revertAllTranscriptEdits(ids)),
 		clips,
 		audioTracks: document?.audioTracks ?? [],
 		transcripts: document?.transcripts ?? [],

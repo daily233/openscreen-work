@@ -780,6 +780,12 @@ function createShimBridgeClient() {
 			// ponytail: no provider credentials in browser mode, so this reports the
 			// same "configure a provider" failure the real bridge would, rather than
 			// inventing fake translations that would land in the document.
+			transcriptProofread: () =>
+				Promise.resolve({
+					success: false,
+					segments: {},
+					error: "AI proofreading requires the desktop app.",
+				}),
 			translateCaptions: () =>
 				Promise.resolve({
 					success: false,

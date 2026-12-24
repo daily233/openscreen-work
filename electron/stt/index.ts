@@ -58,7 +58,50 @@ import { WhisperServerManager } from "./whisperServer";
 
 /** What `extractMono16kPcm` decodes to (see `extractAudio.ts`). */
 const SAMPLE_RATE = 16_000;
-const SIMPLIFIED_CHINESE_PROMPT = "以下是普通话的句子，包含标点符号。";
+const SIMPLIFIED_CHINESE_PROMPT =
+	"以下是普通话的句子，使用规范简体中文和标点符号。常见词：OpenScreen、Windows、AI、GitHub、Codex、Cursor。";
+
+export function buildSttPrompt({
+	language,
+	requestPrompt,
+	hotwords,
+}: {
+	language?: string;
+	requestPrompt?: string;
+	hotwords?: string;
+}): string | undefined {
+	const base =
+		!language || language === "auto" || language.toLowerCase().startsWith("zh")
+			? SIMPLIFIED_CHINESE_PROMPT
+			: "";
+	const terms = [
+		...new Set(
+			(hotwords ?? "")
+				.split(/[,，、;；\r\n]+/u)
+				.map((term) => term.trim())
+				.filter(Boolean),
+		),
+	];
+	// Reserve room for explicit context before adding optional terms. UTF-8
+	// bytes bound the number of byte-level BPE tokens even for unusual names.
+	const context = requestPrompt?.trim() ?? "";
+	const label = terms.length ? "常用词：" : "";
+	const room = 220 - Buffer.byteLength([base, label, context].filter(Boolean).join("\n"));
+	function limit(value: string, bytes: number) {
+		let result = "";
+		for (const char of value) {
+			bytes -= Buffer.byteLength(char);
+			if (bytes < 0) break;
+			result += char;
+		}
+		return result;
+	}
+	const names = limit(terms.join("、"), room).replace(/、$/u, "");
+	return (
+		limit([base, names ? label + names : "", context].filter(Boolean).join("\n"), 220).trim() ||
+		undefined
+	);
+}
 
 function settingsPath(): string {
 	return path.join(app.getPath("userData"), "stt-settings.json");
@@ -218,7 +261,9 @@ export class SttManager {
 			try {
 				const file = settingsPath();
 				if (existsSync(file)) {
-					this.settings.skipVad = JSON.parse(readFileSync(file, "utf8"))?.skipVad === true;
+					const saved = JSON.parse(readFileSync(file, "utf8"));
+					this.settings.skipVad = saved?.skipVad === true;
+					if (typeof saved?.hotwords === "string") this.settings.hotwords = saved.hotwords;
 				}
 			} catch {
 				// Missing or unreadable preferences keep silence filtering enabled.
@@ -229,8 +274,10 @@ export class SttManager {
 
 	async setSettings(patch: Partial<SttSettings>): Promise<SttSettings> {
 		const current = this.getSettings();
-		if (typeof patch.skipVad !== "boolean" || patch.skipVad === current.skipVad) return current;
-		this.settings = { skipVad: patch.skipVad };
+		const skipVad = typeof patch.skipVad === "boolean" ? patch.skipVad : current.skipVad;
+		const hotwords = typeof patch.hotwords === "string" ? patch.hotwords : current.hotwords;
+		if (skipVad === current.skipVad && hotwords === current.hotwords) return current;
+		this.settings = { skipVad, ...(hotwords !== undefined ? { hotwords } : {}) };
 		try {
 			const file = settingsPath();
 			mkdirSync(path.dirname(file), { recursive: true });
@@ -239,6 +286,7 @@ export class SttManager {
 			console.warn("[stt] Could not save settings", error);
 		}
 
+		if (skipVad === current.skipVad) return this.getSettings();
 		// Drain any pending start before stopping it. New callers wait for the reset.
 		this.cancel();
 		if (!this.resetting) {
@@ -477,7 +525,11 @@ export class SttManager {
 			const result = await this.transcribeChunk(
 				samples.subarray(chunk.startSample, chunk.endSample),
 				language,
-				language === "zh" && !req.prompt?.trim() ? SIMPLIFIED_CHINESE_PROMPT : req.prompt,
+				buildSttPrompt({
+					language,
+					requestPrompt: req.prompt,
+					hotwords: this.getSettings().hotwords,
+				}),
 			).catch((error) => {
 				if (error instanceof Error && error.name === "AbortError") throw error;
 				// Say where it died. Without this the user gets "Transcription

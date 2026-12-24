@@ -1,3 +1,6 @@
+import { readFile } from "node:fs/promises";
+import path from "node:path";
+import { app, safeStorage } from "electron";
 import { documentSchema } from "../../../src/lib/ai-edition/schema";
 import type {
 	AiEditionAssetResult,
@@ -15,6 +18,7 @@ import type {
 	AiEditionLlmSnapshot,
 	AiEditionMcpStatus,
 	AiEditionProjectSummary,
+	AiEditionTranscriptProofreadResult,
 } from "../../../src/native/contracts";
 import {
 	type CaptionTranslateSegment,
@@ -32,6 +36,10 @@ import {
 	probeMiniMaxModels,
 } from "../../ai-edition/llm-provider-auth";
 import { PROVIDER_DEFINITIONS } from "../../ai-edition/provider-registry";
+import {
+	proofreadTranscriptSegments,
+	type TranscriptProofreadSegment,
+} from "../../ai-edition/transcript-proofread";
 import type { McpController } from "../../mcp/mcp-controller";
 
 export interface AiEditionServiceOptions {
@@ -421,5 +429,43 @@ export class AiEditionService {
 			reasoningEffort: config.reasoningEffort,
 		});
 		return { ...result, model: config.model };
+	}
+
+	async transcriptProofread(input: {
+		segments: TranscriptProofreadSegment[];
+		sourceLanguage?: string;
+		hotwords?: string;
+	}): Promise<AiEditionTranscriptProofreadResult> {
+		const config = this.llmConfig.getConfig();
+		if (config) {
+			const def = PROVIDER_DEFINITIONS.find((d) => d.id === config.provider);
+			const credential = def ? this.llmConfig.getCredential(def.id, def.envKeys) : null;
+			return proofreadTranscriptSegments({
+				...input,
+				provider: config.provider,
+				model: config.model,
+				baseUrl: config.baseUrl,
+				reasoningEffort: config.reasoningEffort,
+				apiKey: credential?.value ?? "",
+			});
+		}
+		try {
+			const snip = JSON.parse(
+				await readFile(path.join(app.getPath("userData"), "snip.json"), "utf8"),
+			);
+			if (snip.base?.trim() && snip.model?.trim()) {
+				const apiKey = snip.key ? safeStorage.decryptString(Buffer.from(snip.key, "base64")) : "";
+				return proofreadTranscriptSegments({
+					...input,
+					provider: "openai-compatible",
+					baseUrl: snip.base.trim(),
+					model: snip.model.trim(),
+					apiKey,
+				});
+			}
+		} catch {
+			// Missing settings or a key that cannot be decrypted on this Windows account.
+		}
+		return { success: false, segments: {}, error: "请先在 AI 设置或截屏设置中配置 AI 模型接口" };
 	}
 }
