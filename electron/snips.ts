@@ -21,11 +21,13 @@ import {
 } from "electron";
 import { getAppWindowIconPath } from "./app-icon";
 import { captureFrames, snipGdiHelperPath, windowCommand, windowHandle } from "./gdi";
+import { PinGroupManager } from "./pinGroups";
 import { intersectRegion } from "./regionIntersection";
 import { getRegionPickerBounds, virtualDesktopBounds } from "./regionPicker";
 import { probeWindowAt, setWindowProbeOverlay } from "./regionWindowProbe";
-import { composeSnip, type Shot } from "./snipComposite";
+import { composeSnip, type Shot, samplePixelPatch } from "./snipComposite";
 import {
+	defaults,
 	discoverModels,
 	type PinAction,
 	type PinToolbarState,
@@ -56,12 +58,26 @@ export function registerSnips(config: Preferences, main: () => BrowserWindow | n
 	function reveal(value: string) {
 		return value ? safeStorage.decryptString(Buffer.from(value, "base64")) : "";
 	}
+	config.guideShortcut ??= defaults.guideShortcut;
+	config.eyedropperShortcut ??= defaults.eyedropperShortcut;
+	config.pinToggleShortcut ??= defaults.pinToggleShortcut;
+	config.pinOpacityGesture ??= defaults.pinOpacityGesture;
+	config.pinCloseGesture ??= defaults.pinCloseGesture;
+	config.pinResetGesture ??= defaults.pinResetGesture;
+	config.pinGroupShortcut ??= defaults.pinGroupShortcut;
 	if (fs.existsSync(file)) {
 		try {
 			const stored = JSON.parse(fs.readFileSync(file, "utf8"));
 			Object.assign(config, {
 				shortcut: stored.shortcut ?? config.shortcut,
 				pinShortcut: stored.pinShortcut ?? config.pinShortcut,
+				guideShortcut: stored.guideShortcut ?? config.guideShortcut,
+				eyedropperShortcut: stored.eyedropperShortcut ?? config.eyedropperShortcut,
+				pinToggleShortcut: stored.pinToggleShortcut ?? config.pinToggleShortcut,
+				pinGroupShortcut: stored.pinGroupShortcut ?? config.pinGroupShortcut,
+				pinOpacityGesture: stored.pinOpacityGesture ?? config.pinOpacityGesture,
+				pinCloseGesture: stored.pinCloseGesture ?? config.pinCloseGesture,
+				pinResetGesture: stored.pinResetGesture ?? config.pinResetGesture,
 				base: stored.base ?? config.base,
 				engine: stored.engine,
 				targetLang: target(stored.targetLang),
@@ -168,11 +184,16 @@ export function registerSnips(config: Preferences, main: () => BrowserWindow | n
 		if (bounds.x !== x || bounds.y !== y || bounds.width !== width || bounds.height !== height) {
 			win.setBounds(current.desktop, false);
 		}
+		const cursor = screen.getCursorScreenPoint();
 		sendOverlay(current.overlay, {
 			type: "begin",
+			pointer: { x: cursor.x - x, y: cursor.y - y },
+			guideShortcut: config.guideShortcut,
+			eyedropperShortcut: config.eyedropperShortcut,
 			generation: current.generation,
 			autoPin: current.autoPin,
 			bounds: current.desktop,
+			displays: current.displays,
 			nativeBackdrop: !!current.native,
 		});
 		// Wake Chromium's swapchain without exposing a frame or taking focus.
@@ -406,12 +427,26 @@ export function registerSnips(config: Preferences, main: () => BrowserWindow | n
 				dialog.showErrorBox("截屏失败", String(error));
 			});
 	}
+	type Pin = { win: BrowserWindow; setVisible: (visible: boolean) => void };
+	const groups = new PinGroupManager<Pin>();
+	function applyGroups(change: ReturnType<typeof groups.switchToGroup>) {
+		for (const pin of change.hide) pin.setVisible(false);
+		for (const pin of change.show) pin.setVisible(true);
+	}
+	const bindings = {
+		shortcut: start,
+		pinShortcut,
+		pinGroupShortcut: () => applyGroups(groups.switchNextGroup()),
+		pinToggleShortcut: () => applyGroups(groups.toggleVisibility()),
+	};
+	const keys = Object.keys(bindings) as (keyof typeof bindings)[];
+	const accelerator = (key: string) => key.replace(/\bCtrl(?=\+)/gi, "CommandOrControl");
 	function bind(shortcut: string, callback: () => void = start) {
 		try {
 			return (
 				Boolean(shortcut) &&
-				!globalShortcut.isRegistered(shortcut) &&
-				globalShortcut.register(shortcut, callback)
+				!globalShortcut.isRegistered(accelerator(shortcut)) &&
+				globalShortcut.register(accelerator(shortcut), callback)
 			);
 		} catch {
 			return false;
@@ -425,28 +460,42 @@ export function registerSnips(config: Preferences, main: () => BrowserWindow | n
 		config.pinShortcut = "";
 		dialog.showErrorBox("贴图快捷键", "快捷键被占用或无效，请在截屏设置中确认");
 	}
-	function configure(next: Preferences) {
+	for (const key of ["pinGroupShortcut", "pinToggleShortcut"] as const) {
+		if (config[key] && !bind(config[key], bindings[key])) {
+			config[key] = "";
+			dialog.showErrorBox("贴图组快捷键", "快捷键被占用或无效，请在截屏设置中确认");
+		}
+	}
+	function configure(input: Preferences) {
+		const next = { ...config, ...input };
 		if (next.base) {
 			const url = new URL(next.base);
 			if (url.protocol !== "https:" || url.username || url.password || url.search || url.hash)
 				throw Error("请填写 HTTPS 地址");
 		}
 		const data = JSON.stringify({ ...next, key: protect(next.key), token: protect(next.token) });
-		const changed = next.shortcut !== config.shortcut;
-		if (changed && !bind(next.shortcut)) throw Error("快捷键无效或已被占用");
-		const pinChanged = next.pinShortcut !== config.pinShortcut;
-		let registered = false;
+		const changed = keys.filter(
+			(key) =>
+				accelerator(next[key] ?? "").toLowerCase() !== accelerator(config[key] ?? "").toLowerCase(),
+		);
+		const added: string[] = [];
 		try {
-			if (pinChanged) registered = bind(next.pinShortcut, pinShortcut);
-			if (pinChanged && !registered) throw Error("贴图快捷键无效或已被占用");
+			for (const key of changed) {
+				const value = next[key] ?? "";
+				if (!value && (key === "pinGroupShortcut" || key === "pinToggleShortcut")) continue;
+				if (!bind(value, bindings[key]))
+					throw Error(key === "pinShortcut" ? "贴图快捷键无效或已被占用" : "快捷键无效或已被占用");
+				added.push(accelerator(value));
+			}
 			fs.writeFileSync(file, data, { mode: 0o600 });
 		} catch (error) {
-			if (registered) globalShortcut.unregister(next.pinShortcut);
-			if (changed) globalShortcut.unregister(next.shortcut);
+			for (const key of added) globalShortcut.unregister(key);
 			throw error;
 		}
-		if (changed && config.shortcut) globalShortcut.unregister(config.shortcut);
-		if (pinChanged && config.pinShortcut) globalShortcut.unregister(config.pinShortcut);
+		for (const key of changed) {
+			const old = config[key];
+			if (old) globalShortcut.unregister(accelerator(old));
+		}
 		Object.assign(config, next);
 	}
 	async function submit(win: BrowserWindow, cmd: SnipCommand) {
@@ -468,7 +517,7 @@ export function registerSnips(config: Preferences, main: () => BrowserWindow | n
 		);
 		return { results, text: results.join("\n"), engine };
 	}
-	const pins = new Set<BrowserWindow>();
+
 	function decode(url: string) {
 		if (!url.startsWith("data:image/png;base64,")) throw Error("需要 PNG 图片");
 		const image = nativeImage.createFromDataURL(url);
@@ -537,14 +586,26 @@ export function registerSnips(config: Preferences, main: () => BrowserWindow | n
 		let toolbarState: PinToolbarState | undefined;
 		let toolbarLoaded = false;
 		let toolbarHeight = 60;
-		let pinShown = false;
+		let pinReady = false;
+		const entry: Pin = {
+			win,
+			setVisible(visible) {
+				if (win.isDestroyed()) return;
+				if (!visible) {
+					if (toolbar && !toolbar.isDestroyed()) toolbar.hide();
+					if (win.isVisible()) win.hide();
+				} else if (pinReady && !win.isVisible()) {
+					win.showInactive();
+					positionToolbar();
+				}
+			},
+		};
 		let textSize: { width: number; height: number } | undefined;
 
 		function showPin() {
-			if (!pin || pinShown || win.isDestroyed()) return;
-			pinShown = true;
-			win.show();
-			positionToolbar();
+			if (!pin || pinReady || win.isDestroyed()) return;
+			pinReady = true;
+			entry.setVisible(groups.isVisible(entry));
 		}
 
 		function positionToolbar() {
@@ -635,7 +696,53 @@ export function registerSnips(config: Preferences, main: () => BrowserWindow | n
 			});
 			const zoom = (cmd: SnipCommand) => () => void handle(cmd);
 			const dimensions = win.getContentBounds();
+			const list = groups.listGroups();
+			const shortcutLabel = (key?: string) => (key ? " (" + key + ")" : "");
+			const groupMenu: MenuItemConstructorOptions[] = [
+				{ label: "当前组 · " + list.find((g) => g.active)?.name, enabled: false },
+				...list.map((g) => ({
+					label: g.name + " (" + g.count + ")",
+					type: "radio" as const,
+					checked: g.active,
+					click: () => applyGroups(groups.switchToGroup(g.id)),
+				})),
+				{ type: "separator" },
+				{
+					label: "移动到分组",
+					submenu: [
+						...list
+							.filter((g) => !g.active)
+							.map((g) => ({
+								label: g.name,
+								click: () => applyGroups(groups.movePinToGroup(entry, g.id)),
+							})),
+						{
+							label: "新建分组并移入",
+							click: () => {
+								const { activeGroup } = groups.createGroup();
+								applyGroups(groups.movePinToGroup(entry, activeGroup.id));
+							},
+						},
+					],
+				},
+				{ label: "新建贴图组", click: () => applyGroups(groups.createGroup()) },
+				{
+					label: "切换下一组" + shortcutLabel(config.pinGroupShortcut),
+					click: bindings.pinGroupShortcut,
+				},
+				{
+					label: "隐藏 / 显示当前组" + shortcutLabel(config.pinToggleShortcut),
+					click: bindings.pinToggleShortcut,
+				},
+				{
+					label: "关闭当前组",
+					click: () => {
+						for (const item of groups.listPins(groups.activeGroupId)) item.win.close();
+					},
+				},
+			];
 			Menu.buildFromTemplate([
+				{ label: "贴图组", submenu: groupMenu },
 				item("复制图片", "copy"),
 				item("图片另存为…", "save"),
 				{ type: "separator" },
@@ -649,7 +756,7 @@ export function registerSnips(config: Preferences, main: () => BrowserWindow | n
 				{
 					label: "缩放",
 					submenu: [
-						{ label: "重置大小 (100%)", click: zoom({ action: "reset" }) },
+						{ label: "重置贴图（原始大小和不透明度 100%）", click: zoom({ action: "reset" }) },
 						{ label: "放大", click: zoom({ action: "scale", y: 1 }) },
 						{ label: "缩小", click: zoom({ action: "scale", y: -1 }) },
 						...[0.25, 0.5, 0.75, 1.5, 2, 3, 4].map((factor) => ({
@@ -677,7 +784,9 @@ export function registerSnips(config: Preferences, main: () => BrowserWindow | n
 		}
 		// Never use a rounded native window measurement as the next requested size.
 		let size = { width, height };
-		if (pin) pins.add(win);
+		if (pin) {
+			applyGroups(groups.addPin(entry));
+		}
 		function original(image: NativeImage) {
 			const [x, y] = win.getPosition();
 			const factor = screen.getDisplayNearestPoint({ x, y }).scaleFactor;
@@ -700,7 +809,17 @@ export function registerSnips(config: Preferences, main: () => BrowserWindow | n
 						mode,
 						image: pin ? shot?.image.toDataURL() : undefined,
 						pinText: pin ? pinText : undefined,
-						config: mode === "settings" ? config : undefined,
+						config:
+							mode === "settings"
+								? config
+								: pin
+									? {
+											...defaults,
+											pinOpacityGesture: config.pinOpacityGesture,
+											pinCloseGesture: config.pinCloseGesture,
+											pinResetGesture: config.pinResetGesture,
+										}
+									: undefined,
 					},
 				};
 			if (action === "close") {
@@ -747,7 +866,7 @@ export function registerSnips(config: Preferences, main: () => BrowserWindow | n
 						if (cmd.toolbarState) updateToolbar(cmd.toolbarState);
 						return;
 					case "closeAll":
-						for (const item of pins) item.close();
+						for (const item of groups.listPins()) item.win.close();
 						return;
 					case "shadow":
 						shadow = !!cmd.enabled;
@@ -768,13 +887,16 @@ export function registerSnips(config: Preferences, main: () => BrowserWindow | n
 						opacity = Math.max(0.15, Math.min(1, opacity + (cmd.y ?? 0) * 0.05));
 						win.setOpacity(opacity);
 						return;
-					case "reset":
+					case "reset": {
+						const base = textSize ?? original(shot.image);
+						opacity = 1;
+						win.setOpacity(1);
+						resize(base.width, base.height);
+						return;
+					}
 					case "scale": {
 						const base = textSize ?? original(shot.image);
-						const scale =
-							action === "reset"
-								? 1
-								: pinScale(cmd.zoom ?? (size.width / base.width) * 1.1 ** (cmd.y ?? 0));
+						const scale = pinScale(cmd.zoom ?? (size.width / base.width) * 1.1 ** (cmd.y ?? 0));
 						resize(base.width * scale, base.height * scale);
 						return;
 					}
@@ -798,7 +920,8 @@ export function registerSnips(config: Preferences, main: () => BrowserWindow | n
 		}
 		win.on("closed", () => {
 			if (toolbar && !toolbar.isDestroyed()) toolbar.destroy();
-			pins.delete(win);
+			groups.removePin(entry);
+
 			handlers.delete(id);
 		});
 		if (!pin) win.once("ready-to-show", () => win.show());
@@ -840,6 +963,12 @@ export function registerSnips(config: Preferences, main: () => BrowserWindow | n
 		}
 		if (cmd.action === "text-menu" && cmd.reader) return popupTextMenu(overlay.win, cmd.reader);
 		const rect = current.desktop;
+		if (cmd.action === "pixel-sample") {
+			if (typeof cmd.x !== "number" || typeof cmd.y !== "number") return {};
+			const shots = await current.shots;
+			if (current !== session) return {};
+			return { patch: samplePixelPatch(shots, rect.x + cmd.x, rect.y + cmd.y) };
+		}
 		async function windowAt(x: number, y: number) {
 			if (process.platform !== "win32") return null;
 			const point = screen.dipToScreenPoint({ x, y });

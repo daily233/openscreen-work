@@ -90,7 +90,7 @@
 .hudModal button[aria-pressed="true"],
 .hudModal button[aria-checked="true"],
 .hudPopover button[aria-checked="true"],
-.hudPopover button[aria-pressed="true"]:not(:global(.snip-swatch)) {
+.hudPopover button[aria-pressed="true"]:not(:global(.snip-swatch), :global(.snip-quick-color)) {
 	background: var(--hud-active);
 	color: var(--hud-accent);
 	border: none;
@@ -715,11 +715,46 @@ button:hover .recordDot {
 	background-color: #f43f5e20;
 }
 
-.hudBar button[data-idle="true"]:not(:active) {
-	box-shadow:
-		inset 0 0 0 1.5px var(--hud-rose),
-		inset 0 2px 3px #ffffff91,
-		0 2px 7px #e11d4833;
+.recordButton {
+	--record-ring: inset 0 0 0 1.5px rgba(244, 63, 94, 0.58);
+	--record-glint: inset 0 1.5px 2px rgba(255, 255, 255, 0.62);
+	--record-halo: 0 2px 7px 0px rgba(225, 29, 72, 0.2);
+	box-shadow: var(--record-ring), var(--record-glint), var(--record-halo);
+	background-color: rgba(248, 113, 113, 0.12);
+	transition:
+		background-color 200ms cubic-bezier(0.22, 1, 0.36, 1),
+		box-shadow 220ms cubic-bezier(0.22, 1, 0.36, 1),
+		transform 180ms cubic-bezier(0.22, 1, 0.36, 1),
+		opacity 180ms ease;
+}
+
+.recordButton:focus-visible {
+	outline: 2px solid #10b981b3;
+	outline-offset: 2px;
+}
+
+.recordButton:is(:hover, :active) {
+	--record-ring: inset 0 0 0 1.75px rgba(244, 63, 94, 0.85);
+	background-color: rgba(248, 113, 113, 0.22);
+}
+
+.recordButton:enabled:active {
+	transform: scale(0.88);
+	background-color: rgba(248, 113, 113, 0.32);
+}
+
+.recordButton:is(:active, [data-busy="true"]) {
+	--record-halo: 0 0 0 3px rgba(244, 63, 94, 0.22);
+}
+
+.recordButton[data-busy="true"] {
+	--record-ring: inset 0 0 0 1.8px rgba(244, 63, 94, 0.92);
+	--record-glint: inset 0 1px 2px rgba(255, 255, 255, 0.3);
+	background-color: rgba(248, 113, 113, 0.3);
+}
+
+.recordButton[data-busy="true"]:enabled:active {
+	transform: scale(0.94);
 }
 
 /* Keep the existing SVG and its transform origin. The glyph spans 15/24 of its viewBox. */
@@ -788,7 +823,9 @@ button:hover .recordDot {
 	}
 }
 
-.hudBar[data-recording="true"]:not([data-orienting])::after {
+.hudBar::after {
+	opacity: 0;
+	transition: opacity 260ms ease;
 	content: "";
 	position: absolute;
 	inset: 0;
@@ -811,10 +848,22 @@ button:hover .recordDot {
 	mask-composite: exclude;
 	pointer-events: none;
 	z-index: 2;
+}
+
+.hudBar[data-orienting]::after {
+	transition: none;
+}
+
+.hudBar[data-recording="true"]:not([data-orienting])::after {
+	opacity: 1;
 	animation: hudEdgeFlow 2.6s linear infinite;
 }
 
 @media (prefers-reduced-motion: reduce) {
+	.recordButton,
+	.hudBar::after {
+		transition: none;
+	}
 	.hudBar[data-recording="true"]:not([data-orienting])::after {
 		animation: none;
 	}

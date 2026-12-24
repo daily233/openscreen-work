@@ -1,4 +1,4 @@
-import { ChevronDown } from "lucide-react";
+import { ChevronDown, type LucideIcon } from "lucide-react";
 import { motion } from "motion/react";
 import { useState } from "react";
 import styles from "./LaunchWindow.module.css";
@@ -10,15 +10,20 @@ export function Choice<T extends string>({
 	choose,
 	disabled,
 	onOpen,
+	icon: Icon,
+	compact,
 }: {
 	label: string;
 	value: T;
-	items: readonly (readonly [T, string])[];
+	items: readonly (readonly [T, string, LucideIcon?])[];
 	choose: (item: T) => void;
 	disabled?: boolean;
+	icon?: LucideIcon;
+	compact?: boolean;
 	onOpen?: (open: boolean) => void;
 }) {
 	const [open, setOpen] = useState(false);
+	const currentName = items.find(([id]) => id === value)?.[1] ?? label;
 	function toggle(next: boolean) {
 		setOpen(next);
 		onOpen?.(next);
@@ -35,13 +40,14 @@ export function Choice<T extends string>({
 				aria-label={label}
 				disabled={disabled}
 				aria-expanded={open}
-				className="flex items-center rounded-full bg-white/10 px-2 py-1 text-white"
+				className="snip-choice-trigger"
+				data-compact={compact || undefined}
+				title={compact ? `${label}：${currentName}` : undefined}
 				onClick={() => toggle(!open)}
 			>
-				<span className="max-w-20 truncate">
-					{items.find(([id]) => id === value)?.[1] ?? label}
-				</span>
-				<ChevronDown size={14} />
+				{Icon && <Icon size={20} strokeWidth={1.75} />}
+				{(!compact || !Icon) && <span className="max-w-20 truncate">{currentName}</span>}
+				<ChevronDown size={compact ? 12 : 14} />
 			</button>
 			{open && (
 				<motion.div
@@ -50,18 +56,19 @@ export function Choice<T extends string>({
 					animate={{ opacity: 1, y: 0 }}
 					transition={{ type: "spring", stiffness: 420, damping: 32, mass: 0.8 }}
 				>
-					{items.map(([id, name]) => (
+					{items.map(([id, name, ItemIcon]) => (
 						<button
 							type="button"
 							key={id}
 							aria-pressed={id === value}
-							style={{ fontFamily: onOpen ? name : undefined }}
+							className="gap-2 flex items-center"
+							style={{ fontFamily: onOpen && !compact ? name : undefined }}
 							onClick={() => {
 								choose(id);
 								toggle(false);
 							}}
 						>
-							{name}
+							{ItemIcon && <ItemIcon size={16} />} {name}
 						</button>
 					))}
 				</motion.div>

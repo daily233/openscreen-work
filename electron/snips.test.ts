@@ -11,7 +11,11 @@ const mocks = vi.hoisted(() => ({
 	bounds: vi.fn(),
 	cursor: { x: 400, y: 300 },
 	size: vi.fn(),
-	decoded: { isEmpty: () => false, getSize: () => ({ width: 825, height: 366 }) },
+	decoded: {
+		toDataURL: () => "data:image/png;base64,fixture",
+		isEmpty: () => false,
+		getSize: () => ({ width: 825, height: 366 }),
+	},
 	shortcuts: new Map<string, () => void>(),
 	crop: vi.fn(() => "frozen crop"),
 	copy: vi.fn(),
@@ -27,6 +31,7 @@ class TestWindow {
 	webContents = { id: TestWindow.instances.length + 1, send: vi.fn(), on: vi.fn() };
 	on = vi.fn();
 	once = vi.fn();
+	close = vi.fn();
 	loadURL = vi.fn(async () => undefined);
 	loadFile = vi.fn(async () => undefined);
 	setAlwaysOnTop = vi.fn();
@@ -62,6 +67,7 @@ class TestWindow {
 
 beforeEach(() => {
 	vi.clearAllMocks();
+	mocks.shortcuts.clear();
 	mocks.cursor = { x: 400, y: 300 };
 	TestWindow.instances = [];
 	vi.stubGlobal("process", Object.create(process, { platform: { value: "win32" } }));
@@ -89,7 +95,8 @@ vi.mock("electron", () => ({
 	desktopCapturer: { getSources: mocks.capture },
 	clipboard: { writeImage: mocks.copy, writeText: mocks.copy },
 	globalShortcut: {
-		isRegistered: () => false,
+		isRegistered: (key: string) => mocks.shortcuts.has(key),
+		unregister: (key: string) => mocks.shortcuts.delete(key),
 		register: (key: string, callback: () => void) => {
 			mocks.shortcuts.set(key, callback);
 			return true;
@@ -202,6 +209,8 @@ it("shows one transparent desktop and crops the secondary at its own scale", asy
 			type: "begin",
 			generation: 1,
 			nativeBackdrop: false,
+			guideShortcut: "G",
+			eyedropperShortcut: "C",
 		}),
 	);
 	expect(toPNG).not.toHaveBeenCalled();
@@ -273,15 +282,41 @@ it("locks pin size during repeated moves and resets to the source at 150% scale"
 	}
 	await send({ action: "scale", zoom: 2 });
 	expect(mocks.size).toHaveBeenLastCalledWith(1100, 488, false);
+	expect(await send({ action: "init" })).toMatchObject({
+		state: {
+			config: {
+				pinOpacityGesture: "ctrl+wheel",
+				pinCloseGesture: "dblclick",
+				pinResetGesture: "middle",
+			},
+		},
+	});
+	const pinWindow = TestWindow.instances[1];
+	await send({ action: "opacity", y: -4 });
+	expect(pinWindow.setOpacity).toHaveBeenLastCalledWith(0.8);
 	await send({ action: "reset" });
+	expect(pinWindow.setOpacity).toHaveBeenLastCalledWith(1);
+	await send({ action: "opacity", y: -1 });
+	expect(pinWindow.setOpacity).toHaveBeenLastCalledWith(0.95);
 	expect(mocks.size).toHaveBeenLastCalledWith(550, 244, false);
 	await send({ action: "copy" });
 	expect(mocks.copy).toHaveBeenLastCalledWith(mocks.decoded);
 	mocks.buildMenu.mockReturnValue({ popup: mocks.popup });
 	await send({ action: "pin-menu" });
+	const pin = TestWindow.instances[1];
+	mocks.shortcuts.get("CommandOrControl+F3")?.();
+	await send({ action: "pin-ready" });
+	expect(pin.visible).toBe(false);
+	mocks.shortcuts.get("CommandOrControl+F3")?.();
+	expect(pin.showInactive).toHaveBeenCalledOnce();
+	mocks.shortcuts.get("Shift+F3")?.();
+	expect(pin.visible).toBe(false);
+	mocks.shortcuts.get("Shift+F3")?.();
+	expect(pin.visible).toBe(true);
 	expect(mocks.popup).toHaveBeenCalledWith({ window: expect.any(Object) });
 	expect(mocks.buildMenu).toHaveBeenCalledWith(
 		expect.arrayContaining([
+			expect.objectContaining({ label: "贴图组", submenu: expect.any(Array) }),
 			expect.objectContaining({ label: "图像处理", submenu: expect.any(Array) }),
 			expect.objectContaining({ label: "缩放", submenu: expect.any(Array) }),
 			{ label: "550 × 244", enabled: false },
@@ -429,4 +464,57 @@ it("prewarms a hidden window before F1 and reuses the ready renderer", async () 
 	);
 	await invoke(win.webContents, { action: "close", generation: 1 });
 	expect(win.webContents.send).toHaveBeenLastCalledWith("snip-overlay", { type: "clear" });
+});
+
+it("rolls back partial registrations, saves friendly names and supports disabled group keys", async () => {
+	const owner = {
+		once: vi.fn(),
+		webContents: { id: 99, getURL: () => "" },
+	} as unknown as Electron.BrowserWindow;
+	const config = { ...defaults };
+	const save = vi.spyOn(fs, "writeFileSync").mockImplementation(() => undefined);
+	try {
+		registerSnips(config, () => owner);
+		await Promise.resolve();
+		await mocks.handle.mock.calls[0][1]({ sender: owner.webContents }, { action: "settings" });
+		const win = TestWindow.instances[TestWindow.instances.length - 1];
+		const configure = (pinGroupShortcut: string, pinToggleShortcut: string) =>
+			invoke(win.webContents, {
+				action: "configure",
+				config: {
+					...config,
+					pinGroupShortcut,
+					pinOpacityGesture: "none",
+					pinCloseGesture: "ctrl+w",
+					pinResetGesture: "ctrl+0",
+					pinToggleShortcut,
+					guideShortcut: "Alt+G",
+					eyedropperShortcut: "F2",
+				},
+			});
+		await expect(configure("Ctrl+F4", "F1")).rejects.toThrow("占用");
+		expect(mocks.shortcuts.has("CommandOrControl+F4")).toBe(false);
+		expect(mocks.shortcuts.has("CommandOrControl+F3")).toBe(true);
+		expect(save).not.toHaveBeenCalled();
+		save.mockImplementationOnce(() => {
+			throw Error("disk");
+		});
+		await expect(configure("Ctrl+F4", "")).rejects.toThrow("disk");
+		expect(mocks.shortcuts.has("CommandOrControl+F4")).toBe(false);
+		expect(mocks.shortcuts.has("Shift+F3")).toBe(true);
+		await configure("Ctrl+F4", "");
+		expect(mocks.shortcuts.has("Shift+F3")).toBe(false);
+		expect(mocks.shortcuts.has("CommandOrControl+F4")).toBe(true);
+		expect(JSON.parse(String(save.mock.calls[1][1]))).toMatchObject({
+			pinGroupShortcut: "Ctrl+F4",
+			pinOpacityGesture: "none",
+			pinCloseGesture: "ctrl+w",
+			pinResetGesture: "ctrl+0",
+			pinToggleShortcut: "",
+			guideShortcut: "Alt+G",
+			eyedropperShortcut: "F2",
+		});
+	} finally {
+		save.mockRestore();
+	}
 });

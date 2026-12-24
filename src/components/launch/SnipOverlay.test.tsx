@@ -23,6 +23,15 @@ function capture(selected = false, nativeBackdrop = false, begin = true, boxed =
 		measureText: () => ({ width: 40 }),
 	} as unknown as CanvasRenderingContext2D);
 	const snip = vi.fn(async ({ action }: SnipCommand) => {
+		if (action === "pixel-sample")
+			return {
+				patch: {
+					width: 1,
+					height: 1,
+					pixels: new Uint8Array([56, 189, 248, 255]),
+					center: { r: 56, g: 189, b: 248 },
+				},
+			};
 		if (action === "selection-source")
 			return { frame: { width: 1, height: 1, bitmap: new Uint8Array(4) } };
 		if (action === "copy" || action === "save" || action === "pin") return { done: true };
@@ -182,7 +191,7 @@ it.each([
 	expect((screen.getByLabelText(label) as HTMLButtonElement).disabled).toBe(true);
 	const result = await screen.findByText("translated");
 	expect((result.closest(".snip-document") as HTMLElement).style.width).toBe("300px");
-	expect(screen.getByText("复制译文")).toBeTruthy();
+	expect(screen.getByLabelText("复制译文")).toBeTruthy();
 	fireEvent.click(screen.getByLabelText(label));
 	expect(snip).toHaveBeenCalledWith({ action, generation: 7, image });
 	await vi.waitFor(() => expect(snip).toHaveBeenCalledWith(close));
@@ -244,6 +253,78 @@ it("gives a boxed translation room outside the selection and floats comparison t
 	expect((result.closest(".snip-phrase") as HTMLElement).style.getPropertyValue("--room")).toBe(
 		"280px",
 	);
-	fireEvent.click(screen.getByText("原文对比"));
+	fireEvent.click(screen.getByRole("switch", { name: "仅显示译文 · 切换原文对比" }));
 	expect(screen.getByText("source").closest(".snip-document")).toBeTruthy();
+});
+
+it("offers compact OCR actions and translation choices", async () => {
+	capture(true, false, true, true);
+	fireEvent.click(screen.getByTitle("提取文字"));
+	fireEvent.click(await screen.findByLabelText("编辑"));
+	expect(screen.getByLabelText("识别文字")).toBeTruthy();
+	expect(screen.getByLabelText("复制全部").querySelector("svg")).toBeTruthy();
+	fireEvent.click(screen.getByLabelText("翻译"));
+	await screen.findByText("translated");
+	expect(screen.getByTitle("目标语言：中文").getAttribute("data-compact")).toBe("true");
+	fireEvent.click(screen.getByLabelText("翻译引擎"));
+	expect(screen.getByRole("button", { name: "Google 翻译" }).querySelector("svg")).toBeTruthy();
+});
+
+it("resets guides across release, focus changes and capture generations", () => {
+	const { surface, publish } = capture();
+	const guide = () => surface.querySelector(".snip-guide-x");
+	expect(guide()).toBeNull();
+	for (const release of [
+		() => fireEvent.keyUp(window, { key: "g" }),
+		() => fireEvent.blur(window),
+		() => fireEvent(document, new Event("visibilitychange")),
+		() =>
+			act(() =>
+				publish({
+					type: "begin",
+					generation: 8,
+					bounds: { x: 0, y: 0, width: 100, height: 100 },
+					autoPin: false,
+					guideShortcut: "Alt+G",
+				}),
+			),
+	]) {
+		fireEvent.keyDown(window, { key: "g" });
+		expect(guide()).toBeTruthy();
+		release();
+		expect(guide()).toBeNull();
+	}
+	fireEvent.keyDown(window, { key: "g" });
+	expect(guide()).toBeNull();
+	fireEvent.keyDown(window, { key: "g", altKey: true });
+	expect(guide()).toBeTruthy();
+	act(() => publish({ type: "clear" }));
+	expect(guide()).toBeNull();
+});
+it.each([
+	true,
+	false,
+])("samples across the surface, copies without starting a drag (selected %s)", async (selected) => {
+	const { surface, snip } = capture(selected);
+	const copy = vi.fn(async () => undefined);
+	window.electronAPI.copyToClipboard = copy;
+	fireEvent.keyDown(window, { key: "c" });
+	fireEvent(surface, new MouseEvent("pointermove", { bubbles: true, clientX: 23, clientY: 45 }));
+	expect(await screen.findByText("#38BDF8")).toBeTruthy();
+	expect(snip).toHaveBeenCalledWith({ action: "pixel-sample", generation: 7, x: 23, y: 45 });
+	await act(async () => {
+		fireEvent(
+			surface,
+			new MouseEvent("pointerdown", { bubbles: true, button: 0, clientX: 26, clientY: 48 }),
+		);
+	});
+	expect(copy).toHaveBeenCalledWith("#38BDF8");
+	expect(screen.getByText("已复制 #38BDF8")).toBeTruthy();
+	expect(snip).not.toHaveBeenCalledWith(expect.objectContaining({ action: "selection-start" }));
+	await act(async () => {
+		fireEvent.keyDown(window, { key: "Enter", shiftKey: true });
+	});
+	expect(copy).toHaveBeenLastCalledWith("rgb(56, 189, 248)");
+	fireEvent.keyUp(window, { key: "c" });
+	expect(screen.queryByText("#38BDF8")).toBeNull();
 });

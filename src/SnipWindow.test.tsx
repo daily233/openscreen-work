@@ -20,6 +20,63 @@ it("saves Google as the translation engine", async () => {
 	});
 });
 
+it("saves custom pin gestures", async () => {
+	const snip = vi.fn().mockResolvedValue({ state: { mode: "settings", config: defaults } });
+	vi.stubGlobal("electronAPI", { snip });
+	render(<SnipWindow />);
+	fireEvent.change(await screen.findByLabelText("调整透明度"), { target: { value: "alt+wheel" } });
+	fireEvent.change(screen.getByLabelText("关闭贴图"), { target: { value: "ctrl+w" } });
+	fireEvent.change(screen.getByLabelText("重置贴图"), { target: { value: "ctrl+0" } });
+	fireEvent.click(screen.getByRole("button", { name: "保存设置" }));
+	expect(snip).toHaveBeenCalledWith({
+		action: "configure",
+		config: {
+			...defaults,
+			pinOpacityGesture: "alt+wheel",
+			pinCloseGesture: "ctrl+w",
+			pinResetGesture: "ctrl+0",
+		},
+	});
+});
+
+it("resets once when middle click is assigned to both actions", async () => {
+	const config = { ...defaults, pinCloseGesture: "middle" };
+	const snip = vi.fn().mockResolvedValue({ state: { mode: "pin", image: "pin.png", config } });
+	vi.stubGlobal("electronAPI", { snip });
+	render(<SnipWindow />);
+	await screen.findByAltText("贴图");
+	const surface = document.querySelector("[data-move-pin]") as HTMLElement;
+	snip.mockClear();
+	for (const type of ["pointerdown", "auxclick"])
+		fireEvent(surface, new MouseEvent(type, { button: 1, bubbles: true, cancelable: true }));
+	expect(snip.mock.calls).toEqual([[{ action: "reset" }]]);
+});
+it("routes configured pin gestures and ignores unbound modifiers", async () => {
+	const config = {
+		...defaults,
+		pinOpacityGesture: "alt+wheel",
+		pinCloseGesture: "ctrl+w",
+		pinResetGesture: "ctrl+0",
+	};
+	const snip = vi.fn().mockResolvedValue({ state: { mode: "pin", image: "pin.png", config } });
+	vi.stubGlobal("electronAPI", { snip });
+	render(<SnipWindow />);
+	await screen.findByAltText("贴图");
+	const surface = document.querySelector("[data-move-pin]") as HTMLElement;
+	snip.mockClear();
+	fireEvent.doubleClick(surface);
+	fireEvent.wheel(surface, { ctrlKey: true, deltaY: 1 });
+	expect(snip).not.toHaveBeenCalled();
+	fireEvent.wheel(surface, { altKey: true, deltaY: 1 });
+	expect(snip).toHaveBeenLastCalledWith({ action: "opacity", y: -1 });
+	fireEvent.wheel(surface, { deltaY: -1 });
+	expect(snip).toHaveBeenLastCalledWith({ action: "scale", y: 1 });
+	expect(fireEvent.keyDown(window, { ctrlKey: true, key: "0" })).toBe(false);
+	expect(snip).toHaveBeenLastCalledWith({ action: "reset" });
+	expect(fireEvent.keyDown(window, { ctrlKey: true, key: "w" })).toBe(false);
+	expect(snip).toHaveBeenLastCalledWith({ action: "close" });
+});
+
 it("discovers models, refreshes, and keeps manual input after provider failure", async () => {
 	const snip = vi
 		.fn()
@@ -61,7 +118,7 @@ it("translates edited OCR in a pin and copies through the Electron bridge", asyn
 		copyToClipboard,
 		onPinControl: (callback: typeof control) => {
 			control = callback;
-			return () => {};
+			return () => undefined;
 		},
 	});
 	render(<SnipWindow />);
@@ -83,10 +140,12 @@ it("translates edited OCR in a pin and copies through the Electron bridge", asyn
 	);
 	expect(copyToClipboard).toHaveBeenCalledWith("hello");
 	await screen.findByText("已复制");
+	fireEvent.click(screen.getByLabelText("翻译引擎"));
 	fireEvent.click(screen.getByRole("button", { name: "Google 翻译" }));
 	expect(snip).toHaveBeenCalledWith(
 		expect.objectContaining({ action: "submit", engine: "google", batch: ["你好"] }),
 	);
+	fireEvent.click(screen.getByLabelText("翻译引擎"));
 	fireEvent.click(screen.getByRole("button", { name: "AI 精翻" }));
 	expect(snip).toHaveBeenCalledWith(
 		expect.objectContaining({ action: "submit", engine: "ai", batch: ["你好"] }),
@@ -132,9 +191,9 @@ it("selects OCR text in place and keeps its boxes when translating", async () =>
 		}),
 	);
 	await waitFor(() => expect(window.getSelection()?.toString()).toBe("hello world"));
-	fireEvent.click(screen.getByText("复制全部"));
+	fireEvent.click(screen.getByLabelText("复制全部"));
 	expect(copyToClipboard).toHaveBeenCalledWith("hello world");
-	fireEvent.click(screen.getByText("翻译"));
+	fireEvent.click(screen.getByLabelText("翻译"));
 	const output = await screen.findByText("你好世界");
 	window.getSelection()?.selectAllChildren(output);
 	expect(fireEvent.contextMenu(output)).toBe(false);
@@ -147,14 +206,14 @@ it("selects OCR text in place and keeps its boxes when translating", async () =>
 	expect(snip).not.toHaveBeenCalledWith(expect.objectContaining({ action: "close" }));
 	expect(output.parentElement?.style.top).toBe("20%");
 	expect(snip.mock.calls.filter(([cmd]) => cmd.action === "read")).toHaveLength(1);
-	fireEvent.click(screen.getByText("原文对比"));
+	fireEvent.click(screen.getByLabelText("仅显示译文 · 切换原文对比"));
 	expect(screen.getByText("hello world")).toBeTruthy();
 	expect(screen.getByText("你好世界")).toBeTruthy();
-	fireEvent.click(screen.getByText("复制译文"));
+	fireEvent.click(screen.getByLabelText("复制译文"));
 	expect(copyToClipboard).toHaveBeenCalledWith("你好世界");
-	fireEvent.click(screen.getByText("仅译文"));
+	fireEvent.click(screen.getByLabelText("原文对比 · 切换仅显示译文"));
 	expect(screen.queryByText("hello world")).toBeNull();
-	fireEvent.click(screen.getByText("关闭"));
+	fireEvent.click(screen.getByLabelText("关闭"));
 	expect(screen.queryByText("你好世界")).toBeNull();
 });
 

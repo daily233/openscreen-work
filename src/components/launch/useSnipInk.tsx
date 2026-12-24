@@ -248,10 +248,7 @@ export function useSnipInk(r: Rect, b: Rect, pinned: boolean, shared?: SharedInk
 		const scale = image.width / r.width;
 		const size =
 			vx || vy
-				? Math.max(
-						10 * scale,
-						Math.min(144 * scale, initialSize * (1 + (dx * vx + dy * vy) / (vx * vx + vy * vy))),
-					)
+				? Math.max(10 * scale, initialSize * (1 + (dx * vx + dy * vy) / (vx * vx + vy * vy)))
 				: initialSize;
 		const ratio = size / initialSize;
 		const x = box.x + (edge ? (xDirection < 0 ? box.width * (1 - ratio) : 0) : dx);
@@ -320,6 +317,10 @@ export function useSnipInk(r: Rect, b: Rect, pinned: boolean, shared?: SharedInk
 	}
 	const selectedMark =
 		selected === null || (shared && !sharedSource) ? undefined : (preview ?? marks[selected]);
+	const selectedFontSize =
+		selectedMark && !text
+			? Math.round(((selectedMark.fontSize ?? 20) * r.width) / source().width)
+			: undefined;
 	const box = selectedMark && !text ? textBounds(context(source()), selectedMark) : null;
 	const editing = shared && !sharedSource ? undefined : text?.mark;
 	const layer = (
@@ -404,10 +405,7 @@ export function useSnipInk(r: Rect, b: Rect, pinned: boolean, shared?: SharedInk
 				redraw();
 			}
 		},
-		selectedFontSize:
-			selectedMark && !text
-				? ((selectedMark.fontSize ?? 20) * r.width) / source().width
-				: undefined,
+		selectedFontSize,
 		clear: () => {
 			base.current = null;
 			committed.current = null;
@@ -425,7 +423,7 @@ export function useSnipInk(r: Rect, b: Rect, pinned: boolean, shared?: SharedInk
 			setColor: (color: string) => update({ color }),
 			width,
 			setWidth: (width: number) => update({ width }),
-			fontSize,
+			fontSize: selectedFontSize ?? fontSize,
 			setFontSize: (size: number) => {
 				if (selected !== null && selectedMark && !text) {
 					const image = source();

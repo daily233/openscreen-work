@@ -477,12 +477,9 @@ export const HudRecordButton = memo(function HudRecordButton({
 				type="button"
 				data-testid="launch-record-button"
 				data-idle={!busy || undefined}
+				data-busy={busy}
 				disabled={saving}
-				className={`relative inline-flex shrink-0 items-center whitespace-nowrap rounded-full border-0 group cursor-pointer disabled:cursor-not-allowed transition-[background-color,box-shadow,opacity,transform] duration-150 ease-out motion-reduce:transition-none ${shape} ${hudFocusClasses} ${styles.electronNoDrag} ${
-					busy
-						? `bg-[rgba(248,113,113,0.30)] ring-2 ring-[#f87171] shadow-[0_0_0_4px_rgba(248,113,113,0.18)] ${saving ? "" : "active:scale-[0.94]"}`
-						: "bg-[rgba(248,113,113,0.12)] hover:bg-[rgba(248,113,113,0.22)] active:scale-[0.88] active:bg-[rgba(248,113,113,0.32)] active:shadow-[0_0_0_4px_rgba(248,113,113,0.24)]"
-				} ${paused ? "text-amber-400" : "text-[#f87171]"}`}
+				className={`relative inline-flex shrink-0 items-center whitespace-nowrap rounded-full border-0 group cursor-pointer disabled:cursor-not-allowed ${styles.recordButton} ${shape} ${styles.electronNoDrag} ${paused ? "text-amber-400" : "text-[#f87171]"}`}
 				onClick={starting && !recording ? undefined : onClick}
 				aria-label={label}
 			>

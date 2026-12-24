@@ -54,3 +54,59 @@ export function composeSnip(region: Rectangle, shots: Shot[], targetScale?: numb
 	}
 	return nativeImage.createFromBitmap(bitmap, { width, height });
 }
+
+export interface PixelPatch {
+	width: number;
+	height: number;
+	center: { r: number; g: number; b: number };
+	pixels: Uint8Array;
+}
+
+// Crop before reading bytes. Pad outside this monitor without shifting the reticle.
+export function samplePixelPatch(
+	shots: Shot[],
+	desktopX: number,
+	desktopY: number,
+	radius = 5,
+): PixelPatch | undefined {
+	const shot = shots.find(
+		({ rect }) =>
+			desktopX >= rect.x &&
+			desktopY >= rect.y &&
+			desktopX < rect.x + rect.width &&
+			desktopY < rect.y + rect.height,
+	);
+	if (!shot) return;
+	const { image, rect } = shot;
+	const size = image.getSize();
+	const left = Math.floor(((desktopX - rect.x) * size.width) / rect.width) - radius;
+	const top = Math.floor(((desktopY - rect.y) * size.height) / rect.height) - radius;
+	const width = 2 * radius + 1;
+	const pixels = new Uint8Array(width * width * 4);
+	const x = Math.max(0, left),
+		y = Math.max(0, top);
+	const crop = {
+		x,
+		y,
+		width: Math.min(size.width, left + width) - x,
+		height: Math.min(size.height, top + width) - y,
+	};
+	const bytes = image.crop(crop).toBitmap();
+	for (let row = 0; row < crop.height; row++) {
+		for (let col = 0; col < crop.width; col++) {
+			const i = (row * crop.width + col) * 4;
+			const j = ((row + y - top) * width + col + x - left) * 4;
+			pixels[j] = bytes[i + 2];
+			pixels[j + 1] = bytes[i + 1];
+			pixels[j + 2] = bytes[i];
+			pixels[j + 3] = bytes[i + 3];
+		}
+	}
+	const mid = (width * width - 1) * 2;
+	return {
+		width,
+		height: width,
+		pixels,
+		center: { r: pixels[mid], g: pixels[mid + 1], b: pixels[mid + 2] },
+	};
+}

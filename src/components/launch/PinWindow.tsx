@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { SnipCommand } from "../../../electron/snipCore";
+import type { Preferences, SnipCommand } from "../../../electron/snipCore";
 import { type Rect, SnipSelection } from "./SnipSelection";
 import type { Point } from "./snipDrawing";
 
@@ -80,7 +80,15 @@ function textCard(text: string) {
 	return { dataUrl: canvas.toDataURL("image/png"), rect: { x: 0, y: 0, width, height } };
 }
 
-export function PinWindow({ image, text }: { image: string; text?: string }) {
+export function PinWindow({
+	image,
+	text,
+	config,
+}: {
+	image: string;
+	text?: string;
+	config?: Preferences;
+}) {
 	const [src, setSrc] = useState(image);
 	const [rect, setRect] = useState(viewport);
 	useEffect(() => {
@@ -160,6 +168,11 @@ export function PinWindow({ image, text }: { image: string; text?: string }) {
 			/>
 			<SnipSelection
 				pin={pin}
+				pinGestures={{
+					opacity: config?.pinOpacityGesture,
+					close: config?.pinCloseGesture,
+					reset: config?.pinResetGesture,
+				}}
 				rect={rect}
 				bounds={rect}
 				autoPin={false}

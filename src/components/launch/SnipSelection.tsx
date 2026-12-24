@@ -1,17 +1,34 @@
-import { Check, X } from "lucide-react";
+import {
+	Check,
+	Columns2,
+	Copy,
+	Download,
+	Image as ImageIcon,
+	Languages,
+	LetterText,
+	Pencil,
+	Pin,
+	X,
+} from "lucide-react";
 import { type CSSProperties, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import type { Engine, OcrLine, PinAction, TargetLang } from "../../../electron/snipCore";
+import {
+	defaults,
+	type Engine,
+	type OcrLine,
+	type PinAction,
+	type TargetLang,
+} from "../../../electron/snipCore";
 import { adjust } from "../../../electron/snipGeometry";
 import "../../snip.css";
 import { useHudTheme } from "../../lib/hudTheme";
-import { Choice } from "./SnipPicker";
+
 import {
-	engineLabels,
-	IconButton,
-	SnipToolbar,
-	sizeShortcut,
-	targetLanguages,
-} from "./SnipToolbar";
+	matchesOpacityWheel,
+	matchesPinClickGesture,
+	matchesPinKeyGesture,
+	type PinGestures,
+} from "./pinGestures";
+import { IconButton, SnipToolbar, sizeShortcut, TranslationChoices } from "./SnipToolbar";
 import type { Tool, Transform } from "./snipDrawing";
 import {
 	hasBoxes,
@@ -20,6 +37,9 @@ import {
 	type Translation,
 } from "./snipTranslateExport";
 import { type SharedInk, useSnipInk } from "./useSnipInk";
+export function cleanSnipError(error: unknown): string {
+	return String(error).replace(/^(?:\s*Error(?::| invoking remote method 'snip':)\s*)+/, "");
+}
 export type Rect = { x: number; y: number; width: number; height: number };
 const edges = ["nw", "n", "ne", "e", "se", "s", "sw", "w"];
 const clamp = (v: number, min: number, max: number) => Math.max(min, Math.min(max, v));
@@ -33,7 +53,7 @@ export function toolCursor(tool: Tool | null, width: number, color: string, crop
 	if (tool !== "brush" && tool !== "highlight" && tool !== "erase") return "crosshair";
 
 	const brush = tool === "brush";
-	const diameter = clamp(Math.round(brush ? width : width * 5), brush ? 6 : 10, 116);
+	const diameter = clamp(Math.round(brush ? width : width * 5), brush ? 6 : 10, 120);
 	const size = diameter + 4;
 	const center = size / 2;
 	const hotspot = Math.round(center);
@@ -265,7 +285,9 @@ export function SnipSelection({
 	autoPin,
 	shared,
 	pin,
+	pinGestures,
 }: {
+	pinGestures?: Partial<PinGestures>;
 	rect: Rect;
 	bounds: Rect;
 	change?: (r: Rect) => void;
@@ -288,6 +310,16 @@ export function SnipSelection({
 	const ink = useSnipInk(r, b, !!pin, shared?.ink);
 	const { tool, select, color, width, fontSize, font, bold, italic, canUndo, canRedo } =
 		ink.controls;
+	const gestures: PinGestures = {
+		opacity: pinGestures?.opacity ?? defaults.pinOpacityGesture,
+		close: pinGestures?.close ?? defaults.pinCloseGesture,
+		reset: pinGestures?.reset ?? defaults.pinResetGesture,
+	};
+	function pinClick(kind: "middle" | "dblclick", e: React.MouseEvent) {
+		if (matchesPinClickGesture(kind, e, gestures.reset))
+			void window.electronAPI.snip({ action: "reset" });
+		else if (matchesPinClickGesture(kind, e, gestures.close)) cancel();
+	}
 	const [toolbar, setToolbar] = useState(!pin);
 	const [optionsHeight, setOptionsHeight] = useState(60);
 	const [crop, setCrop] = useState<Rect | null>(null);
@@ -345,7 +377,7 @@ export function SnipSelection({
 			});
 			paint(reply.results ?? [reply.text ?? ""], reply.engine);
 		} catch (error) {
-			if (request.current === id) setStatus(String(error));
+			if (request.current === id) setStatus(cleanSnipError(error));
 		} finally {
 			unsubscribe?.();
 			if (request.current === id) busy.current = false;
@@ -395,7 +427,7 @@ export function SnipSelection({
 			if (!pin) cancel();
 			else setStatus(action === "copy" ? "已复制图片" : "已保存");
 		} catch (error) {
-			if (id === request.current) setStatus(String(error));
+			if (id === request.current) setStatus(cleanSnipError(error));
 		}
 	}
 	function copyTranslation() {
@@ -404,7 +436,7 @@ export function SnipSelection({
 	function copyText(value: string) {
 		void (window.electronAPI.copyToClipboard?.(value) ?? navigator.clipboard.writeText(value))
 			.then(() => setStatus("已复制"))
-			.catch((e) => setStatus(String(e)));
+			.catch((e) => setStatus(cleanSnipError(e)));
 	}
 	async function transform(action: Transform) {
 		const image = ink.exportImage(action, action === "crop" ? (crop ?? undefined) : undefined);
@@ -492,7 +524,7 @@ export function SnipSelection({
 				if (!pin && response.done && request.current === id) cancel();
 			}
 		} catch (e) {
-			if (request.current === id) setStatus(String(e));
+			if (request.current === id) setStatus(cleanSnipError(e));
 		} finally {
 			if (request.current === id) busy.current = false;
 		}
@@ -662,6 +694,26 @@ export function SnipSelection({
 				close();
 				return;
 			}
+			if (
+				pin &&
+				!crop &&
+				!(
+					e.target instanceof HTMLElement &&
+					(e.target.isContentEditable ||
+						e.target.closest("input,textarea,select,[contenteditable=true]"))
+				)
+			) {
+				if (matchesPinKeyGesture(e, gestures.reset)) {
+					e.preventDefault();
+					void window.electronAPI.snip({ action: "reset" });
+					return;
+				}
+				if (matchesPinKeyGesture(e, gestures.close)) {
+					e.preventDefault();
+					cancel();
+					return;
+				}
+			}
 			if (!pin && (e.key.toLowerCase() === "p" || (e.ctrlKey && e.key.toLowerCase() === "t"))) {
 				e.preventDefault();
 				void run("pin");
@@ -692,8 +744,11 @@ export function SnipSelection({
 	const top = external
 		? b.y
 		: (card?.toolbarTop ?? clamp(preferredTop, b.y, b.y + b.height - toolbarHeight));
-	const toolbarWidth = Math.min(b.width, reading ? (translation ? 760 : 270) : crop ? 102 : 790);
-	const preferredLeft = translation
+	const spaceAbove = top - b.y;
+	const spaceBelow = b.y + b.height - top - toolbarHeight;
+	const dropUp = spaceBelow < 174 && spaceAbove > spaceBelow;
+	const toolbarWidth = Math.min(b.width, reading ? (translation ? 430 : 240) : crop ? 102 : 790);
+	const preferredLeft = reading
 		? left + (viewWidth - toolbarWidth) / 2
 		: left + viewWidth - toolbarWidth;
 	const toolbarLeft = clamp(preferredLeft, b.x, b.x + b.width - toolbarWidth);
@@ -744,23 +799,29 @@ export function SnipSelection({
 					if (pin) void window.electronAPI.snip({ action: "pin-menu" });
 				}}
 				onWheel={(e) => {
-					if (pin && !crop && !reading)
-						void window.electronAPI.snip({
-							action: e.ctrlKey ? "opacity" : "scale",
-							y: -Math.sign(e.deltaY),
-						});
+					if (!pin || crop || reading) return;
+					const y = -Math.sign(e.deltaY);
+					if (matchesOpacityWheel(e, gestures.opacity))
+						void window.electronAPI.snip({ action: "opacity", y });
+					else if (!e.ctrlKey && !e.shiftKey && !e.altKey && !e.metaKey)
+						void window.electronAPI.snip({ action: "scale", y });
 				}}
 				onDoubleClick={(e) => {
 					if (crop || reading || ink.editingText || e.button !== 0) return;
 					if (ink.editText(e)) return;
 					if (pin) {
-						if (!toolbar) cancel();
+						if (!toolbar) pinClick("dblclick", e);
 						return;
 					}
 					if (e.target instanceof Element && e.target.closest("[data-edge]")) return;
 					void run("copy");
 				}}
 				onPointerDown={(e) => {
+					if (pin && !crop && !reading && e.button === 1) {
+						e.preventDefault();
+						pinClick("middle", e);
+						return;
+					}
 					if (reading || e.button !== 0 || busy.current || (shared && !shared.settled)) return;
 					if (!crop && ink.start(e)) {
 						e.stopPropagation();
@@ -864,7 +925,7 @@ export function SnipSelection({
 			<div
 				className="absolute left-0 top-0 z-50 flex cursor-default justify-end"
 				style={{
-					justifyContent: translation ? "center" : undefined,
+					justifyContent: reading ? "center" : undefined,
 					width: toolbarWidth,
 					transform: pin && !reading ? undefined : `translate3d(${toolbarLeft}px,${top}px,0)`,
 					pointerEvents: "none",
@@ -873,7 +934,7 @@ export function SnipSelection({
 				{(!shared || shared.toolbar) && status && (
 					<div
 						role="status"
-						className="absolute max-w-full rounded-lg bg-slate-900 p-2 text-xs text-white"
+						className="snip-status absolute max-w-full"
 						style={
 							external
 								? { top: 0 }
@@ -887,8 +948,13 @@ export function SnipSelection({
 				)}
 				{ownsToolbar && reading && !external && (
 					<div
-						className="snip-actions"
-						data-drop-up={translation && top + 220 > b.y + b.height ? "true" : undefined}
+						className="snip-tools snip-actions"
+						style={
+							{
+								"--menu-room": Math.max(0, (dropUp ? spaceAbove : spaceBelow) - 4) + "px",
+							} as CSSProperties
+						}
+						data-drop-up={dropUp || undefined}
 						role="toolbar"
 						aria-label="文字操作"
 						onWheel={(event) => {
@@ -898,80 +964,80 @@ export function SnipSelection({
 						{ocr ? (
 							<>
 								{hasBoxes(ocr.lines) && (
-									<button type="button" onClick={() => setOcr({ text: ocr.text, lines: [] })}>
-										编辑
-									</button>
+									<IconButton
+										icon={Pencil}
+										label="编辑"
+										tint="amber"
+										click={() => setOcr({ text: ocr.text, lines: [] })}
+									/>
 								)}
-								<button type="button" onClick={() => copyText(ocr.text)}>
-									复制全部
-								</button>
-								<button type="button" onClick={() => void run("translate")}>
-									翻译
-								</button>
+								<IconButton
+									icon={Copy}
+									label="复制全部"
+									tint="blue"
+									click={() => copyText(ocr.text)}
+								/>
+								<IconButton
+									icon={Languages}
+									label="翻译"
+									tint="purple"
+									click={() => void run("translate")}
+								/>
 							</>
 						) : (
 							translation && (
 								<>
-									<Choice<TargetLang>
-										label="目标语言"
-										value={language}
+									<TranslationChoices
+										language={language}
+										engine={engine}
 										disabled={!translation.source}
-										items={targetLanguages}
-										choose={(next) => retranslate(undefined, next)}
+										chooseLanguage={(next) => retranslate(undefined, next)}
+										chooseEngine={(next) => retranslate(next)}
 									/>
-									{(["google", "fast", "ai"] as const).map((choice) => (
-										<button
-											key={choice}
-											type="button"
-											disabled={!translation.source}
-											aria-pressed={engine === choice}
-											onClick={() => retranslate(choice)}
-										>
-											{engineLabels[choice]}
-										</button>
-									))}
-									<button
-										type="button"
-										aria-pressed={comparison}
-										onClick={() => setComparison(!comparison)}
-									>
-										{comparison ? "仅译文" : "原文对比"}
-									</button>
-									<button type="button" disabled={!translation.result} onClick={copyTranslation}>
-										复制译文
-									</button>
-									<button
-										type="button"
-										aria-label="复制翻译截图"
+									<i className="mx-1 h-[22px] w-px shrink-0 snip-divider" />
+									<IconButton
+										icon={comparison ? Columns2 : LetterText}
+										tint="cyan"
+										toggle
+										active={comparison}
+										label={comparison ? "原文对比 · 切换仅显示译文" : "仅显示译文 · 切换原文对比"}
+										click={() => setComparison(!comparison)}
+									/>
+									<IconButton
+										icon={Copy}
+										tint="blue"
+										label="复制译文"
+										disabled={!translation.result}
+										click={copyTranslation}
+									/>
+									<IconButton
+										icon={ImageIcon}
+										tint="purple"
+										label="复制翻译截图"
 										disabled={!ready}
-										onClick={() => void exportTranslationImage("copy")}
-									>
-										复制图片
-									</button>
-									<button
-										type="button"
-										aria-label="保存翻译截图"
+										click={() => void exportTranslationImage("copy")}
+									/>
+									<IconButton
+										icon={Download}
+										tint="green"
+										label="保存翻译截图"
 										disabled={!ready}
-										onClick={() => void exportTranslationImage("save")}
-									>
-										保存图片
-									</button>
+										click={() => void exportTranslationImage("save")}
+									/>
 									{!pin && (
-										<button
-											type="button"
-											aria-label="贴图翻译结果"
+										<IconButton
+											icon={Pin}
+											tint="amber"
+											label="贴图翻译结果"
 											disabled={!ready}
-											onClick={() => void exportTranslationImage("pin")}
-										>
-											贴图
-										</button>
+											click={() => void exportTranslationImage("pin")}
+										/>
 									)}
 								</>
 							)
 						)}
-						<button type="button" onClick={back}>
-							关闭
-						</button>
+						<i className="mx-1 h-[22px] w-px shrink-0 snip-divider" />
+						<IconButton icon={X} tint="rose" label="关闭" click={back} />
 					</div>
 				)}
 				{!pin && showTools && !reading && (

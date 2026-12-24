@@ -113,20 +113,20 @@ it("keeps a frozen selection through translation, comparison and pinning", async
 	fireEvent.doubleClick(live);
 	expect(snip).not.toHaveBeenCalledWith(expect.objectContaining({ action: "copy" }));
 	expect(live.parentElement).toHaveStyle({ left: "10%", top: "20%" });
-	fireEvent.click(view.getByText("编辑"));
+	fireEvent.click(view.getByLabelText("编辑"));
 	const editor = await view.findByDisplayValue("hello");
 	fireEvent.change(editor, { target: { value: "edited" } });
-	fireEvent.click(view.getByText("复制全部"));
+	fireEvent.click(view.getByLabelText("复制全部"));
 	await view.findByText("已复制");
 	expect(copyToClipboard).toHaveBeenCalledWith("edited");
-	fireEvent.click(view.getByText("关闭"));
+	fireEvent.click(view.getByLabelText("关闭"));
 	expect(snip).not.toHaveBeenCalledWith({ action: "close", generation: 5 });
 	fireEvent.click(view.getByLabelText("翻译"));
 	fireEvent.doubleClick(await view.findByText("你好"));
 	expect(snip).not.toHaveBeenCalledWith(expect.objectContaining({ action: "copy" }));
-	fireEvent.click(view.getByText("原文对比"));
+	fireEvent.click(view.getByLabelText("仅显示译文 · 切换原文对比"));
 	expect(view.getByText("hello")).toBeVisible();
-	fireEvent.click(view.getByText("仅译文"));
+	fireEvent.click(view.getByLabelText("原文对比 · 切换仅显示译文"));
 	expect(view.queryByText("hello")).toBeNull();
 	expect(view.getByText("你好").parentElement).toHaveStyle({
 		left: "10%",
@@ -134,10 +134,10 @@ it("keeps a frozen selection through translation, comparison and pinning", async
 		width: "30%",
 		height: "10%",
 	});
-	fireEvent.click(view.getByText("复制译文"));
+	fireEvent.click(view.getByLabelText("复制译文"));
 	await view.findByText("已复制");
 	expect(copyToClipboard).toHaveBeenCalledWith("你好");
-	fireEvent.click(view.getByText("关闭"));
+	fireEvent.click(view.getByLabelText("关闭"));
 	expect(snip).not.toHaveBeenCalledWith({ action: "close", generation: 5 });
 	fireEvent.keyDown(window, { key: "p" });
 	await waitFor(() => expect(snip).toHaveBeenCalledWith({ action: "close", generation: 5 }));

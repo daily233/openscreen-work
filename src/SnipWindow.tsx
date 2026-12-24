@@ -1,6 +1,12 @@
 import { Eye, EyeOff, X } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
-import type { Engine, Preferences, SnipCommand, SnipState } from "../electron/snipCore";
+import {
+	defaults,
+	type Engine,
+	type Preferences,
+	type SnipCommand,
+	type SnipState,
+} from "../electron/snipCore";
 import { useHudTheme } from "./lib/hudTheme";
 import "./snip.css";
 import { PinWindow } from "./components/launch/PinWindow";
@@ -10,6 +16,10 @@ const send = (command: SnipCommand) => window.electronAPI.snip(command);
 const fields = {
 	shortcut: ["截屏快捷键", "F1 或 Alt+Shift+A"],
 	pinShortcut: ["贴图快捷键", "F3"],
+	pinGroupShortcut: ["切换贴图组", "Ctrl+F3"],
+	pinToggleShortcut: ["显示/隐藏贴图", "Shift+F3"],
+	guideShortcut: ["截屏辅助线（按住）", "G"],
+	eyedropperShortcut: ["截屏吸色（按住）", "C"],
 	base: ["Base URL", "https://api.openai.com/v1"],
 	key: ["API Key", "可选"],
 	token: ["GitHub Token", "私有仓库只读 Token（直连）"],
@@ -38,7 +48,7 @@ export function SnipWindow() {
 		return () => window.removeEventListener("keydown", handleEscape);
 	}, [state?.mode]);
 	if (state?.mode === "pin" && (state.image || state.pinText)) {
-		return <PinWindow image={state.image ?? ""} text={state.pinText} />;
+		return <PinWindow image={state.image ?? ""} text={state.pinText} config={state.config} />;
 	}
 	if (!config) return status ? <p role="alert">{status}</p> : null;
 	const close = () => void send({ action: "close" });
@@ -52,7 +62,7 @@ export function SnipWindow() {
 					<input
 						id={key}
 						type={secret && !visible[key] ? "password" : "text"}
-						value={config[key]}
+						value={config[key] ?? ""}
 						placeholder={placeholder}
 						onChange={(e) =>
 							setConfig({
@@ -88,6 +98,72 @@ export function SnipWindow() {
 						<h2>快捷键</h2>
 						{field("shortcut")}
 						{field("pinShortcut")}
+						{field("pinGroupShortcut")}
+						{field("pinToggleShortcut")}
+						{field("guideShortcut")}
+						{field("eyedropperShortcut")}
+					</section>
+					<section className="snip-card">
+						<h2>贴图快捷操作（键鼠）</h2>
+						<div className="snip-field">
+							<label htmlFor="pinOpacityGesture">调整透明度</label>
+							<select
+								id="pinOpacityGesture"
+								value={config.pinOpacityGesture ?? defaults.pinOpacityGesture}
+								onChange={(e) =>
+									setConfig({
+										...config,
+										pinOpacityGesture: e.target.value as Preferences["pinOpacityGesture"],
+									})
+								}
+							>
+								<option value="ctrl+wheel">Ctrl + 滚轮</option>
+								<option value="alt+wheel">Alt + 滚轮</option>
+								<option value="shift+wheel">Shift + 滚轮</option>
+								<option value="none">禁用</option>
+							</select>
+						</div>
+						<div className="snip-field">
+							<label htmlFor="pinCloseGesture">关闭贴图</label>
+							<select
+								id="pinCloseGesture"
+								value={config.pinCloseGesture ?? defaults.pinCloseGesture}
+								onChange={(e) =>
+									setConfig({
+										...config,
+										pinCloseGesture: e.target.value as Preferences["pinCloseGesture"],
+									})
+								}
+							>
+								<option value="dblclick">双击左键</option>
+								<option value="middle">中键单击</option>
+								<option value="ctrl+dblclick">Ctrl + 双击</option>
+								<option value="shift+dblclick">Shift + 双击</option>
+								<option value="ctrl+w">Ctrl + W</option>
+								<option value="none">禁用</option>
+							</select>
+						</div>
+						<div className="snip-field">
+							<label htmlFor="pinResetGesture">重置贴图</label>
+							<select
+								id="pinResetGesture"
+								value={config.pinResetGesture ?? defaults.pinResetGesture}
+								onChange={(e) =>
+									setConfig({
+										...config,
+										pinResetGesture: e.target.value as Preferences["pinResetGesture"],
+									})
+								}
+							>
+								<option value="middle">中键单击</option>
+								<option value="ctrl+0">Ctrl + 0</option>
+								<option value="shift+dblclick">Shift + 双击</option>
+								<option value="ctrl+dblclick">Ctrl + 双击</option>
+								<option value="dblclick">双击左键</option>
+								<option value="none">禁用</option>
+							</select>
+						</div>
+						<p>滚轮缩放贴图。关闭和重置使用同一操作时，优先重置。</p>
 					</section>
 					<section className="snip-card">
 						<h2>翻译与 AI 接口</h2>
