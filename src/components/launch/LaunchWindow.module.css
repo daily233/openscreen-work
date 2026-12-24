@@ -52,14 +52,10 @@
 	position: relative;
 	border-radius: 9999px;
 	border: none;
-	background: linear-gradient(180deg, rgba(20, 25, 38, 0.78) 0%, rgba(10, 12, 18, 0.86) 100%);
-	background-clip: padding-box;
-	box-shadow:
-		inset 0 0 0 1px rgba(255, 255, 255, 0.14),
-		inset 0 1px 0 rgba(255, 255, 255, 0.22),
-		0 24px 52px -12px rgba(0, 0, 0, 0.72),
-		0 0 28px -10px rgba(52, 211, 153, 0.24);
-	backdrop-filter: blur(36px) saturate(190%);
+	background: var(--hud-glass);
+	color: var(--hud-ink);
+	backdrop-filter: var(--hud-filter);
+	box-shadow: var(--hud-shadow);
 	font-variant-numeric: tabular-nums;
 }
 
@@ -95,14 +91,12 @@
 .hudModal button[aria-checked="true"],
 .hudPopover button[aria-checked="true"],
 .hudPopover button[aria-pressed="true"]:not(:global(.snip-swatch)) {
-	background: linear-gradient(180deg, rgba(52, 211, 153, 0.26), rgba(16, 185, 129, 0.14));
-	color: #6ee7b7;
+	background: var(--hud-active);
+	color: var(--hud-accent);
 	border: none;
-	background-clip: padding-box;
 	box-shadow:
-		inset 0 0 0 1px rgba(110, 231, 183, 0.34),
-		inset 0 1px 0 rgba(255, 255, 255, 0.20),
-		0 4px 18px -4px rgba(16, 185, 129, 0.28);
+		inset 0 0 0 1px #38bdf85c,
+		inset 0 1px 0 #ffffff42;
 	border-radius: 9999px;
 }
 
@@ -113,7 +107,7 @@
 	gap: 3px;
 	padding: 3px;
 	border-radius: 9999px;
-	background: #ffffff09;
+	background: var(--hud-wash);
 	font-variant-numeric: tabular-nums;
 }
 
@@ -128,7 +122,9 @@
 
 .recordDot {
 	animation: breathe 1.6s ease-in-out infinite;
-	transition: border-radius 160ms ease, transform 160ms ease;
+	transition:
+		border-radius 160ms ease,
+		transform 160ms ease;
 }
 
 button:hover .recordDot {
@@ -143,7 +139,9 @@ button:hover .recordDot {
 }
 
 @keyframes breathe {
-	50% { opacity: 0.52; }
+	50% {
+		opacity: 0.52;
+	}
 }
 
 .hudBarHorizontal {
@@ -201,17 +199,13 @@ button:hover .recordDot {
 .hudPopover,
 .hudModal,
 .hudNotice {
+	font-variant-numeric: tabular-nums;
 	border-radius: 15px;
 	border: none;
-	background: linear-gradient(180deg, rgba(18, 22, 34, 0.86) 0%, rgba(10, 12, 18, 0.92) 100%);
-	background-clip: padding-box;
-	backdrop-filter: blur(40px) saturate(195%);
-	font-variant-numeric: tabular-nums;
-	box-shadow:
-		inset 0 0 0 1px rgba(255, 255, 255, 0.14),
-		inset 0 1px 0 rgba(255, 255, 255, 0.22),
-		0 20px 44px -14px rgba(0, 0, 0, 0.6),
-		0 4px 12px rgba(0, 0, 0, 0.4);
+	background: var(--hud-glass);
+	color: var(--hud-ink);
+	backdrop-filter: var(--hud-filter);
+	box-shadow: var(--hud-shadow);
 }
 
 /* Shared shell for every floating HUD menu (language list, device pickers), so
@@ -245,13 +239,13 @@ button:hover .recordDot {
 }
 
 .hudScrollbar::-webkit-scrollbar-thumb {
-	background: linear-gradient(180deg, rgba(255, 255, 255, 0.35), rgba(255, 255, 255, 0.2));
+	background: var(--hud-line);
 	border-radius: 999px;
 	border: 1px solid rgba(255, 255, 255, 0.15);
 }
 
 .hudScrollbar::-webkit-scrollbar-thumb:hover {
-	background: linear-gradient(180deg, rgba(255, 255, 255, 0.5), rgba(255, 255, 255, 0.3));
+	background: var(--hud-muted);
 }
 
 /* The mic and camera toggles plus the gear that configures them read as one
@@ -298,7 +292,7 @@ button:hover .recordDot {
 .hudModalTitle {
 	font-size: 14px;
 	font-weight: 600;
-	color: #f5f7fa;
+	color: var(--hud-ink);
 }
 
 .hudModalClose {
@@ -310,20 +304,17 @@ button:hover .recordDot {
 	border: 0;
 	border-radius: 10px;
 	background: transparent;
-	color: rgba(255, 255, 255, 0.55);
+	color: var(--hud-muted);
 	cursor: pointer;
-	transition: background-color 120ms ease, color 120ms ease;
-}
-
-.hudModalClose:hover {
-	background: rgba(255, 255, 255, 0.08);
-	color: #ffffff;
+	transition:
+		background-color 120ms ease,
+		color 120ms ease;
 }
 
 .hudModalEmpty {
 	padding: 8px 10px;
 	font-size: 12px;
-	color: rgba(255, 255, 255, 0.6);
+	color: var(--hud-muted);
 }
 
 .hudModalMeterRow {
@@ -335,14 +326,14 @@ button:hover .recordDot {
 
 .hudModalMeterLabel {
 	font-size: 12px;
-	color: rgba(255, 255, 255, 0.6);
+	color: var(--hud-muted);
 	white-space: nowrap;
 }
 
 .hudModalHint {
 	padding: 0 10px 6px;
 	font-size: 12px;
-	color: rgba(255, 255, 255, 0.6);
+	color: var(--hud-muted);
 }
 
 /* About block at the foot of the settings panel: version on the left, the update check on
@@ -358,7 +349,7 @@ button:hover .recordDot {
 .hudModalVersion {
 	font-family: var(--font-mono, ui-monospace, monospace);
 	font-size: 12px;
-	color: rgba(255, 255, 255, 0.6);
+	color: var(--hud-muted);
 }
 
 .hudModalAboutAction {
@@ -367,20 +358,22 @@ button:hover .recordDot {
 	padding: 0.3rem 0.5rem;
 	background: transparent;
 	font-size: 12.5px;
-	color: rgba(255, 255, 255, 0.72);
+	color: var(--hud-muted);
 	cursor: pointer;
-	transition: background-color 120ms ease, color 120ms ease;
+	transition:
+		background-color 120ms ease,
+		color 120ms ease;
 }
 
 .hudModalAboutAction:hover:not(:disabled),
 .hudModalAboutAction:focus-visible:not(:disabled) {
-	background: rgba(255, 255, 255, 0.075);
-	color: #ffffff;
+	background: var(--hud-hover);
+	color: var(--hud-ink);
 	outline: none;
 }
 
 .hudModalAboutAction:disabled {
-	color: rgba(255, 255, 255, 0.35);
+	color: var(--hud-muted);
 	cursor: default;
 }
 
@@ -396,12 +389,12 @@ button:hover .recordDot {
 	flex: 1;
 	height: 100%;
 	border-radius: 1px;
-	background: rgba(255, 255, 255, 0.1);
+	background: var(--hud-line);
 	transition: background-color 60ms linear;
 }
 
 .levelSegmentOn {
-	background: #10b981;
+	background: var(--hud-green);
 }
 
 .cameraPreview {
@@ -412,7 +405,7 @@ button:hover .recordDot {
 	align-items: center;
 	justify-content: center;
 	border-radius: 10px;
-	background: #0d1014;
+	background: var(--hud-input);
 	object-fit: cover;
 	/* The preview is a mirror of the user, so flip it like every other self-view. */
 	transform: scaleX(-1);
@@ -420,7 +413,7 @@ button:hover .recordDot {
 
 .cameraPreviewFallback {
 	font-size: 12px;
-	color: rgba(255, 255, 255, 0.6);
+	color: var(--hud-muted);
 	transform: scaleX(-1);
 }
 
@@ -442,17 +435,19 @@ button:hover .recordDot {
 	padding: 7px 10px;
 	border-radius: 0.45rem;
 	font-size: 13px;
-	color: rgba(255, 255, 255, 0.72);
+	color: var(--hud-muted);
 	background: transparent;
 	border: 0;
 	cursor: pointer;
-	transition: background-color 120ms ease, color 120ms ease;
+	transition:
+		background-color 120ms ease,
+		color 120ms ease;
 }
 
 .languageMenuItem:hover,
 .languageMenuItem:focus-visible {
-	background: rgba(255, 255, 255, 0.075);
-	color: #ffffff;
+	background: var(--hud-hover);
+	color: var(--hud-ink);
 	outline: none;
 }
 
@@ -466,13 +461,13 @@ button:hover .recordDot {
 }
 
 .hudUpdateProgress::-webkit-progress-bar {
-	background: rgba(255, 255, 255, 0.12);
+	background: var(--hud-line);
 	border-radius: 999px;
 	overflow: hidden;
 }
 
 .hudUpdateProgress::-webkit-progress-value {
-	background: #34d399;
+	background: var(--hud-blue);
 	border-radius: 999px;
 }
 
@@ -483,8 +478,8 @@ button:hover .recordDot {
 }
 
 .languageMenuItemActive {
-	background: rgba(16, 185, 129, 0.14);
-	color: #ffffff;
+	background: var(--hud-active);
+	color: var(--hud-ink);
 }
 
 /* The popovers' own buttons: a mint ring for keyboard focus, like the bar's. Inset,
@@ -500,14 +495,14 @@ button:hover .recordDot {
    panel/item/checkmark shell; this is the one extra piece they need. */
 .hudMenuSectionLabel {
 	padding: 6px 10px 4px;
-	font: 600 12px/1.3 var(--font-body);
-	color: rgba(255, 255, 255, 0.6);
+	font: 600 12px / 1.3 var(--font-body);
+	color: var(--hud-muted);
 }
 
 /* Thin separators between HUD toolbar control groups. */
 .hudDivider {
 	flex-shrink: 0;
-	background: rgba(255, 255, 255, 0.1);
+	background: var(--hud-line);
 }
 .hudDividerHorizontal {
 	width: 1px;
@@ -593,13 +588,10 @@ button:hover .recordDot {
 	justify-content: center;
 	gap: 7px;
 	border: none;
-	background: linear-gradient(180deg, rgba(18, 22, 34, 0.86) 0%, rgba(10, 12, 18, 0.92) 100%);
-	background-clip: padding-box;
-	backdrop-filter: blur(32px) saturate(190%);
-	box-shadow:
-		inset 0 0 0 1px rgba(110, 231, 183, 0.34),
-		inset 0 1px 0 rgba(255, 255, 255, 0.20),
-		0 4px 18px -4px rgba(16, 185, 129, 0.28);
+	background: var(--hud-glass);
+	color: var(--hud-ink);
+	backdrop-filter: var(--hud-filter);
+	box-shadow: var(--hud-shadow);
 	visibility: hidden;
 	opacity: 0;
 	transform: scaleX(0.72) scaleY(0.55);
@@ -614,14 +606,14 @@ button:hover .recordDot {
 	width: 25px;
 	height: 2px;
 	border-radius: 9999px;
-	background: rgba(255, 255, 255, 0.55);
+	background: var(--hud-line);
 }
 
 .hudGripDot {
 	width: 7px;
 	height: 7px;
 	border-radius: 50%;
-	background: #6ee7b7;
+	background: var(--hud-green);
 	box-shadow: 0 0 9px #34d399;
 	animation: breathe 1.6s ease-in-out infinite;
 }
@@ -651,10 +643,22 @@ button:hover .recordDot {
 	height: 25px;
 }
 
-.hudAnchor[data-edge="left"] .hudGrip { left: 0; border-radius: 0 16px 16px 0; }
-.hudAnchor[data-edge="right"] .hudGrip { right: 0; border-radius: 16px 0 0 16px; }
-.hudAnchor[data-edge="top"] .hudGrip { top: 0; border-radius: 0 0 16px 16px; }
-.hudAnchor[data-edge="bottom"] .hudGrip { bottom: 0; border-radius: 16px 16px 0 0; }
+.hudAnchor[data-edge="left"] .hudGrip {
+	left: 0;
+	border-radius: 0 16px 16px 0;
+}
+.hudAnchor[data-edge="right"] .hudGrip {
+	right: 0;
+	border-radius: 16px 0 0 16px;
+}
+.hudAnchor[data-edge="top"] .hudGrip {
+	top: 0;
+	border-radius: 0 0 16px 16px;
+}
+.hudAnchor[data-edge="bottom"] .hudGrip {
+	bottom: 0;
+	border-radius: 16px 16px 0 0;
+}
 
 .hudAnchor[data-edge="left"] .hudBar {
 	transform-origin: left center;
@@ -682,7 +686,136 @@ button:hover .recordDot {
 	transform: translateY(20px) scaleX(0.52) scaleY(0.32);
 }
 @media (prefers-reduced-motion: reduce) {
-	.hudAnchor[data-edge] .hudBar, .hudAnchor[data-edge] .hudGrip {
+	.hudAnchor[data-edge] .hudBar,
+	.hudAnchor[data-edge] .hudGrip {
 		transition: none;
+	}
+}
+
+:global([data-hud-theme="glass-light"]) .hudBar,
+:global([data-hud-theme="glass-dark"]) .hudBar {
+	color-scheme: var(--hud-scheme);
+}
+
+.controls
+	button:where(
+		:not([aria-pressed="true"], [aria-disabled="true"], [data-hud-tint="rose"])
+	):enabled:hover {
+	background-color: var(--hud-hover);
+}
+
+.hudBar button[data-hud-tint]:not([aria-pressed="false"]) svg,
+.hudModal button[data-hud-tint][aria-pressed="true"] svg {
+	color: var(--hud-tint);
+}
+
+.hudBar button[data-close]:hover,
+.hudModalClose:hover {
+	color: var(--hud-rose);
+	background-color: #f43f5e20;
+}
+
+.hudBar button[data-idle="true"]:not(:active) {
+	box-shadow:
+		inset 0 0 0 1.5px var(--hud-rose),
+		inset 0 2px 3px #ffffff91,
+		0 2px 7px #e11d4833;
+}
+
+/* Keep the existing SVG and its transform origin. The glyph spans 15/24 of its viewBox. */
+.hudBar button[data-idle="true"] > span > svg {
+	background: radial-gradient(circle closest-side at 43% 39%, #ff9aa9, #fb244d 55%, #be123c);
+	clip-path: circle(31.25%);
+}
+
+.hudBar button[data-idle="true"] > span > svg rect {
+	fill: transparent;
+}
+
+.hudSettingsCard:not(:empty),
+.actionGrid button {
+	border-radius: 13px;
+	background: var(--hud-card);
+	box-shadow: inset 0 0 0 1px var(--hud-line);
+}
+
+.hudSettingsCard:not(:empty) {
+	margin: 3px 0;
+	padding: 6px;
+}
+
+.actionGrid {
+	display: grid;
+	grid-template-columns: repeat(3, minmax(0, 1fr));
+	gap: 5px;
+	margin: 8px 0;
+}
+
+.actionGrid button {
+	flex-direction: column;
+	justify-content: center;
+	padding: 9px 4px;
+	gap: 4px;
+	font-size: 12px;
+	line-height: 1.3;
+	text-align: center;
+	white-space: normal;
+	overflow-wrap: anywhere;
+	color: var(--hud-ink);
+}
+
+.actionGrid button:enabled:hover {
+	background: var(--hud-hover);
+}
+
+.actionGrid button:disabled {
+	opacity: 0.6;
+}
+
+.actionGrid svg {
+	color: var(--hud-blue);
+}
+
+@property --hud-flow-angle {
+	syntax: "<angle>";
+	initial-value: 0deg;
+	inherits: false;
+}
+
+@keyframes hudEdgeFlow {
+	to {
+		--hud-flow-angle: 360deg;
+	}
+}
+
+.hudBar[data-recording="true"]:not([data-orienting])::after {
+	content: "";
+	position: absolute;
+	inset: 0;
+	border-radius: inherit;
+	padding: 1.8px;
+	background: conic-gradient(
+		from var(--hud-flow-angle),
+		rgba(244, 63, 94, 0.12) 0deg,
+		rgba(244, 63, 94, 0.92) 48deg,
+		rgba(251, 146, 60, 0.85) 84deg,
+		rgba(56, 189, 248, 0.8) 130deg,
+		rgba(168, 85, 247, 0.74) 174deg,
+		rgba(244, 63, 94, 0.12) 224deg,
+		rgba(244, 63, 94, 0.12) 360deg
+	);
+	-webkit-mask:
+		linear-gradient(#fff 0 0) content-box,
+		linear-gradient(#fff 0 0);
+	-webkit-mask-composite: xor;
+	mask-composite: exclude;
+	pointer-events: none;
+	z-index: 2;
+	animation: hudEdgeFlow 2.6s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.hudBar[data-recording="true"]:not([data-orienting])::after {
+		animation: none;
 	}
 }

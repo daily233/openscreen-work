@@ -140,20 +140,11 @@ function HudTooltip({ content, children }: { content: string; children: ReactEle
 const hudFocusClasses =
 	"focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#10b981]/70";
 
-// Exact values from the design's renderVals() (comfortable density, rounded
-// shape, #10b981 accent) — btnSize 34 / btnRadius 10 / containerRadius 17
-// (btnRadius + padY) / dividerLen 22. Every control is its own standalone
-// transparent icon button (no shared "group" pill background) — grouping
-// reads purely from proximity + the divider spans between logical sections.
-// Hover is a white wash rather than a darker grey: #1a1e25 on the #14171c bar
-// was all but invisible.
-const hudIconBtnClasses = `flex size-[34px] shrink-0 whitespace-nowrap items-center justify-center rounded-full border-0 bg-transparent cursor-pointer text-[#b4becd] transition-[background-color,color,transform] duration-150 hover:bg-white/[0.08] hover:text-[#f5f7fa] active:scale-95 ${hudDisabledClasses} ${hudFocusClasses} ${styles.electronNoDrag}`;
+const hudIconBtnClasses = `flex size-[34px] shrink-0 whitespace-nowrap items-center justify-center rounded-full border-0 bg-transparent cursor-pointer transition-[background-color,color,transform] duration-150 active:scale-95 ${hudDisabledClasses} ${hudFocusClasses} ${styles.electronNoDrag}`;
 
-const transportBtnClasses = `grid size-8 shrink-0 cursor-pointer place-items-center rounded-full border-0 bg-white/[0.08] text-white/85 transition-[background-color,color,transform] duration-150 active:scale-95 hover:bg-white/[0.15] ${hudDisabledClasses} ${hudFocusClasses}`;
+const transportBtnClasses = `grid size-8 shrink-0 cursor-pointer place-items-center rounded-full border-0 bg-[var(--hud-wash)] transition-[background-color,color,transform] duration-150 active:scale-95 hover:bg-[var(--hud-hover)] ${hudDisabledClasses} ${hudFocusClasses}`;
 
-const windowBtnClasses = `flex size-8 shrink-0 whitespace-nowrap items-center justify-center rounded-full border-0 bg-transparent cursor-pointer text-[#b4becd] transition-[background-color,color,transform] duration-150 active:scale-95 hover:bg-white/[0.08] hover:text-[#e9edf3] ${hudDisabledClasses} ${hudFocusClasses}`;
-
-const closeBtnClasses = `flex size-8 shrink-0 whitespace-nowrap items-center justify-center rounded-full border-0 bg-transparent cursor-pointer text-[#b4becd] transition-[background-color,color,transform] duration-150 active:scale-95 hover:bg-[rgba(248,113,113,0.16)] hover:text-[#f87171] ${hudDisabledClasses} ${hudFocusClasses}`;
+const windowBtnClasses = `flex size-8 shrink-0 whitespace-nowrap items-center justify-center rounded-full border-0 bg-transparent cursor-pointer transition-[background-color,color,transform] duration-150 active:scale-95 ${hudDisabledClasses} ${hudFocusClasses}`;
 
 export const HudDivider = memo(function HudDivider({ vertical }: { vertical: boolean }) {
 	return (
@@ -203,7 +194,7 @@ export const HudDragHandle = memo(function HudDragHandle({
 		>
 			<DragHandleIcon
 				vertical={vertical}
-				className="text-white/[0.32] transition-colors duration-150 group-hover:text-white/60"
+				className="text-[color:var(--hud-muted)] transition-colors duration-150 group-hover:text-[color:var(--hud-ink)]"
 			/>
 		</div>
 	);
@@ -257,6 +248,7 @@ export const HudSourceButton = memo(function HudSourceButton({
 	return (
 		<HudTooltip content={tooltip}>
 			<button
+				data-hud-tint="blue"
 				type="button"
 				ref={triggerRef}
 				data-testid="launch-source-selector-button"
@@ -266,8 +258,8 @@ export const HudSourceButton = memo(function HudSourceButton({
 				}}
 				data-remembered={remembered || undefined}
 				className={`flex h-[34px] shrink-0 items-center gap-[7px] rounded-[10px] border-0 bg-transparent ${
-					remembered ? "text-[#828c99] hover:text-[#f5f7fa]" : "text-[#f5f7fa]"
-				} transition-[background-color,color,transform] duration-150 hover:bg-white/[0.08] active:scale-[0.97] ${hudDisabledClasses} ${hudFocusClasses} ${
+					remembered ? "opacity-80" : ""
+				} transition-[background-color,color,transform] duration-150 active:scale-[0.97] ${hudDisabledClasses} ${hudFocusClasses} ${
 					vertical ? "w-[34px] justify-center px-0" : "pr-3 pl-2.5"
 				} ${styles.electronNoDrag}`}
 				onClick={onClick}
@@ -305,6 +297,7 @@ export const HudSystemAudioButton = memo(function HudSystemAudioButton({
 	return (
 		<HudTooltip content={tooltip}>
 			<button
+				data-hud-tint="green"
 				type="button"
 				data-testid="launch-system-audio-button"
 				className={`${hudIconBtnClasses} ${hudLockedClasses}`}
@@ -313,7 +306,7 @@ export const HudSystemAudioButton = memo(function HudSystemAudioButton({
 				aria-disabled={locked || undefined}
 				onClick={locked ? undefined : onClick}
 			>
-				<VolumeIcon muted={!enabled} className={enabled ? "text-[#10b981]" : ""} />
+				<VolumeIcon muted={!enabled} />
 			</button>
 		</HudTooltip>
 	);
@@ -335,6 +328,7 @@ export const HudMicButton = memo(function HudMicButton({
 	return (
 		<HudTooltip content={tooltip}>
 			<button
+				data-hud-tint="green"
 				type="button"
 				data-testid="launch-microphone-button"
 				className={`${hudIconBtnClasses} ${hudLockedClasses}`}
@@ -343,7 +337,7 @@ export const HudMicButton = memo(function HudMicButton({
 				aria-disabled={locked || undefined}
 				onClick={locked ? undefined : onClick}
 			>
-				<MicIcon muted={!enabled} className={enabled ? "text-[#10b981]" : ""} />
+				<MicIcon muted={!enabled} />
 			</button>
 		</HudTooltip>
 	);
@@ -365,6 +359,7 @@ export const HudCameraButton = memo(function HudCameraButton({
 	return (
 		<HudTooltip content={tooltip}>
 			<button
+				data-hud-tint="green"
 				type="button"
 				data-testid="launch-webcam-button"
 				className={`${hudIconBtnClasses} ${hudLockedClasses}`}
@@ -373,7 +368,7 @@ export const HudCameraButton = memo(function HudCameraButton({
 				aria-disabled={locked || undefined}
 				onClick={locked ? undefined : onClick}
 			>
-				<CameraIcon off={!enabled} className={enabled ? "text-[#10b981]" : ""} />
+				<CameraIcon off={!enabled} />
 			</button>
 		</HudTooltip>
 	);
@@ -404,7 +399,7 @@ export const HudSettingsButton = memo(function HudSettingsButton({
 				aria-disabled={locked || undefined}
 				// Dimmer at rest than the toggles it configures, so it reads as their
 				// accessory rather than a fourth peer control.
-				className={`${hudIconBtnClasses} ${hudLockedClasses} text-[#5c6672]`}
+				className={`${hudIconBtnClasses} ${hudLockedClasses}`}
 				onClick={locked ? undefined : onClick}
 			>
 				<Settings size={17} />
@@ -430,16 +425,13 @@ export const HudCursorButton = memo(function HudCursorButton({
 	return (
 		<HudTooltip content={tooltip}>
 			<button
+				data-hud-tint="amber"
 				type="button"
 				data-testid="launch-cursor-mode-button"
 				aria-label={name}
 				aria-pressed={editableOverlay}
 				aria-disabled={locked || undefined}
-				className={`flex size-[34px] shrink-0 whitespace-nowrap items-center justify-center rounded-full border-0 cursor-pointer transition-[background-color,color,transform,opacity] duration-150 active:scale-95 aria-disabled:cursor-not-allowed aria-disabled:opacity-50 aria-disabled:active:scale-100 ${hudFocusClasses} ${styles.electronNoDrag} ${
-					editableOverlay
-						? "bg-[#10b981] text-[#08090d] hover:bg-[#0e9e6e] aria-disabled:hover:bg-[#10b981]"
-						: "bg-transparent text-[#828c99] hover:bg-white/[0.08] hover:text-[#f5f7fa] aria-disabled:hover:bg-transparent"
-				}`}
+				className={`flex size-[34px] shrink-0 whitespace-nowrap items-center justify-center rounded-full border-0 cursor-pointer transition-[background-color,color,transform,opacity] duration-150 active:scale-95 aria-disabled:cursor-not-allowed aria-disabled:opacity-50 aria-disabled:active:scale-100 ${hudFocusClasses} ${styles.electronNoDrag}`}
 				onClick={locked ? undefined : onClick}
 			>
 				<CursorIcon off={!editableOverlay} />
@@ -481,8 +473,10 @@ export const HudRecordButton = memo(function HudRecordButton({
 	return (
 		<HudTooltip content={label}>
 			<button
+				data-hud-tint="rose"
 				type="button"
 				data-testid="launch-record-button"
+				data-idle={!busy || undefined}
 				disabled={saving}
 				className={`relative inline-flex shrink-0 items-center whitespace-nowrap rounded-full border-0 group cursor-pointer disabled:cursor-not-allowed transition-[background-color,box-shadow,opacity,transform] duration-150 ease-out motion-reduce:transition-none ${shape} ${hudFocusClasses} ${styles.electronNoDrag} ${
 					busy
@@ -512,7 +506,7 @@ export const HudRecordButton = memo(function HudRecordButton({
 					<motion.span
 						key={timerShown ? "timer" : "saving"}
 						data-hud-timer={timerShown || undefined}
-						className={`${vertical ? "text-[10px] leading-[12px]" : "text-xs"} font-semibold text-white tabular-nums`}
+						className={`${vertical ? "text-[10px] leading-[12px]" : "text-xs"} font-semibold text-[color:var(--hud-ink)] tabular-nums`}
 						initial={{ opacity: 0, ...(vertical ? { y: -4 } : { x: -4 }) }}
 						animate={{ opacity: 1, x: 0, y: 0 }}
 						transition={{ duration: 0.22, delay: 0.03 }}
@@ -537,6 +531,7 @@ export const HudStudioButton = memo(function HudStudioButton({
 	return (
 		<HudTooltip content={label}>
 			<button
+				data-hud-tint="blue"
 				data-testid="launch-open-studio-button"
 				aria-label={label}
 				disabled={disabled}
@@ -561,6 +556,7 @@ export const HudNotesButton = memo(function HudNotesButton({
 	return (
 		<HudTooltip content={label}>
 			<button
+				data-hud-tint="purple"
 				type="button"
 				aria-label={label}
 				disabled={disabled}
@@ -585,6 +581,7 @@ export const HudRecordingsButton = memo(function HudRecordingsButton({
 	return (
 		<HudTooltip content={label}>
 			<button
+				data-hud-tint="amber"
 				type="button"
 				data-testid="launch-recordings-folder-button"
 				aria-label={label}
@@ -618,6 +615,7 @@ export const HudRegionButton = memo(function HudRegionButton({
 	return (
 		<HudTooltip content={label}>
 			<button
+				data-hud-tint="cyan"
 				type="button"
 				data-testid="launch-region-button"
 				onContextMenu={(event) => {
@@ -627,7 +625,6 @@ export const HudRegionButton = memo(function HudRegionButton({
 				aria-label={label}
 				aria-pressed={active === true}
 				className={hudIconBtnClasses}
-				style={active ? { color: "#34d399" } : undefined}
 				onClick={onClick}
 			>
 				<Crop size={ICON_SIZE} />
@@ -701,7 +698,7 @@ export const HudRecordingControls = memo(function HudRecordingControls({
 					<button
 						type="button"
 						data-testid="launch-cancel-button"
-						className={`${transportBtnClasses} hover:bg-rose-500/25 hover:text-rose-300`}
+						className={`${transportBtnClasses} hover:bg-rose-500/25 hover:text-[var(--hud-rose)]`}
 						aria-label={cancelLabel}
 						onClick={onCancel}
 						disabled={saving || leaving}
@@ -741,14 +738,12 @@ export const HudLanguageButton = memo(function HudLanguageButton({
 				aria-haspopup="menu"
 				disabled={disabled}
 				onClick={onClick}
-				className={`flex h-[34px] shrink-0 whitespace-nowrap items-center rounded-full border-0 bg-white/5 text-[#b4becd] transition-colors duration-150 hover:bg-white/[0.08] hover:text-[#e9edf3] ${
+				className={`flex h-[34px] shrink-0 whitespace-nowrap items-center rounded-full border-0 bg-[var(--hud-wash)] transition-colors duration-150 ${
 					vertical ? "w-[34px] justify-center px-0" : "gap-1.5 px-2.5"
 				} ${hudDisabledClasses} ${hudFocusClasses} ${styles.electronNoDrag}`}
 			>
 				<Languages size={16} className="shrink-0" />
-				<span className={`${vertical ? "sr-only" : ""} text-[12px] font-semibold text-[#f5f7fa]`}>
-					{code}
-				</span>
+				<span className={`${vertical ? "sr-only" : ""} text-[12px] font-semibold`}>{code}</span>
 			</button>
 		</HudTooltip>
 	);
@@ -788,7 +783,8 @@ export const HudWindowControls = memo(function HudWindowControls({
 			<HudTooltip content={closeLabel}>
 				<button
 					type="button"
-					className={closeBtnClasses}
+					data-close="true"
+					className={windowBtnClasses}
 					aria-label={closeLabel}
 					onClick={onClose}
 					disabled={disabled}
@@ -826,17 +822,19 @@ export const HudTakeReadyNotice = memo(function HudTakeReadyNotice({
 		<div
 			data-hud-interactive="true"
 			data-testid="hud-take-ready"
-			className={`${styles.hudNotice} w-full p-3 text-white animate-in fade-in-0 zoom-in-95 duration-200 ${styles.electronNoDrag}`}
+			className={`${styles.hudNotice} w-full p-3 animate-in fade-in-0 zoom-in-95 duration-200 ${styles.electronNoDrag}`}
 		>
-			<div className="text-[14px] font-semibold text-white">{title}</div>
-			<div className="mt-1 truncate text-[12.5px] leading-relaxed text-white/75">{description}</div>
+			<div className="text-[14px] font-semibold">{title}</div>
+			<div className="mt-1 truncate text-[12.5px] leading-relaxed text-[color:var(--hud-muted)]">
+				{description}
+			</div>
 			<div className="mt-3 flex items-center justify-end gap-2">
 				<Button
 					type="button"
 					variant="ghost"
 					size="sm"
 					onClick={onDone}
-					className={`h-8 rounded-[9px] text-[13px] text-white/80 hover:bg-white/10 hover:text-white ${hudFocusClasses}`}
+					className={`h-8 rounded-[9px] text-[13px] text-inherit hover:bg-[var(--hud-hover)] ${hudFocusClasses}`}
 				>
 					{doneLabel}
 				</Button>
@@ -845,7 +843,7 @@ export const HudTakeReadyNotice = memo(function HudTakeReadyNotice({
 					variant="ghost"
 					size="sm"
 					onClick={onOpenFolder}
-					className={`h-8 rounded-[9px] text-[13px] text-white/80 hover:bg-white/10 hover:text-white ${hudFocusClasses}`}
+					className={`h-8 rounded-[9px] text-[13px] text-inherit hover:bg-[var(--hud-hover)] ${hudFocusClasses}`}
 				>
 					{openFolderLabel}
 				</Button>
@@ -853,7 +851,7 @@ export const HudTakeReadyNotice = memo(function HudTakeReadyNotice({
 					type="button"
 					size="sm"
 					onClick={onOpenStudio}
-					className={`h-8 rounded-[9px] bg-[#10b981] text-[13px] font-semibold text-[#08090d] hover:bg-[#10b981]/85 ${hudFocusClasses}`}
+					className={`h-8 rounded-[9px] bg-[image:var(--hud-primary)] text-[13px] font-semibold text-white hover:brightness-110 ${hudFocusClasses}`}
 				>
 					{openStudioLabel}
 				</Button>
@@ -909,7 +907,7 @@ export const HudLanguageMenu = memo(function HudLanguageMenu({
 					className={`${styles.languageMenuItem} ${loc === activeLocale ? styles.languageMenuItemActive : ""}`}
 				>
 					<span className="truncate">{getName(loc)}</span>
-					{loc === activeLocale ? <Check size={14} className="text-white/85" /> : null}
+					{loc === activeLocale ? <Check size={14} /> : null}
 				</button>
 			))}
 		</div>
@@ -948,17 +946,19 @@ export const HudNotice = memo(function HudNotice({
 	return (
 		<div
 			data-hud-interactive="true"
-			className={`${styles.hudNotice} w-full p-3 text-white animate-in fade-in-0 zoom-in-95 duration-200 ${styles.electronNoDrag}`}
+			className={`${styles.hudNotice} w-full p-3 animate-in fade-in-0 zoom-in-95 duration-200 ${styles.electronNoDrag}`}
 		>
-			<div className="text-[14px] font-semibold text-white">{title}</div>
-			<div className="mt-1 text-[12.5px] leading-relaxed text-white/75">{description}</div>
+			<div className="text-[14px] font-semibold">{title}</div>
+			<div className="mt-1 text-[12.5px] leading-relaxed text-[color:var(--hud-muted)]">
+				{description}
+			</div>
 			<div className="mt-3 flex items-center justify-end gap-2">
 				<Button
 					type="button"
 					variant="ghost"
 					size="sm"
 					onClick={onDismiss}
-					className={`h-8 rounded-[9px] text-[13px] text-white/80 hover:bg-white/10 hover:text-white ${hudFocusClasses}`}
+					className={`h-8 rounded-[9px] text-[13px] text-inherit hover:bg-[var(--hud-hover)] ${hudFocusClasses}`}
 				>
 					{dismissLabel}
 				</Button>
@@ -966,7 +966,7 @@ export const HudNotice = memo(function HudNotice({
 					type="button"
 					size="sm"
 					onClick={onConfirm}
-					className={`h-8 rounded-[9px] bg-[#10b981] text-[13px] font-semibold text-[#08090d] hover:bg-[#10b981]/85 ${hudFocusClasses}`}
+					className={`h-8 rounded-[9px] bg-[image:var(--hud-primary)] text-[13px] font-semibold text-white hover:brightness-110 ${hudFocusClasses}`}
 				>
 					{confirmLabel}
 				</Button>
@@ -978,6 +978,7 @@ export function HudSnipButton() {
 	return (
 		<HudTooltip content="截屏">
 			<button
+				data-hud-tint="cyan"
 				type="button"
 				aria-label="截屏"
 				data-hud-interactive="true"

@@ -1,23 +1,30 @@
 import { Check, X } from "lucide-react";
-import { type CSSProperties, useEffect, useMemo, useRef, useState } from "react";
+import { type CSSProperties, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { Engine, OcrLine, PinAction, TargetLang } from "../../../electron/snipCore";
 import { adjust } from "../../../electron/snipGeometry";
 import "../../snip.css";
+import { useHudTheme } from "../../lib/hudTheme";
 import { Choice } from "./SnipPicker";
-import { IconButton, SnipToolbar, sizeShortcut } from "./SnipToolbar";
+import {
+	engineLabels,
+	IconButton,
+	SnipToolbar,
+	sizeShortcut,
+	targetLanguages,
+} from "./SnipToolbar";
 import type { Tool, Transform } from "./snipDrawing";
+import {
+	hasBoxes,
+	inPlace,
+	renderTranslatedScreenshot,
+	type Translation,
+} from "./snipTranslateExport";
 import { type SharedInk, useSnipInk } from "./useSnipInk";
 export type Rect = { x: number; y: number; width: number; height: number };
 const edges = ["nw", "n", "ne", "e", "se", "s", "sw", "w"];
 const clamp = (v: number, min: number, max: number) => Math.max(min, Math.min(max, v));
 
 export { adjust } from "../../../electron/snipGeometry";
-
-const engineLabels: Record<Engine, string> = {
-	google: "Google 翻译",
-	fast: "极速翻译",
-	ai: "AI 精翻",
-};
 
 export function toolCursor(tool: Tool | null, width: number, color: string, crop: boolean) {
 	if (crop) return "crosshair";
@@ -46,7 +53,46 @@ export function toolCursor(tool: Tool | null, width: number, color: string, crop
 	return `url("data:image/svg+xml,${encodeURIComponent(svg)}") ${hotspot} ${hotspot}, crosshair`;
 }
 
-type Translation = { source: string; result: string; lines: OcrLine[]; results?: string[] };
+const toolbarSpace = 62;
+export function computeTranslationCardLayout(
+	rect: Rect,
+	bounds: Rect,
+	measuredHeight = 0,
+	external = false,
+) {
+	if (rect.width >= 260 && rect.height >= 96) return null;
+	const margin = external ? 0 : 12;
+	const available = Math.max(1, bounds.height - 2 * margin - (external ? 0 : toolbarSpace));
+	const width = Math.min(
+		Math.max(bounds.width - 24, 160),
+		Math.max(rect.width, 300),
+		Math.max(1, bounds.width - 2 * margin),
+	);
+	const minHeight = Math.min(Math.max(bounds.height - 120, 72), 120, available);
+	const maxHeight = Math.min(Math.max(bounds.height - 120, 120), 340, available);
+	const height = clamp(measuredHeight, minHeight, maxHeight);
+	const x = clamp(
+		rect.x + (rect.width - width) / 2,
+		bounds.x + margin,
+		bounds.x + bounds.width - margin - width,
+	);
+	const bottom = bounds.y + bounds.height - margin;
+	const above = !external && rect.y + height + toolbarSpace > bottom;
+	const y = clamp(
+		rect.y,
+		bounds.y + margin + (above ? toolbarSpace : 0),
+		bottom - height - (above || external ? 0 : toolbarSpace),
+	);
+	return {
+		x,
+		y,
+		width,
+		height,
+		minHeight,
+		maxHeight,
+		toolbarTop: above ? y - toolbarSpace : y + height + 10,
+	};
+}
 const boxStyle = (box: Rect) => ({
 	left: `${box.x * 100}%`,
 	top: `${box.y * 100}%`,
@@ -55,10 +101,6 @@ const boxStyle = (box: Rect) => ({
 });
 
 type Recognition = { text: string; lines: OcrLine[] };
-
-function hasBoxes(lines: OcrLine[]) {
-	return lines.length > 0 && lines.every(({ box }) => box && box.width > 0 && box.height > 0);
-}
 
 function LiveText({ lines, rect }: { lines: OcrLine[]; rect: Rect }) {
 	return (
@@ -92,17 +134,36 @@ function TranslatedText({
 	translation,
 	comparison,
 	rect,
+	bounds,
+	card,
+	measure,
 }: {
 	translation: Translation;
 	comparison: boolean;
 	rect: Rect;
+	bounds: Rect;
+	card: ReturnType<typeof computeTranslationCardLayout>;
+	measure: (height: number) => void;
 }) {
 	const { source, result, lines, results } = translation;
+	const floating = !!card;
+	const documentRef = useRef<HTMLDivElement>(null);
+	useLayoutEffect(() => {
+		if (!floating) return;
+		const node = documentRef.current;
+		if (!node) return;
+		const update = () => measure(node.offsetHeight);
+		update();
+		if (typeof ResizeObserver === "undefined") return;
+		const observer = new ResizeObserver(update);
+		observer.observe(node);
+		return () => observer.disconnect();
+	}, [measure, floating]);
 	if (!result && !comparison)
 		return hasBoxes(lines) ? <LiveText lines={lines} rect={rect} /> : null;
-	if (!comparison && results && hasBoxes(lines)) {
+	if (results && inPlace(rect, translation, comparison)) {
 		return (
-			<div className="snip-reader snip-live">
+			<div className="snip-reader snip-live snip-translated">
 				{lines.map(
 					({ box }, i) =>
 						box &&
@@ -114,8 +175,18 @@ function TranslatedText({
 								style={
 									{
 										...boxStyle(box),
-										"--room": (1 - box.x) * rect.width + "px",
-										"--height": Math.max(box.y + box.height, 1 - box.y) * rect.height + "px",
+										"--room":
+											Math.max(
+												(1 - box.x) * rect.width,
+												Math.min(
+													bounds.x + bounds.width - (rect.x + box.x * rect.width) - 12,
+													Math.max(rect.width, 280),
+												),
+											) + "px",
+										"--height":
+											(box.y > 0.5
+												? rect.y + (box.y + box.height) * rect.height - bounds.y
+												: bounds.y + bounds.height - rect.y - box.y * rect.height) + "px",
 										fontSize: clamp(box.height * rect.height * 0.8, 13, 24),
 									} as CSSProperties
 								}
@@ -128,7 +199,25 @@ function TranslatedText({
 		);
 	}
 	return (
-		<div className="snip-reader snip-document">
+		<div
+			ref={documentRef}
+			className="snip-reader snip-document"
+			style={
+				card
+					? {
+							inset: "auto",
+							left: card.x - rect.x,
+							top: card.y - rect.y,
+							width: card.width,
+							height: "auto",
+							minHeight: card.minHeight,
+							maxHeight: card.maxHeight,
+							overflowY: "auto",
+							padding: Math.min(14, card.maxHeight / 8),
+						}
+					: undefined
+			}
+		>
 			{comparison && results ? (
 				lines.map(({ text }, i) => (
 					<div className="snip-pair" key={i}>
@@ -194,6 +283,8 @@ export function SnipSelection({
 	};
 	pin?: { replace: (image: string) => void };
 }) {
+	const [hudTheme] = useHudTheme();
+	const [cardHeight, setCardHeight] = useState(0);
 	const ink = useSnipInk(r, b, !!pin, shared?.ink);
 	const { tool, select, color, width, fontSize, font, bold, italic, canUndo, canRedo } =
 		ink.controls;
@@ -208,6 +299,11 @@ export function SnipSelection({
 	const [comparison, setComparison] = useState(false);
 	const [translation, setTranslation] = useState<Translation | null>(null);
 	const [status, setStatus] = useState("");
+	useEffect(() => {
+		if (status !== "已复制图片" && status !== "已保存" && status !== "已复制") return;
+		const timer = window.setTimeout(() => setStatus(""), 1600);
+		return () => window.clearTimeout(timer);
+	}, [status]);
 	const request = useRef(0);
 	const busy = useRef(false);
 	const drag = useRef<{ edge: string; start: Rect; x: number; y: number } | null>(null);
@@ -255,6 +351,13 @@ export function SnipSelection({
 			if (request.current === id) busy.current = false;
 		}
 	}
+	function retranslate(choice?: Engine, target?: TargetLang) {
+		if (!translation?.source) return;
+		if (choice) setEngine(choice);
+		if (target) setLanguage(target);
+		busy.current = true;
+		void runBatch(translation.source, translation.lines, ++request.current, choice, target);
+	}
 	function back() {
 		request.current++;
 		busy.current = false;
@@ -269,6 +372,31 @@ export function SnipSelection({
 			select(null);
 			setToolbar(false);
 		} else cancel();
+	}
+	async function exportTranslationImage(action: "copy" | "save" | "pin") {
+		if (!translation?.result) return;
+		const id = request.current;
+		try {
+			const sourceCanvas = ink.getBaseCanvas();
+			if (!sourceCanvas) throw Error("图片尚未加载");
+			const image = renderTranslatedScreenshot({
+				sourceCanvas,
+				rect: r,
+				translation,
+				comparison,
+				theme: hudTheme,
+			});
+			const response = await window.electronAPI.snip({
+				action,
+				...(pin ? {} : shared ? { generation: shared.generation } : { rect: r }),
+				image,
+			});
+			if (!response.done || id !== request.current) return;
+			if (!pin) cancel();
+			else setStatus(action === "copy" ? "已复制图片" : "已保存");
+		} catch (error) {
+			if (id === request.current) setStatus(String(error));
+		}
 	}
 	function copyTranslation() {
 		copyText(translation?.result ?? "");
@@ -370,6 +498,9 @@ export function SnipSelection({
 		}
 	}
 	const translating = !!translation;
+	const external = !!pin && translating && b.height < 160;
+	const canTranslate = !!translation?.source;
+	const ready = !!translation?.result;
 	const reading = translating || !!ocr;
 	const cropping = !!crop;
 	const showTools =
@@ -379,7 +510,9 @@ export function SnipSelection({
 		void window.electronAPI.snip({
 			action: "pin-toolbar-state",
 			toolbarState: {
-				visible: showTools && !reading && !cropping,
+				visible: external || (showTools && !reading && !cropping),
+				translationReady: ready,
+				translationOptions: external && canTranslate ? { engine, language } : undefined,
 				tool,
 				color,
 				width,
@@ -396,6 +529,11 @@ export function SnipSelection({
 		});
 	}, [
 		pin,
+		external,
+		canTranslate,
+		engine,
+		language,
+		ready,
 		reading,
 		showTools,
 		tool,
@@ -416,8 +554,16 @@ export function SnipSelection({
 		if (!pin) return;
 		return window.electronAPI.onPinControl?.((control) => {
 			switch (control.action) {
+				case "engine":
+					retranslate(control.value);
+					break;
+				case "language":
+					retranslate(undefined, control.value);
+					break;
 				case "run":
-					void run(control.value);
+					if (translation && (control.value === "copy" || control.value === "save"))
+						void exportTranslationImage(control.value);
+					else void run(control.value);
 					break;
 				case "select":
 					select(control.value);
@@ -531,6 +677,10 @@ export function SnipSelection({
 		return () => window.removeEventListener("keydown", key, true);
 	});
 	const { x: left, y, width: viewWidth, height: viewHeight } = r;
+	const card =
+		translation && (comparison || translation.result) && !inPlace(r, translation, comparison)
+			? computeTranslationCardLayout(r, b, cardHeight, external)
+			: null;
 	const below = y + viewHeight + 10;
 	const toolbarHeight = Math.min(b.height, reading ? 52 : optionsHeight);
 	const preferredTop =
@@ -539,13 +689,15 @@ export function SnipSelection({
 			: y >= b.y + (toolbarHeight + 10)
 				? y - (toolbarHeight + 10)
 				: b.y + b.height - toolbarHeight;
-	const top = clamp(preferredTop, b.y, b.y + b.height - toolbarHeight);
-	const toolbarWidth = Math.min(b.width, reading ? (translation ? 560 : 270) : crop ? 102 : 790);
+	const top = external
+		? b.y
+		: (card?.toolbarTop ?? clamp(preferredTop, b.y, b.y + b.height - toolbarHeight));
+	const toolbarWidth = Math.min(b.width, reading ? (translation ? 760 : 270) : crop ? 102 : 790);
 	const preferredLeft = translation
 		? left + (viewWidth - toolbarWidth) / 2
 		: left + viewWidth - toolbarWidth;
 	const toolbarLeft = clamp(preferredLeft, b.x, b.x + b.width - toolbarWidth);
-	const inside = reading && top < y + viewHeight && top + toolbarHeight > y;
+	const inside = !external && !card && reading && top < y + viewHeight && top + toolbarHeight > y;
 	return (
 		<>
 			<div
@@ -658,7 +810,14 @@ export function SnipSelection({
 					{ink.layer}
 				</div>
 				{translation ? (
-					<TranslatedText translation={translation} comparison={comparison} rect={r} />
+					<TranslatedText
+						bounds={b}
+						card={card}
+						measure={setCardHeight}
+						translation={translation}
+						comparison={comparison}
+						rect={r}
+					/>
 				) : ocr ? (
 					hasBoxes(ocr.lines) ? (
 						<LiveText lines={ocr.lines} rect={r} />
@@ -715,12 +874,18 @@ export function SnipSelection({
 					<div
 						role="status"
 						className="absolute max-w-full rounded-lg bg-slate-900 p-2 text-xs text-white"
-						style={(!pin || reading) && top > b.y + 60 ? { bottom: "110%" } : { top: "110%" }}
+						style={
+							external
+								? { top: 0 }
+								: (!pin || reading) && top > b.y + 60
+									? { bottom: "110%" }
+									: { top: "110%" }
+						}
 					>
 						{status}
 					</div>
 				)}
-				{ownsToolbar && reading && (
+				{ownsToolbar && reading && !external && (
 					<div
 						className="snip-actions"
 						data-drop-up={translation && top + 220 > b.y + b.height ? "true" : undefined}
@@ -751,25 +916,8 @@ export function SnipSelection({
 										label="目标语言"
 										value={language}
 										disabled={!translation.source}
-										items={[
-											["zh-CN", "中文"],
-											["en", "English"],
-											["ja", "日本語"],
-											["ko", "한국어"],
-											["zh-TW", "繁體中文"],
-										]}
-										choose={(next) => {
-											if (!translation.source) return;
-											setLanguage(next);
-											busy.current = true;
-											void runBatch(
-												translation.source,
-												translation.lines,
-												++request.current,
-												undefined,
-												next,
-											);
-										}}
+										items={targetLanguages}
+										choose={(next) => retranslate(undefined, next)}
 									/>
 									{(["google", "fast", "ai"] as const).map((choice) => (
 										<button
@@ -777,16 +925,7 @@ export function SnipSelection({
 											type="button"
 											disabled={!translation.source}
 											aria-pressed={engine === choice}
-											onClick={() => {
-												busy.current = true;
-												setEngine(choice);
-												void runBatch(
-													translation.source,
-													translation.lines,
-													++request.current,
-													choice,
-												);
-											}}
+											onClick={() => retranslate(choice)}
 										>
 											{engineLabels[choice]}
 										</button>
@@ -801,6 +940,32 @@ export function SnipSelection({
 									<button type="button" disabled={!translation.result} onClick={copyTranslation}>
 										复制译文
 									</button>
+									<button
+										type="button"
+										aria-label="复制翻译截图"
+										disabled={!ready}
+										onClick={() => void exportTranslationImage("copy")}
+									>
+										复制图片
+									</button>
+									<button
+										type="button"
+										aria-label="保存翻译截图"
+										disabled={!ready}
+										onClick={() => void exportTranslationImage("save")}
+									>
+										保存图片
+									</button>
+									{!pin && (
+										<button
+											type="button"
+											aria-label="贴图翻译结果"
+											disabled={!ready}
+											onClick={() => void exportTranslationImage("pin")}
+										>
+											贴图
+										</button>
+									)}
 								</>
 							)
 						)}

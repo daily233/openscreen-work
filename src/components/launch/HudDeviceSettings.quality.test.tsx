@@ -78,6 +78,18 @@ function renderPanel(overrides: Partial<Parameters<typeof HudDeviceSettings>[0]>
 	return { onSelectCameraQuality };
 }
 
+it("selects a HUD appearance independently of the app icon", () => {
+	const onSelectHudTheme = vi.fn();
+	renderPanel({ hudTheme: "glass-dark", onSelectHudTheme });
+	const light = screen.getByTestId("hud-theme-glass-light");
+	const dark = screen.getByTestId("hud-theme-glass-dark");
+	expect(light.getAttribute("aria-checked")).toBe("false");
+	expect(dark.getAttribute("aria-checked")).toBe("true");
+	fireEvent.click(light);
+	fireEvent.click(dark);
+	expect(onSelectHudTheme.mock.calls).toEqual([["glass-light"], ["glass-dark"]]);
+});
+
 describe("HudDeviceSettings app icon", () => {
 	it.each(["glass", "classic"] as const)("shows %s as selected", (appIconStyle) => {
 		const onSelectAppIconStyle = vi.fn();

@@ -44,7 +44,35 @@ it("applies text styles and hides color swatches for mosaic and blur", () => {
 		/>
 	);
 	const { rerender, container } = render(toolbar);
+	const run = vi.fn();
+	rerender(<SnipToolbar {...toolbar.props} pin translation run={run} />);
+	expect((screen.getByLabelText("复制翻译截图") as HTMLButtonElement).disabled).toBe(true);
+	const sendControl = vi.fn();
+	rerender(
+		<SnipToolbar
+			{...toolbar.props}
+			pin
+			translation
+			translationReady
+			run={run}
+			translationOptions={{ engine: "fast", language: "zh-CN" }}
+			sendControl={sendControl}
+		/>,
+	);
+	fireEvent.change(screen.getByLabelText("目标语言"), { target: { value: "en" } });
+	fireEvent.change(screen.getByLabelText("翻译引擎"), { target: { value: "ai" } });
+	expect(sendControl.mock.calls).toEqual([
+		[{ action: "language", value: "en" }],
+		[{ action: "engine", value: "ai" }],
+	]);
+	fireEvent.click(screen.getByLabelText("复制翻译截图"));
+	fireEvent.click(screen.getByLabelText("保存翻译截图"));
+	expect(run.mock.calls).toEqual([["copy"], ["save"]]);
+	expect(screen.queryByLabelText("贴图翻译结果")).toBeNull();
+	rerender(toolbar);
 	const bar = screen.getByRole("toolbar");
+	expect(bar.querySelectorAll('[data-grouped="true"]')).toHaveLength(4);
+	expect(bar.querySelector('[data-primary="true"]')?.getAttribute("aria-label")).toBe("完成");
 	expect(bar.firstElementChild?.getAttribute("data-tool")).toBe("rectangle");
 	expect(bar.querySelector(".snip-color")).toBeNull();
 	fireEvent.click(screen.getByLabelText("字体"));

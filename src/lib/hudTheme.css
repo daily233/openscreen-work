@@ -1,0 +1,89 @@
+/* Shared by the HUD, source picker and independent screenshot renderers. */
+:root,
+[data-hud-theme="glass-light"] {
+	--hud-glass: linear-gradient(
+		180deg,
+		rgba(255, 255, 255, 0.8) 0%,
+		rgba(241, 248, 255, 0.66) 54%,
+		rgba(232, 244, 255, 0.74) 100%
+	);
+	--hud-filter: blur(28px) saturate(190%);
+	--hud-shadow:
+		inset 0 1.5px 0 rgba(255, 255, 255, 0.96), inset 0 0 0 1px #ffffffa8,
+		0 12px 32px -10px #1e293b52, 0 3px 9px #1e293b1c;
+	--hud-ink: #1e293b;
+	--hud-muted: #394b63;
+	--hud-accent: #1746a2;
+	--hud-line: #33415530;
+	--hud-wash: #33415510;
+	--hud-hover: #2563eb19;
+	--hud-card: #ffffff68;
+	--hud-input: #ffffffc9;
+	--hud-active: linear-gradient(120deg, #bae6fdcc, #c7d2feba);
+	--hud-primary: linear-gradient(135deg, #036fac, #4338ca);
+	--hud-scheme: light;
+	--hud-blue: #2563eb;
+	--hud-cyan: #0891b2;
+	--hud-green: #059669;
+	--hud-amber: #d97706;
+	--hud-purple: #7c3aed;
+	--hud-rose: #e11d48;
+}
+
+[data-hud-theme="glass-dark"] {
+	--hud-glass: linear-gradient(
+		180deg,
+		rgba(30, 41, 59, 0.78) 0%,
+		rgba(15, 23, 42, 0.72) 55%,
+		rgba(15, 23, 42, 0.82) 100%
+	);
+	--hud-filter: blur(28px) saturate(185%);
+	--hud-shadow:
+		inset 0 1.5px 0 rgba(255, 255, 255, 0.3), inset 0 0 0 1px #ffffff26, 0 14px 36px -10px #020617a8;
+	--hud-ink: #f1f5f9;
+	--hud-muted: #d1dbea;
+	--hud-accent: #bae6fd;
+	--hud-line: #ffffff30;
+	--hud-wash: #ffffff10;
+	--hud-hover: #7dd3fc26;
+	--hud-card: #ffffff0e;
+	--hud-input: #02061780;
+	--hud-active: linear-gradient(120deg, #0369a188, #4338ca66);
+	--hud-scheme: dark;
+	--hud-blue: #60a5fa;
+	--hud-cyan: #22d3ee;
+	--hud-green: #34d399;
+	--hud-amber: #fbbf24;
+	--hud-purple: #c084fc;
+	--hud-rose: #fb7185;
+}
+
+[data-hud-tint="blue"],
+.snip-icon[data-tint="blue"] {
+	--hud-tint: var(--hud-blue);
+}
+
+[data-hud-tint="cyan"],
+.snip-icon[data-tint="cyan"] {
+	--hud-tint: var(--hud-cyan);
+}
+
+[data-hud-tint="green"],
+.snip-icon[data-tint="green"] {
+	--hud-tint: var(--hud-green);
+}
+
+[data-hud-tint="amber"],
+.snip-icon[data-tint="amber"] {
+	--hud-tint: var(--hud-amber);
+}
+
+[data-hud-tint="purple"],
+.snip-icon[data-tint="purple"] {
+	--hud-tint: var(--hud-purple);
+}
+
+[data-hud-tint="rose"],
+.snip-icon[data-tint="rose"] {
+	--hud-tint: var(--hud-rose);
+}

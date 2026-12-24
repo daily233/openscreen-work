@@ -943,8 +943,16 @@ export function registerSnips(config: Preferences, main: () => BrowserWindow | n
 			return {};
 		const image = cmd.image ? decode(cmd.image) : await composite(current, r);
 		if (cmd.action === "pin") {
+			// A translated card can be much larger than the selection. Preserve the
+			// selection position for ordinary snips, including same-size ink edits.
+			const pixels = image.getSize();
+			const resized =
+				cmd.image &&
+				(pixels.width !== Math.round(r.width * current.scale) ||
+					pixels.height !== Math.round(r.height * current.scale));
+			const rect = resized ? cursorRect(pixels.width, pixels.height, true) : r;
 			await finish();
-			open("pin", { image, rect: r });
+			open("pin", { image, rect });
 			return { done: true };
 		}
 		const result = await output(overlay.win, image, cmd.action);

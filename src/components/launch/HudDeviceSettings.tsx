@@ -6,6 +6,7 @@ import type { CameraDevice } from "../../hooks/useCameraDevices";
 import { useCameraPreviewStream } from "../../hooks/useCameraPreviewStream";
 import type { MicrophoneDevice } from "../../hooks/useMicrophoneDevices";
 import { WEBCAM_QUALITY_IDS, type WebcamQualityId } from "../../hooks/webcamCaptureTarget";
+import type { HudTheme } from "../../lib/hudTheme";
 import type { RecordingAudioFormat } from "../../lib/recordingAudioFormat";
 import { CAPTURE_FRAME_RATES, type CaptureFps } from "../../lib/recordingFps";
 import { formatBytes } from "../../utils/formatBytes";
@@ -46,6 +47,9 @@ export interface HudDeviceSettingsLabels {
 	cameraQualityOptions: Record<WebcamQualityId, string>;
 	captureFps: string;
 	captureFpsOptions: Record<CaptureFps, string>;
+	hudTheme?: string;
+	hudThemeGlassLight?: string;
+	hudThemeGlassDark?: string;
 	appIcon?: string;
 	appIconGlass?: string;
 	appIconClassic?: string;
@@ -133,6 +137,8 @@ export const HudDeviceSettings = memo(function HudDeviceSettings({
 	onSelectCaptureFps,
 	recordingAudioFormat,
 	onSelectRecordingAudioFormat,
+	hudTheme,
+	onSelectHudTheme,
 	appIconStyle,
 	onSelectAppIconStyle,
 	skipSttVad,
@@ -142,6 +148,8 @@ export const HudDeviceSettings = memo(function HudDeviceSettings({
 	onClose,
 	panelRef,
 }: {
+	hudTheme?: HudTheme;
+	onSelectHudTheme?: (theme: HudTheme) => void;
 	cameraToggle?: React.ReactNode;
 	language?: React.ReactNode;
 	onOpenFolder?: () => void;
@@ -303,83 +311,8 @@ export const HudDeviceSettings = memo(function HudDeviceSettings({
 					</button>
 				</Tooltip>
 			</div>
-
-			<button
-				type="button"
-				className={`${styles.languageMenuItem} !justify-start gap-2`}
-				onClick={() => {
-					onClose();
-					void window.electronAPI.snip({ action: "settings" });
-				}}
-			>
-				<Scissors size={14} />
-				{labels.screenshot ?? "Screenshot Settings"}
-				<kbd className="ml-auto text-[10px] text-white/60">F1 / F3</kbd>
-			</button>
-			<button
-				type="button"
-				className={`${styles.languageMenuItem} !justify-start gap-2`}
-				title={folder}
-				disabled={choosingFolder}
-				onClick={() => void chooseFolder()}
-			>
-				<FolderOpen className="shrink-0" size={14} />
-				{labels.folder}
-			</button>
-			{folder && onOpenFolder && (
-				<button
-					type="button"
-					className="block w-full truncate px-3 pb-2 text-left text-xs text-emerald-200"
-					onClick={onOpenFolder}
-				>
-					{folder}
-				</button>
-			)}
-			{labels.update && (
-				<>
-					<button
-						type="button"
-						data-testid="hud-check-for-updates"
-						disabled={pending || busy}
-						className={`${styles.languageMenuItem} !justify-start gap-2`}
-						onClick={() => void updateAction()}
-					>
-						<RefreshCw size={14} className={busy ? "motion-safe:animate-spin" : undefined} />
-						{retry ? (status?.retry ?? labels.update) : labels.update}
-						{versionLabel && <span className={styles.hudModalVersion}>{versionLabel}</span>}
-					</button>
-					{statusLabel && (
-						<div className="px-[10px] pb-1 text-xs text-white/65" role={retry ? "alert" : "status"}>
-							<div className="flex justify-between gap-2">
-								<span>{statusLabel}</span>
-								{percent !== undefined && (
-									<span className="tabular-nums">{Math.floor(percent)}%</span>
-								)}
-							</div>
-							{showBar && (
-								<progress
-									aria-label={statusLabel}
-									title={
-										progress
-											? formatBytes(progress.transferred) + " / " + formatBytes(progress.total)
-											: undefined
-									}
-									className={styles.hudUpdateProgress}
-									max={100}
-									value={phase === "ready" ? 100 : percent}
-								/>
-							)}
-						</div>
-					)}
-				</>
-			)}
-			{error && (
-				<div role="alert" className={styles.hudModalHint}>
-					{error}
-				</div>
-			)}
 			<div className="flex flex-col">
-				<div className="order-2">
+				<div className={`order-2 ${styles.hudSettingsCard}`}>
 					{showMicrophone ? (
 						<>
 							<div className={styles.hudMenuSectionLabel}>{labels.microphone}</div>
@@ -398,7 +331,7 @@ export const HudDeviceSettings = memo(function HudDeviceSettings({
 											className={`${styles.languageMenuItem} ${isActive ? styles.languageMenuItemActive : ""}`}
 										>
 											<span className="truncate">{device.label}</span>
-											{isActive ? <Check size={14} className="text-white/85" /> : null}
+											{isActive ? <Check size={14} /> : null}
 										</button>
 									);
 								})
@@ -411,7 +344,7 @@ export const HudDeviceSettings = memo(function HudDeviceSettings({
 						</>
 					) : null}
 				</div>
-				<div className="order-1">
+				<div className={`order-1 ${styles.hudSettingsCard}`}>
 					{/* Recording-wide, not camera-wide: it sits above the camera section so it reads
 			    as a property of the take rather than of the webcam. */}
 					<div className={styles.hudMenuSectionLabel}>{labels.captureFps}</div>
@@ -429,7 +362,7 @@ export const HudDeviceSettings = memo(function HudDeviceSettings({
 									className={`${styles.languageMenuItem} ${isActive ? styles.languageMenuItemActive : ""}`}
 								>
 									<span className="truncate">{labels.captureFpsOptions[rate]}</span>
-									{isActive ? <Check size={11} className="text-white/85" /> : null}
+									{isActive ? <Check size={11} /> : null}
 								</button>
 							);
 						})}
@@ -491,6 +424,35 @@ export const HudDeviceSettings = memo(function HudDeviceSettings({
 							</div>
 						</>
 					)}
+					{onSelectHudTheme && (
+						<>
+							<div className={styles.hudMenuSectionLabel}>
+								{labels.hudTheme ?? "HUD appearance"}
+							</div>
+							<div className={styles.segments}>
+								<button
+									type="button"
+									role="menuitemradio"
+									aria-checked={hudTheme !== "glass-dark"}
+									data-testid="hud-theme-glass-light"
+									className={styles.languageMenuItem}
+									onClick={() => onSelectHudTheme("glass-light")}
+								>
+									{labels.hudThemeGlassLight ?? "Crystal Glass"}
+								</button>
+								<button
+									type="button"
+									role="menuitemradio"
+									aria-checked={hudTheme === "glass-dark"}
+									data-testid="hud-theme-glass-dark"
+									className={styles.languageMenuItem}
+									onClick={() => onSelectHudTheme("glass-dark")}
+								>
+									{labels.hudThemeGlassDark ?? "Obsidian Glass"}
+								</button>
+							</div>
+						</>
+					)}
 					{onSelectSkipSttVad && (
 						<>
 							<div className={styles.hudMenuSectionLabel}>
@@ -526,73 +488,73 @@ export const HudDeviceSettings = memo(function HudDeviceSettings({
 					{language && <div className="mt-2 flex items-center justify-between">{language}</div>}
 				</div>
 			</div>
-
-			<div className="flex items-center justify-between">
-				<div className={styles.hudMenuSectionLabel}>{labels.camera}</div>
-				{cameraToggle}
-			</div>
-			{cameraLoading ? (
-				<div className={styles.hudModalEmpty}>{labels.searching}</div>
-			) : cameraError ? (
-				<div className={styles.hudModalEmpty}>{labels.cameraUnavailable}</div>
-			) : cameraDevices.length === 0 ? (
-				<div className={styles.hudModalEmpty}>{labels.noCameras}</div>
-			) : (
-				cameraDevices.map((device) => {
-					const isActive = device.deviceId === activeCameraId;
-					return (
-						<button
-							key={device.deviceId}
-							type="button"
-							role="menuitemradio"
-							aria-checked={isActive}
-							onClick={() => onSelectCamera(device)}
-							className={`${styles.languageMenuItem} ${isActive ? styles.languageMenuItemActive : ""}`}
-						>
-							<span className="truncate">{device.label}</span>
-							{isActive ? <Check size={14} className="text-white/85" /> : null}
-						</button>
-					);
-				})
-			)}
-			{hasCamera ? (
-				<>
-					{/* Below the device list, because it qualifies the camera picked
+			<div className={styles.hudSettingsCard}>
+				<div className="flex items-center justify-between">
+					<div className={styles.hudMenuSectionLabel}>{labels.camera}</div>
+					{cameraToggle}
+				</div>
+				{cameraLoading ? (
+					<div className={styles.hudModalEmpty}>{labels.searching}</div>
+				) : cameraError ? (
+					<div className={styles.hudModalEmpty}>{labels.cameraUnavailable}</div>
+				) : cameraDevices.length === 0 ? (
+					<div className={styles.hudModalEmpty}>{labels.noCameras}</div>
+				) : (
+					cameraDevices.map((device) => {
+						const isActive = device.deviceId === activeCameraId;
+						return (
+							<button
+								key={device.deviceId}
+								type="button"
+								role="menuitemradio"
+								aria-checked={isActive}
+								onClick={() => onSelectCamera(device)}
+								className={`${styles.languageMenuItem} ${isActive ? styles.languageMenuItemActive : ""}`}
+							>
+								<span className="truncate">{device.label}</span>
+								{isActive ? <Check size={14} /> : null}
+							</button>
+						);
+					})
+				)}
+				{hasCamera ? (
+					<>
+						{/* Below the device list, because it qualifies the camera picked
 					    above. Hidden with no camera present -- a resolution control
 					    over "No camera found" cannot do anything. */}
-					<div className={styles.hudModalMeterRow}>
-						<span className={styles.hudModalMeterLabel}>{labels.cameraQuality}</span>
-					</div>
-					<div className={styles.segments}>
-						{WEBCAM_QUALITY_IDS.map((quality) => {
-							const isActive = quality === cameraQuality;
-							return (
-								<button
-									key={quality}
-									type="button"
-									role="menuitemradio"
-									aria-checked={isActive}
-									data-testid={`camera-quality-${quality}`}
-									onClick={() => onSelectCameraQuality(quality)}
-									className={`${styles.languageMenuItem} ${isActive ? styles.languageMenuItemActive : ""}`}
-								>
-									<span className="truncate">{labels.cameraQualityOptions[quality]}</span>
-									{isActive ? <Check size={11} className="text-white/85" /> : null}
-								</button>
-							);
-						})}
-					</div>
-					<div className={styles.hudModalMeterRow}>
-						<span className={styles.hudModalMeterLabel}>{labels.preview}</span>
-					</div>
-					<CameraPreview
-						stream={stream}
-						error={previewError}
-						unavailableLabel={labels.previewUnavailable}
-					/>
-				</>
-			) : null}
-
+						<div className={styles.hudModalMeterRow}>
+							<span className={styles.hudModalMeterLabel}>{labels.cameraQuality}</span>
+						</div>
+						<div className={styles.segments}>
+							{WEBCAM_QUALITY_IDS.map((quality) => {
+								const isActive = quality === cameraQuality;
+								return (
+									<button
+										key={quality}
+										type="button"
+										role="menuitemradio"
+										aria-checked={isActive}
+										data-testid={`camera-quality-${quality}`}
+										onClick={() => onSelectCameraQuality(quality)}
+										className={`${styles.languageMenuItem} ${isActive ? styles.languageMenuItemActive : ""}`}
+									>
+										<span className="truncate">{labels.cameraQualityOptions[quality]}</span>
+										{isActive ? <Check size={11} /> : null}
+									</button>
+								);
+							})}
+						</div>
+						<div className={styles.hudModalMeterRow}>
+							<span className={styles.hudModalMeterLabel}>{labels.preview}</span>
+						</div>
+						<CameraPreview
+							stream={stream}
+							error={previewError}
+							unavailableLabel={labels.previewUnavailable}
+						/>
+					</>
+				) : null}
+			</div>
 			{versionLabel && !labels.update ? (
 				<>
 					<div className={styles.hudMenuSectionLabel}>{labels.about}</div>
@@ -601,6 +563,78 @@ export const HudDeviceSettings = memo(function HudDeviceSettings({
 					</div>
 				</>
 			) : null}
+			<div className={styles.actionGrid}>
+				<button
+					type="button"
+					className={styles.languageMenuItem}
+					onClick={() => {
+						onClose();
+						void window.electronAPI.snip({ action: "settings" });
+					}}
+				>
+					<Scissors size={14} />
+					{labels.screenshot ?? "Screenshot Settings"}
+					<kbd className="text-[10px]">F1 / F3</kbd>
+				</button>
+				<button
+					type="button"
+					className={styles.languageMenuItem}
+					title={folder}
+					disabled={choosingFolder}
+					onClick={() => void chooseFolder()}
+				>
+					<FolderOpen className="shrink-0" size={14} />
+					{labels.folder}
+				</button>
+				{labels.update && (
+					<button
+						type="button"
+						data-testid="hud-check-for-updates"
+						disabled={pending || busy}
+						className={styles.languageMenuItem}
+						onClick={() => void updateAction()}
+					>
+						<RefreshCw size={14} className={busy ? "motion-safe:animate-spin" : undefined} />
+						{retry ? (status?.retry ?? labels.update) : labels.update}
+						{versionLabel && <span className={styles.hudModalVersion}>{versionLabel}</span>}
+					</button>
+				)}
+			</div>
+			{folder && onOpenFolder && (
+				<button
+					type="button"
+					className="block w-full truncate px-3 pb-2 text-left text-xs text-[color:var(--hud-accent)]"
+					onClick={onOpenFolder}
+				>
+					{folder}
+				</button>
+			)}
+			{labels.update && statusLabel && (
+				<div className="px-[10px] pb-1 text-xs" role={retry ? "alert" : "status"}>
+					<div className="flex justify-between gap-2">
+						<span>{statusLabel}</span>
+						{percent !== undefined && <span className="tabular-nums">{Math.floor(percent)}%</span>}
+					</div>
+					{showBar && (
+						<progress
+							aria-label={statusLabel}
+							title={
+								progress
+									? formatBytes(progress.transferred) + " / " + formatBytes(progress.total)
+									: undefined
+							}
+							className={styles.hudUpdateProgress}
+							max={100}
+							value={phase === "ready" ? 100 : percent}
+						/>
+					)}
+				</div>
+			)}
+			{error && (
+				<div role="alert" className={styles.hudModalHint}>
+					{error}
+				</div>
+			)}
 		</div>
 	);
 });
