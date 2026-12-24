@@ -59,7 +59,10 @@ vi.mock("./modelManager", () => ({
 }));
 
 vi.mock("./gpuDetector", () => ({
-	detectGpuBackend: vi.fn(async () => ({ backend: "whispercpp-cpu", reason: "fake → cpu" })),
+	detectGpuBackend: vi.fn(async () => ({
+		backend: "whispercpp-cpu",
+		reason: "fake → cpu",
+	})),
 	binaryNameForBackend: () => "whisper-stt-server",
 	candidateBinaryPaths: () => [] as string[],
 	resolveBinaryPath: vi.fn(async () => ({
@@ -78,7 +81,10 @@ describe("SttManager", () => {
 		fakeWhisperServer.transcribe.mockClear();
 		fakeWhisperServer.stop.mockClear();
 		fakeWhisperServer.shutdown.mockClear();
-		fakeWhisperServer.start.mockResolvedValue({ port: 9000, backend: "whispercpp-cpu" });
+		fakeWhisperServer.start.mockResolvedValue({
+			port: 9000,
+			backend: "whispercpp-cpu",
+		});
 		fakeWhisperServer.transcribe.mockResolvedValue({
 			segments: [{ text: "hello", startSec: 0, endSec: 0.5 }],
 			wordSegments: [{ word: "hello", startSec: 0, endSec: 0.5 }],
@@ -100,30 +106,32 @@ describe("SttManager", () => {
 		warnSpy.mockRestore();
 	});
 
-	it("persists hotwords without cancelling or restarting the server", async () => {
+	it("forwards explicit context without restarting the server", async () => {
 		const mgr = new SttManager();
 		await mgr.init();
 		const cancel = vi.spyOn(mgr, "cancel");
-		const hotwords = "  阿克，阿克; GPU\nStudio；Codex";
-		await mgr.setSettings({ hotwords });
-		expect(new SttManager().getSettings()).toEqual({ skipVad: false, hotwords });
-		await mgr.transcribe({ samples: new Float32Array(16000), language: "en", prompt: "Guide" });
-		expect(fakeWhisperServer.transcribe.mock.calls[0][0].prompt).toBe(
-			"常用词：阿克、GPU、Studio、Codex\nGuide",
-		);
+		await mgr.transcribe({
+			samples: new Float32Array(16000),
+			language: "en",
+			prompt: "Guide",
+		});
+		expect(fakeWhisperServer.transcribe.mock.calls[0][0].prompt).toBe("Guide");
 		expect(cancel).not.toHaveBeenCalled();
 		expect(fakeWhisperServer.stop).not.toHaveBeenCalled();
 		expect(fakeWhisperServer.start).toHaveBeenCalledTimes(1);
 	});
 
 	it("bounds multilingual prompts and preserves explicit context", () => {
-		expect(buildSttPrompt({ language: "ZH-cn", hotwords: "A,A", requestPrompt: " B " })).toBe(
-			buildSttPrompt({}) + "\n常用词：A\nB",
+		expect(buildSttPrompt({ language: "ZH-cn", requestPrompt: " B " })).toBe(
+			buildSttPrompt({}) + "\nB",
 		);
 		const prompt =
-			buildSttPrompt({ language: "auto", hotwords: "𠀀".repeat(300), requestPrompt: "End" }) ?? "";
+			buildSttPrompt({
+				language: "auto",
+				requestPrompt: "End" + "𠀀".repeat(300),
+			}) ?? "";
 		expect(Buffer.byteLength(prompt)).toBeLessThanOrEqual(220);
-		expect(prompt.endsWith("\nEnd")).toBe(true);
+		expect(prompt.startsWith(buildSttPrompt({}) + "\nEnd")).toBe(true);
 		expect(prompt).not.toContain("�");
 	});
 
@@ -132,7 +140,9 @@ describe("SttManager", () => {
 		const samples = new Float32Array(16000);
 		await mgr.transcribe({ samples });
 		expect(fakeWhisperServer.start).toHaveBeenCalledWith(
-			expect.objectContaining({ vadModelPath: expect.stringContaining("silero.bin") }),
+			expect.objectContaining({
+				vadModelPath: expect.stringContaining("silero.bin"),
+			}),
 		);
 
 		await mgr.setSettings({ skipVad: true });
@@ -150,7 +160,9 @@ describe("SttManager", () => {
 		await mgr.setSettings({ skipVad: false });
 		await mgr.init();
 		expect(fakeWhisperServer.start).toHaveBeenLastCalledWith(
-			expect.objectContaining({ vadModelPath: expect.stringContaining("silero.bin") }),
+			expect.objectContaining({
+				vadModelPath: expect.stringContaining("silero.bin"),
+			}),
 		);
 	});
 
@@ -178,7 +190,10 @@ describe("SttManager", () => {
 			wordSegments: [],
 			detectedLanguage: "zh",
 		});
-		await new SttManager().transcribe({ samples: new Float32Array(200 * 16000), language: "auto" });
+		await new SttManager().transcribe({
+			samples: new Float32Array(200 * 16000),
+			language: "auto",
+		});
 		const calls = fakeWhisperServer.transcribe.mock.calls;
 		expect(calls[0][0].prompt).toBe(buildSttPrompt({}));
 		expect(calls[1][0]).toMatchObject({
@@ -190,7 +205,10 @@ describe("SttManager", () => {
 
 	it("reports a missing helper before downloading models and allows a retry", async () => {
 		vi.mocked(ensureModels).mockClear();
-		vi.mocked(resolveBinaryPath).mockResolvedValueOnce({ path: null, backend: "whispercpp-cpu" });
+		vi.mocked(resolveBinaryPath).mockResolvedValueOnce({
+			path: null,
+			backend: "whispercpp-cpu",
+		});
 		const mgr = new SttManager();
 
 		await expect(mgr.init()).rejects.toThrow("whisper-stt-server binary not found");
@@ -407,7 +425,10 @@ describe("SttManager", () => {
 		mockTimedChunks();
 		const mgr = new SttManager();
 		await mgr.init({ modelsBaseDir: "/tmp/fake-stt-models" });
-		await mgr.transcribe({ samples: new Float32Array(200 * 16000), language: "en" });
+		await mgr.transcribe({
+			samples: new Float32Array(200 * 16000),
+			language: "en",
+		});
 
 		const cpuWarnings = warnSpy.mock.calls
 			.map(([line]) => String(line))
@@ -425,7 +446,9 @@ describe("SttManager", () => {
 		});
 		const mgr = new SttManager();
 		await mgr.init({ modelsBaseDir: "/tmp/fake-stt-models" });
-		const result = await mgr.transcribe({ samples: new Float32Array(200 * 16000) });
+		const result = await mgr.transcribe({
+			samples: new Float32Array(200 * 16000),
+		});
 
 		expect(result.backend).toBe("whispercpp-vulkan");
 		expect(warnSpy.mock.calls.some(([line]) => String(line).includes("running on CPU"))).toBe(
@@ -451,7 +474,10 @@ describe("SttManager", () => {
 	it("hands the names and terms to every chunk, not only the first", async () => {
 		const mgr = new SttManager();
 		await mgr.init({ modelsBaseDir: "/tmp/fake-stt-models" });
-		await mgr.transcribe({ samples: new Float32Array(200 * 16000), prompt: "OpenScreen, Vulkan" });
+		await mgr.transcribe({
+			samples: new Float32Array(200 * 16000),
+			prompt: "OpenScreen, Vulkan",
+		});
 		const prompts = fakeWhisperServer.transcribe.mock.calls.map(([req]) => req.prompt);
 		expect(prompts.length).toBeGreaterThan(1);
 		expect(prompts.every((p) => p?.endsWith("OpenScreen, Vulkan"))).toBe(true);
@@ -466,7 +492,10 @@ describe("SttManager", () => {
 		});
 		const mgr = new SttManager();
 		await mgr.init({ modelsBaseDir: "/tmp/fake-stt-models" });
-		const result = await mgr.transcribe({ samples: new Float32Array(16000), language: "en" });
+		const result = await mgr.transcribe({
+			samples: new Float32Array(16000),
+			language: "en",
+		});
 		expect(result.segments).toHaveLength(1);
 		// start() again on the retry — the usual cause is a dead helper.
 		expect(fakeWhisperServer.start.mock.calls.length).toBeGreaterThan(1);
@@ -608,8 +637,12 @@ describe("SttManager", () => {
 
 		const fetcher = mocked.mock.calls[0]?.[0].fetcher;
 		expect(fetcher).toBeDefined();
-		await fetcher?.(new URL("https://huggingface.co/model.bin"), { method: "GET" });
-		expect(netFetch).toHaveBeenCalledWith("https://huggingface.co/model.bin", { method: "GET" });
+		await fetcher?.(new URL("https://huggingface.co/model.bin"), {
+			method: "GET",
+		});
+		expect(netFetch).toHaveBeenCalledWith("https://huggingface.co/model.bin", {
+			method: "GET",
+		});
 	});
 
 	describe("word aligner", () => {
@@ -661,7 +694,10 @@ describe("SttManager", () => {
 			land("/fake/fr.gguf");
 			await new Promise((resolve) => setTimeout(resolve, 0));
 			asked.length = 0;
-			await mgr.transcribe({ samples: new Float32Array(16_000), language: "fr" });
+			await mgr.transcribe({
+				samples: new Float32Array(16_000),
+				language: "fr",
+			});
 			expect(asked).toEqual(["/fake/fr.gguf"]);
 			expect(ensure).toHaveBeenCalledOnce();
 		});
@@ -713,7 +749,10 @@ describe("SttManager", () => {
 			const asked = recordAligner();
 			const mgr = new SttManager();
 			await mgr.init({ modelsBaseDir: "/tmp/fake-stt-models" });
-			await mgr.transcribe({ samples: new Float32Array(16_000), language: "fr" });
+			await mgr.transcribe({
+				samples: new Float32Array(16_000),
+				language: "fr",
+			});
 			expect(asked).toEqual([null]);
 			expect(ensure).not.toHaveBeenCalled();
 		});

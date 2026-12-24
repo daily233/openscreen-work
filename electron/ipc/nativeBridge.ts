@@ -1,6 +1,7 @@
 import { BrowserWindow, ipcMain, shell } from "electron";
 import type { AiEditionChatEvent } from "../../src/native/contracts";
 import {
+	AI_EDITION_PROOFREAD_PROGRESS_CHANNEL,
 	NATIVE_BRIDGE_CHANNEL,
 	NATIVE_BRIDGE_VERSION,
 	type NativeBridgeErrorCode,
@@ -241,6 +242,10 @@ export function registerNativeBridgeHandlers(context: NativeBridgeContext) {
 		getCursorCapabilities: () => cursorService.getCapabilities(),
 	});
 	const compositorViewService = new CompositorViewService();
+	const proofreadRuns = new Map<
+		string,
+		{ sender: Electron.WebContents; controller: AbortController }
+	>();
 	const aiEditionService = new AiEditionService({
 		documents: context.getAiEditionDocuments(),
 		deleteChatHistory: deleteProjectChat,
@@ -687,7 +692,9 @@ export function registerNativeBridgeHandlers(context: NativeBridgeContext) {
 								return createErrorResponse(requestId, "INVALID_REQUEST", "Invalid chat message.");
 							}
 							const documentProjectId = (
-								request.payload.document as { project?: { id?: unknown } } | null
+								request.payload.document as {
+									project?: { id?: unknown };
+								} | null
 							)?.project?.id;
 							if (documentProjectId !== undefined && documentProjectId !== projectId) {
 								return createErrorResponse(
@@ -806,11 +813,43 @@ export function registerNativeBridgeHandlers(context: NativeBridgeContext) {
 									request.payload.sessionId,
 								),
 							);
-						case "transcript.proofread":
-							return createSuccessResponse(
-								requestId,
-								await aiEditionService.transcriptProofread(request.payload),
-							);
+						case "transcript.proofreadCancel": {
+							const run = proofreadRuns.get(request.payload.runId);
+							const accepted =
+								run !== undefined && run.sender === event.sender && !run.controller.signal.aborted;
+							if (accepted) run.controller.abort();
+							return createSuccessResponse(requestId, { accepted });
+						}
+						case "transcript.proofread": {
+							const { runId } = request.payload;
+							if (typeof runId !== "string" || !runId.trim())
+								return createSuccessResponse(
+									requestId,
+									await aiEditionService.transcriptProofread(request.payload),
+								);
+							if (proofreadRuns.has(runId)) throw new Error("Duplicate proofread run ID.");
+							const sender = event.sender;
+							const controller = new AbortController();
+							const abort = () => controller.abort();
+							proofreadRuns.set(runId, { sender, controller });
+							sender.once("destroyed", abort);
+							try {
+								const result = await aiEditionService.transcriptProofread(request.payload, {
+									signal: controller.signal,
+									onProgress: (progress) => {
+										if (!controller.signal.aborted && !sender.isDestroyed())
+											sender.send(AI_EDITION_PROOFREAD_PROGRESS_CHANNEL, {
+												runId,
+												...progress,
+											});
+									},
+								});
+								return createSuccessResponse(requestId, result);
+							} finally {
+								sender.removeListener("destroyed", abort);
+								proofreadRuns.delete(runId);
+							}
+						}
 						case "captions.translate":
 							return createSuccessResponse(
 								requestId,

@@ -1,4 +1,9 @@
 import { HumanMessage, SystemMessage } from "@langchain/core/messages";
+import type {
+	AiEditionTokenUsage,
+	AiEditionTranscriptProofreadProgress,
+	AiEditionTranscriptProofreadResult,
+} from "../../src/native/contracts";
 import { parseTranslationReply } from "./caption-translate";
 import { createOpenScreenChatModel, messageContentToText } from "./deep-agent/chat-model";
 
@@ -9,7 +14,7 @@ export interface TranscriptProofreadSegment {
 export interface TranscriptProofreadOptions {
 	segments: TranscriptProofreadSegment[];
 	sourceLanguage?: string;
-	hotwords?: string;
+	onProgress?: (progress: Omit<AiEditionTranscriptProofreadProgress, "runId">) => void;
 	provider: string;
 	model: string;
 	apiKey: string;
@@ -18,10 +23,34 @@ export interface TranscriptProofreadOptions {
 	batchSize?: number;
 	signal?: AbortSignal;
 }
-export interface TranscriptProofreadResult {
-	success: boolean;
-	segments: Record<string, string>;
-	error?: string;
+export type TranscriptProofreadResult = AiEditionTranscriptProofreadResult;
+
+function fields(value: unknown): Record<string, unknown> {
+	return value && typeof value === "object" ? (value as Record<string, unknown>) : {};
+}
+function numeric(...values: unknown[]) {
+	return values.find(
+		(value): value is number => typeof value === "number" && Number.isFinite(value) && value >= 0,
+	);
+}
+export function extractTokenUsage(reply: unknown): AiEditionTokenUsage | undefined {
+	const message = fields(reply);
+	const metadata = fields(message.response_metadata);
+	for (const candidate of [message.usage_metadata, metadata.tokenUsage, metadata.usage]) {
+		const data = fields(candidate);
+		const input = numeric(data.input_tokens, data.promptTokens, data.prompt_tokens);
+		const output = numeric(data.output_tokens, data.completionTokens, data.completion_tokens);
+		const total = numeric(data.total_tokens, data.totalTokens);
+		if (input === undefined && output === undefined && total === undefined) continue;
+		const inputTokens = input ?? 0;
+		const outputTokens = output ?? 0;
+		return {
+			inputTokens,
+			outputTokens,
+			totalTokens: total ?? inputTokens + outputTokens,
+		};
+	}
+	return undefined;
 }
 
 // Both tasks use the same fenced or bare JSON segment array.
@@ -41,11 +70,32 @@ export async function proofreadTranscriptSegments(
 ): Promise<TranscriptProofreadResult> {
 	const segments = options.segments.filter((s) => s.text.trim());
 	const out: Record<string, string> = Object.create(null);
-	if (!segments.length) return { success: true, segments: out };
-	const { provider, model, apiKey, baseUrl, reasoningEffort, signal, hotwords, sourceLanguage } =
+	const { provider, model, apiKey, baseUrl, reasoningEffort, signal, onProgress, sourceLanguage } =
 		options;
-	const size = Math.max(1, Math.floor(options.batchSize ?? 40) || 40);
+	const size = Math.max(1, Math.floor(options.batchSize ?? 20) || 20);
+	const totalSegments = segments.length;
+	const totalBatches = Math.ceil(totalSegments / size);
+	let usage: AiEditionTokenUsage | undefined;
+	const reported = () => (usage ? { usage } : {});
+	const cancelled = () => ({
+		success: false,
+		cancelled: true,
+		segments: out,
+		...reported(),
+		error: "Proofreading cancelled.",
+	});
+	const report = (completedSegments: number) =>
+		onProgress?.({
+			completedBatches: Math.ceil(completedSegments / size),
+			totalBatches,
+			completedSegments,
+			totalSegments,
+			...reported(),
+		});
 	try {
+		report(0);
+		if (signal?.aborted) return cancelled();
+		if (!segments.length) return { success: true, segments: out };
 		const chat = await createOpenScreenChatModel({
 			provider,
 			model,
@@ -54,14 +104,10 @@ export async function proofreadTranscriptSegments(
 			reasoningEffort,
 		});
 		for (let i = 0; i < segments.length; i += size) {
-			if (signal?.aborted) throw new Error("Proofreading cancelled.");
+			if (signal?.aborted) return cancelled();
 			const batch = segments.slice(i, i + size);
 			const prompt = [
 				sourceLanguage && sourceLanguage !== "auto" ? "Source language: " + sourceLanguage : "",
-				hotwords?.trim()
-					? "High-priority domain terms, song titles and proper nouns: " +
-						JSON.stringify(hotwords.trim())
-					: "",
 				JSON.stringify(batch.map(({ id, text }) => ({ id, text }))),
 			]
 				.filter(Boolean)
@@ -70,6 +116,14 @@ export async function proofreadTranscriptSegments(
 				[new SystemMessage(SYSTEM_PROMPT), new HumanMessage(prompt)],
 				{ signal },
 			);
+			const tokens = extractTokenUsage(reply);
+			if (tokens)
+				usage = {
+					inputTokens: (usage?.inputTokens ?? 0) + tokens.inputTokens,
+					outputTokens: (usage?.outputTokens ?? 0) + tokens.outputTokens,
+					totalTokens: (usage?.totalTokens ?? 0) + tokens.totalTokens,
+				};
+			if (signal?.aborted) return cancelled();
 			const parsed = parseProofreadReply(messageContentToText(reply.content));
 			let matched = false;
 			for (const { id } of batch) {
@@ -78,12 +132,15 @@ export async function proofreadTranscriptSegments(
 				matched = true;
 			}
 			if (!matched) throw new Error("No valid proofread segments in the model reply.");
+			report(i + batch.length);
 		}
-		return { success: true, segments: out };
+		return signal?.aborted ? cancelled() : { success: true, segments: out, ...reported() };
 	} catch (error) {
+		if (signal?.aborted || fields(error).name === "AbortError") return cancelled();
 		return {
 			success: false,
 			segments: out,
+			...reported(),
 			error: error instanceof Error ? error.message : String(error),
 		};
 	}

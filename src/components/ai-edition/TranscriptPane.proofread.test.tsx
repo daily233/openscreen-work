@@ -1,15 +1,25 @@
 // @vitest-environment jsdom
 import "@testing-library/jest-dom";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 
 import { afterEach, expect, it, vi } from "vitest";
 import { I18nProvider } from "@/contexts/I18nContext";
 import type { AxcutAsset, AxcutClip, AxcutTranscript } from "@/lib/ai-edition/schema";
+import { resetTranscriptProofreadStore } from "@/lib/ai-edition/store/transcriptProofreadStore";
+import type {
+	AiEditionTranscriptProofreadProgress,
+	AiEditionTranscriptProofreadResult,
+} from "@/native/contracts";
 import { TranscriptPane } from "./RightPanes";
 
 vi.mock("@/native", () => ({ nativeBridgeClient: { aiEdition: {} } }));
 const transcriptProofread = vi.hoisted(() => vi.fn());
-vi.mock("@/native/client", () => ({ nativeBridgeClient: { aiEdition: { transcriptProofread } } }));
+const transcriptProofreadCancel = vi.hoisted(() => vi.fn());
+vi.mock("@/native/client", () => ({
+	nativeBridgeClient: {
+		aiEdition: { transcriptProofread, transcriptProofreadCancel },
+	},
+}));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
 const ASSET: AxcutAsset = {
@@ -35,14 +45,14 @@ const CLIPS: AxcutClip[] = [
 	},
 ];
 
-function mount() {
+function mount(firstWord = "简") {
 	const onSeek = vi.fn(),
 		onCorrectWords = vi.fn(),
 		onRevertAll = vi.fn();
 	const transcript: AxcutTranscript = {
 		assetId: "asset_1",
 		language: "zh",
-		words: ["简", "易", "简", "易"].map((text, i) => ({
+		words: [firstWord, "易", "简", "易"].map((text, i) => ({
 			text,
 			id: String(i),
 			segmentId: "s",
@@ -77,6 +87,7 @@ function mount() {
 				onTrimTimelineSpan={vi.fn()}
 				onRemoveTrimRanges={vi.fn()}
 				onTranscribe={vi.fn()}
+				onRetranscribe={vi.fn()}
 				canTranscribe
 				isTranscribing={false}
 				onSetWordText={vi.fn()}
@@ -89,11 +100,13 @@ function mount() {
 }
 afterEach(() => {
 	cleanup();
+	resetTranscriptProofreadStore();
+	vi.clearAllMocks();
 	vi.unstubAllGlobals();
 });
 it("seeks in timeline time, cancels a draft and commits the next sentence once", () => {
 	const { onSeek, onCorrectWords } = mount();
-	fireEvent.click(screen.getByText("Proofread sentences"));
+	fireEvent.click(screen.getByRole("button", { name: "Proofread sentences" }));
 	fireEvent.click(screen.getByText("00:12"));
 	expect(onSeek).toHaveBeenCalledWith(12);
 	const box = screen.getByDisplayValue("简易简易");
@@ -114,28 +127,135 @@ it("seeks in timeline time, cancels a draft and commits the next sentence once",
 });
 it("navigates matches and submits all replacements together", () => {
 	const { onSeek, onCorrectWords, onRevertAll } = mount();
-	fireEvent.keyDown(screen.getByText("Edit words"), { ctrlKey: true, key: "f" });
-	fireEvent.change(screen.getByPlaceholderText("Find"), { target: { value: "简易" } });
+	fireEvent.keyDown(screen.getByRole("button", { name: "Edit words" }), {
+		ctrlKey: true,
+		key: "f",
+	});
+	fireEvent.change(screen.getByPlaceholderText("Find"), {
+		target: { value: "简易" },
+	});
 	fireEvent.click(screen.getByLabelText("Next match"));
 	expect(onSeek).toHaveBeenCalledWith(14);
-	fireEvent.change(screen.getByPlaceholderText("Replace with"), { target: { value: "剪辑" } });
+	fireEvent.change(screen.getByPlaceholderText("Replace with"), {
+		target: { value: "剪辑" },
+	});
 	fireEvent.click(screen.getByText("Replace all"));
 	expect(onCorrectWords).toHaveBeenCalledTimes(1);
 	expect(onCorrectWords.mock.calls[0][0]).toHaveLength(4);
 	fireEvent.click(screen.getByText("Revert all"));
 	expect(onRevertAll).toHaveBeenCalledWith(["asset_1"]);
 });
-it("saves only the hotwords patch on blur", async () => {
-	const setSettings = vi.fn().mockResolvedValue({});
+it("shows accessible icon controls without hotwords", () => {
+	mount();
+	for (const name of [
+		"AI proofread",
+		"Re-transcribe",
+		"Captions",
+		"Edit words",
+		"Proofread sentences",
+	]) {
+		const button = screen.getByRole("button", { name });
+		expect(button).not.toHaveAttribute("title");
+		expect(button.textContent).toBe("");
+	}
+	expect(screen.queryByText(/hotwords/i)).toBeNull();
+	expect(screen.queryByLabelText(/hotwords/i)).toBeNull();
+});
+
+function pendingRun() {
+	let finish!: (result: AiEditionTranscriptProofreadResult) => void;
+	transcriptProofread.mockReturnValueOnce(
+		new Promise<AiEditionTranscriptProofreadResult>((resolve) => {
+			finish = resolve;
+		}),
+	);
+	mount();
+	fireEvent.click(screen.getByRole("button", { name: "Proofread sentences" }));
+	fireEvent.click(screen.getByRole("button", { name: "AI proofread" }));
+	const input = transcriptProofread.mock.calls[0][0];
+	expect(input).not.toHaveProperty("hotwords");
+	return { finish, runId: input.runId };
+}
+const usage = { inputTokens: 10, outputTokens: 2, totalTokens: 12 };
+it("retains progress, mode, completed review and checkbox state across pane switches", async () => {
+	let report!: (event: AiEditionTranscriptProofreadProgress) => void;
 	vi.stubGlobal("electronAPI", {
-		stt: { getSettings: async () => ({ hotwords: "one" }), setSettings },
+		onAiEditionProofreadProgress: (callback: typeof report) => {
+			report = callback;
+			return vi.fn();
+		},
+	});
+	const { runId, finish } = pendingRun();
+	expect(screen.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "0");
+	cleanup();
+	report({
+		runId,
+		completedBatches: 1,
+		totalBatches: 2,
+		completedSegments: 20,
+		totalSegments: 40,
+		usage,
 	});
 	mount();
-	fireEvent.click(screen.getByText("Hotwords"));
-	const input = await screen.findByDisplayValue("one");
-	fireEvent.change(input, { target: { value: "two" } });
-	fireEvent.blur(input);
-	expect(setSettings).toHaveBeenCalledWith({ hotwords: "two" });
+	expect(screen.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "50");
+	expect(screen.getByText(/12 tokens/)).toBeInTheDocument();
+	expect(screen.getByRole("button", { name: "Proofread sentences" })).toHaveAttribute(
+		"aria-pressed",
+		"true",
+	);
+	cleanup();
+	await act(async () =>
+		finish({
+			success: true,
+			segments: { "asset_1::s": "建议建议" },
+			usage: { inputTokens: 20, outputTokens: 5, totalTokens: 25 },
+		}),
+	);
+	mount();
+	fireEvent.click(screen.getByLabelText(/建议建议/));
+	cleanup();
+	mount();
+	expect(screen.getByLabelText(/建议建议/)).not.toBeChecked();
+	expect(screen.getByText(/25 tokens/)).toBeInTheDocument();
+	expect(transcriptProofread).toHaveBeenCalledTimes(1);
+});
+it("invalidates an active run when the source changes while away", async () => {
+	const { runId, finish } = pendingRun();
+	cleanup();
+	expect(transcriptProofreadCancel).not.toHaveBeenCalled();
+	mount("剪");
+	expect(transcriptProofreadCancel).toHaveBeenCalledWith(runId);
+	await act(async () => finish({ success: true, segments: { "asset_1::s": "建议建议" } }));
+	expect(screen.queryByText("建议建议")).toBeNull();
+	expect(screen.queryByRole("progressbar")).toBeNull();
+});
+it("cancels only the active run and ignores its late result", async () => {
+	const { runId, finish } = pendingRun();
+	fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+	expect(transcriptProofreadCancel).toHaveBeenCalledWith(runId);
+	expect(screen.queryByRole("progressbar")).toBeNull();
+	await act(async () => finish({ success: true, segments: { "asset_1::s": "建议建议" } }));
+	expect(screen.queryByText("建议建议")).toBeNull();
+});
+it.each([
+	[true, "No obvious typos found"],
+	[false, "Offline"],
+] as const)("persists a dismissible outcome for success=%s", async (success, label) => {
+	const { finish } = pendingRun();
+	await act(async () =>
+		finish({
+			success,
+			segments: {},
+			usage,
+			error: success ? undefined : label,
+		}),
+	);
+	cleanup();
+	mount();
+	expect(screen.getByText(label)).toBeInTheDocument();
+	expect(screen.getByText(/12 tokens/)).toBeInTheDocument();
+	fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
+	expect(screen.queryByText(label)).toBeNull();
 });
 
 it("reviews current text, seeks and applies checked edits as one gesture", async () => {
@@ -144,10 +264,12 @@ it("reviews current text, seeks and applies checked edits as one gesture", async
 		segments: { "asset_1::s": "建议建议" },
 	});
 	const { onSeek, onCorrectWords } = mount();
-	fireEvent.click(screen.getByText("AI proofread"));
+	fireEvent.click(screen.getByRole("button", { name: "AI proofread" }));
 	await screen.findByText("建议建议");
 	expect(transcriptProofread).toHaveBeenCalledWith(
-		expect.objectContaining({ segments: [{ id: "asset_1::s", text: "简易简易" }] }),
+		expect.objectContaining({
+			segments: [{ id: "asset_1::s", text: "简易简易" }],
+		}),
 	);
 	fireEvent.click(screen.getByText("0:12.0"));
 	expect(onSeek).toHaveBeenCalledWith(12);

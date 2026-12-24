@@ -41,10 +41,34 @@ type ShimDesktopSource = {
 	appIcon: string | null;
 };
 const SHIM_SOURCES: ShimDesktopSource[] = [
-	{ id: "screen:0", name: "Entire Screen", display_id: "0", thumbnail: null, appIcon: null },
-	{ id: "screen:1", name: "Display 2", display_id: "1", thumbnail: null, appIcon: null },
-	{ id: "window:100", name: "OpenScreen", display_id: "", thumbnail: null, appIcon: null },
-	{ id: "window:101", name: "Terminal", display_id: "", thumbnail: null, appIcon: null },
+	{
+		id: "screen:0",
+		name: "Entire Screen",
+		display_id: "0",
+		thumbnail: null,
+		appIcon: null,
+	},
+	{
+		id: "screen:1",
+		name: "Display 2",
+		display_id: "1",
+		thumbnail: null,
+		appIcon: null,
+	},
+	{
+		id: "window:100",
+		name: "OpenScreen",
+		display_id: "",
+		thumbnail: null,
+		appIcon: null,
+	},
+	{
+		id: "window:101",
+		name: "Terminal",
+		display_id: "",
+		thumbnail: null,
+		appIcon: null,
+	},
 ];
 const selectedSourceStorageKey = "browser-shim-selected-source";
 let shimSelectedSource: ShimDesktopSource | null = null;
@@ -135,7 +159,12 @@ function pickVideoFileViaInput(): Promise<PickVideoResult> {
 				finish({ success: false, canceled: true });
 				return;
 			}
-			finish({ success: true, canceled: false, path: URL.createObjectURL(file), name: file.name });
+			finish({
+				success: true,
+				canceled: false,
+				path: URL.createObjectURL(file),
+				name: file.name,
+			});
 		});
 		// Chrome fires this when the picker is dismissed without a selection.
 		input.addEventListener("cancel", () => finish({ success: false, canceled: true }));
@@ -207,6 +236,7 @@ function createShimElectronAPI() {
 		// Without a stub the whole editor tree throws before it paints, so every
 		// browser-shim test fails at boot, not just the chat ones. Nothing streams
 		// in shim mode; the unsubscribe is what the effect's cleanup returns.
+		onAiEditionProofreadProgress: () => () => undefined,
 		onAiEditionChatEvent: () => () => undefined,
 		invokeNativeBridge: (req: { domain: string; action: string; payload?: unknown }) => {
 			console.info("[browser-shim] invokeNativeBridge", req.domain, req.action, req.payload);
@@ -238,7 +268,12 @@ function createShimBridgeClient() {
 			updatedAt: string;
 			primaryAssetId?: string;
 		};
-		assets: Array<{ id: string; kind: "video" | "audio"; label: string; originalPath: string }>;
+		assets: Array<{
+			id: string;
+			kind: "video" | "audio";
+			label: string;
+			originalPath: string;
+		}>;
 		[key: string]: unknown;
 	};
 	const projectsStorageKey = "browser-shim-projects-v2";
@@ -354,7 +389,12 @@ function createShimBridgeClient() {
 		projectId: string;
 		title: string;
 		createdAt: string;
-		messages: Array<{ id: string; role: "user" | "assistant"; content: string; createdAt: string }>;
+		messages: Array<{
+			id: string;
+			role: "user" | "assistant";
+			content: string;
+			createdAt: string;
+		}>;
 	};
 	const chatStorageKey = "browser-shim-chat-v1";
 	const sessionsByProject = new Map<string, Map<string, ShimSession>>();
@@ -393,7 +433,11 @@ function createShimBridgeClient() {
 	// base name the real service would use, and re-read on every call as `list` re-reads
 	// the folder. Failures reject with the same `NativeBridgeRequestError` codes the real
 	// bridge returns, so the UI's NAME_TAKEN handling can be exercised in browser mode.
-	type ShimPresetRecord = { name: string; updatedAt: string; appearance: StylePresetAppearance };
+	type ShimPresetRecord = {
+		name: string;
+		updatedAt: string;
+		appearance: StylePresetAppearance;
+	};
 	const presetsStorageKey = "browser-shim-style-presets-v1";
 	const readPresets = (): Record<string, ShimPresetRecord> => {
 		try {
@@ -433,7 +477,10 @@ function createShimBridgeClient() {
 	};
 	const presetError = (code: "NAME_TAKEN" | "NOT_FOUND" | "INVALID_REQUEST", message: string) =>
 		new NativeBridgeRequestError({ code, message, retryable: false });
-	const toPreset = (id: string, record: ShimPresetRecord): StylePreset => ({ id, ...record });
+	const toPreset = (id: string, record: ShimPresetRecord): StylePreset => ({
+		id,
+		...record,
+	});
 	// Same shape as the real bridge: validation TypeErrors become INVALID_REQUEST.
 	const presetCall = async <T>(work: () => T): Promise<T> => {
 		try {
@@ -466,7 +513,12 @@ function createShimBridgeClient() {
 		if (taken) throw presetError("NAME_TAKEN", `A style preset named "${name}" already exists.`);
 	};
 
-	const shimMcp = { enabled: false, port: 47821, allowEdits: false, token: "shim-token" };
+	const shimMcp = {
+		enabled: false,
+		port: 47821,
+		allowEdits: false,
+		token: "shim-token",
+	};
 	const shimMcpStatus = () => ({
 		enabled: shimMcp.enabled,
 		port: shimMcp.port,
@@ -537,7 +589,11 @@ function createShimBridgeClient() {
 			},
 			save: (doc: ShimDocument) => {
 				const id = doc?.project?.id;
-				if (!id) return Promise.resolve({ success: false, error: "Document has no project id" });
+				if (!id)
+					return Promise.resolve({
+						success: false,
+						error: "Document has no project id",
+					});
 				documentsByProject[id] = doc;
 				if (!projectOrder.includes(id)) projectOrder.unshift(id);
 				saveProjectsState();
@@ -578,7 +634,10 @@ function createShimBridgeClient() {
 			removeAsset: (projectId: string, assetId: string) => {
 				const doc = documentsByProject[projectId];
 				if (!doc) return Promise.resolve({ assetId, document: null });
-				const next: ShimDocument = { ...doc, assets: doc.assets.filter((a) => a.id !== assetId) };
+				const next: ShimDocument = {
+					...doc,
+					assets: doc.assets.filter((a) => a.id !== assetId),
+				};
 				documentsByProject[projectId] = next;
 				saveProjectsState();
 				return Promise.resolve({ assetId, document: next });
@@ -763,7 +822,11 @@ function createShimBridgeClient() {
 				if (!s) return Promise.resolve(null);
 				const chars = s.messages.reduce((acc, m) => acc + m.content.length, 0);
 				const used = Math.ceil(chars / 4);
-				return Promise.resolve({ usedTokens: used, budgetTokens: 80_000, ratio: used / 80_000 });
+				return Promise.resolve({
+					usedTokens: used,
+					budgetTokens: 80_000,
+					ratio: used / 80_000,
+				});
 			},
 			chatCompact: (projectId: string, sessionId: string) => {
 				// ponytail: browser shim is a no-op compaction — it just hand-summarizes
@@ -780,6 +843,7 @@ function createShimBridgeClient() {
 			// ponytail: no provider credentials in browser mode, so this reports the
 			// same "configure a provider" failure the real bridge would, rather than
 			// inventing fake translations that would land in the document.
+			transcriptProofreadCancel: () => Promise.resolve({ accepted: false }),
 			transcriptProofread: () =>
 				Promise.resolve({
 					success: false,
@@ -835,7 +899,11 @@ function createShimBridgeClient() {
 					const nextId = stylePresetFileBaseName(cleanName);
 					assertPresetNameFree(records, nextId, cleanName, id);
 					const { [id]: _previous, ...rest } = records;
-					const record = { ...current, name: cleanName, updatedAt: new Date().toISOString() };
+					const record = {
+						...current,
+						name: cleanName,
+						updatedAt: new Date().toISOString(),
+					};
 					writePresets({ ...rest, [nextId]: record });
 					if (readPresetMarker() === id) writePresetMarker(nextId);
 					return toPreset(nextId, record);

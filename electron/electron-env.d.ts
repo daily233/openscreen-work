@@ -79,6 +79,11 @@ interface Window {
 		) => () => void;
 		onSourceSelectorClosed: (callback: () => void) => () => void;
 		onAutoStartRecording: (callback: () => void) => () => void;
+		onAiEditionProofreadProgress: (
+			callback: (
+				event: import("../src/native/contracts").AiEditionTranscriptProofreadProgress,
+			) => void,
+		) => () => void;
 		onAiEditionChatEvent: (
 			callback: (event: import("../src/native/contracts").AiEditionChatEvent) => void,
 		) => () => void;
@@ -540,7 +545,12 @@ interface Window {
 		regionWindowAt: (
 			x: number,
 			y: number,
-		) => Promise<{ x: number; y: number; width: number; height: number } | null>;
+		) => Promise<{
+			x: number;
+			y: number;
+			width: number;
+			height: number;
+		} | null>;
 		/** Bring the recording bar to the front; resolves false when there is no HUD window. */
 		bringHudToFront: () => Promise<{ success: boolean }>;
 		applyUpdate: () => Promise<void>;
@@ -589,7 +599,12 @@ interface Window {
 			width: number,
 			height: number,
 			content: { x: number; y: number; width: number; height: number },
-			anchorViewportRect?: { x: number; y: number; width: number; height: number },
+			anchorViewportRect?: {
+				x: number;
+				y: number;
+				width: number;
+				height: number;
+			},
 		) => void;
 		setHudOverlaySizeSync: (
 			width: number,
@@ -642,7 +657,12 @@ interface Window {
 			stack?: string;
 			projectState: unknown;
 			logs: string[];
-		}) => Promise<{ success: boolean; path?: string; canceled?: boolean; error?: string }>;
+		}) => Promise<{
+			success: boolean;
+			path?: string;
+			canceled?: boolean;
+			error?: string;
+		}>;
 	};
 }
 

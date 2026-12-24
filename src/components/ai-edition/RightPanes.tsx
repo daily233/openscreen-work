@@ -6,6 +6,7 @@
 // self-sufficient).
 
 import {
+	AlignLeft,
 	AppWindow,
 	AudioLines,
 	Camera,
@@ -25,10 +26,12 @@ import {
 	Search,
 	Sliders,
 	Smartphone,
+	Sparkles,
 	SquareDashed,
 	Trash2,
 	Undo2,
 	Video,
+	WholeWord,
 	X,
 } from "lucide-react";
 import {
@@ -93,6 +96,10 @@ import {
 	DEFAULT_EDITOR_SETTINGS,
 } from "@/lib/ai-edition/store/editorSettings";
 import { useProjectStore } from "@/lib/ai-edition/store/projectStore";
+import {
+	type ProofreadSuggestion,
+	useTranscriptProofreadStore,
+} from "@/lib/ai-edition/store/transcriptProofreadStore";
 import { useCaptions } from "@/lib/ai-edition/store/useCaptions";
 import { useEditorSettings } from "@/lib/ai-edition/store/useEditorSettings";
 import type { useTimeline } from "@/lib/ai-edition/store/useTimeline";
@@ -152,7 +159,6 @@ import {
 	wallpaperStyle,
 } from "@/lib/wallpaper";
 import { isNativeCompositorActive, setNativeParam } from "@/native";
-import { nativeBridgeClient } from "@/native/client";
 import {
 	SEGMENTATION_HEIGHT,
 	SEGMENTATION_WIDTH,
@@ -216,13 +222,24 @@ function Pane({ onFind, title, icon, helpText, actions, onClose, children }: Pan
 					}}
 				>
 					{icon ? (
-						<span style={{ display: "inline-flex", alignItems: "center", color: "var(--muted)" }}>
+						<span
+							style={{
+								display: "inline-flex",
+								alignItems: "center",
+								color: "var(--muted)",
+							}}
+						>
 							{icon}
 						</span>
 					) : null}
 					<h2>{title}</h2>
 					<span
-						style={{ marginLeft: "auto", display: "inline-flex", gap: 4, alignItems: "center" }}
+						style={{
+							marginLeft: "auto",
+							display: "inline-flex",
+							gap: 4,
+							alignItems: "center",
+						}}
 					>
 						{actions}
 						<Tooltip content={helpLabel}>
@@ -699,7 +716,9 @@ export function WallpaperPicker({
 								type="button"
 								key={path}
 								className={`${styles.bgThumb} ${isSelected(path) ? styles.isActive : ""}`}
-								style={{ background: `center/cover no-repeat url(${previewUrl})` }}
+								style={{
+									background: `center/cover no-repeat url(${previewUrl})`,
+								}}
 								aria-label={ts("background.imageLabel", { index: i + 1 })}
 								disabled={!hasDocument}
 								onClick={() => onChange(path)}
@@ -835,10 +854,16 @@ function TranscriptLaneSwitch({
 function CaptionSettingsButton({ onOpen }: { onOpen: () => void }) {
 	const ts = useScopedT("settings");
 	return (
-		<button type="button" className={styles.paneHeadBtn} onClick={onOpen}>
-			<CaptionsIcon size={14} />
-			{ts("facets.captions")}
-		</button>
+		<Tooltip content={ts("facets.captions")}>
+			<button
+				type="button"
+				aria-label={ts("facets.captions")}
+				className={styles.iconBtn}
+				onClick={onOpen}
+			>
+				<CaptionsIcon size={15} />
+			</button>
+		</Tooltip>
 	);
 }
 
@@ -860,54 +885,16 @@ function RetranscribeButton({
 				busy ? (busyLabel ?? ts("transcript.transcribing")) : ts("transcript.retranscribeTip")
 			}
 		>
-			<button type="button" className={styles.paneHeadBtn} disabled={disabled} onClick={onClick}>
-				<RotateCw size={13} className={busy ? "animate-spin" : undefined} />
-				{ts("transcript.retranscribe")}
+			<button
+				type="button"
+				className={styles.iconBtn}
+				aria-label={ts("transcript.retranscribe")}
+				disabled={disabled}
+				onClick={onClick}
+			>
+				<RotateCw size={15} className={busy ? "animate-spin" : undefined} />
 			</button>
 		</Tooltip>
-	);
-}
-
-function HotwordSettings() {
-	const ts = useScopedT("settings");
-	const [value, setValue] = useState<string>();
-	const saved = useRef("");
-	useEffect(() => {
-		let disposed = false;
-		window.electronAPI?.stt
-			?.getSettings?.()
-			.then((settings) => {
-				if (disposed) return;
-				saved.current = settings.hotwords ?? "";
-				setValue(saved.current);
-			})
-			.catch(() => toast.error(ts("transcript.hotwordsError")));
-		return () => {
-			disposed = true;
-		};
-	}, [ts]);
-	return (
-		<label className={styles.hotwordSettings}>
-			{ts("transcript.hotwordsHint")}
-			<input
-				aria-label={ts("transcript.hotwords")}
-				disabled={value === undefined}
-				value={value ?? ""}
-				onChange={(e) => setValue(e.target.value)}
-				onKeyDown={(e) => {
-					if (e.key === "Enter" && !e.nativeEvent.isComposing) e.currentTarget.blur();
-				}}
-				onBlur={() => {
-					if (value === undefined || value === saved.current) return;
-					void window.electronAPI.stt
-						.setSettings({ hotwords: value })
-						.then(() => {
-							saved.current = value;
-						})
-						.catch(() => toast.error(ts("transcript.hotwordsError")));
-				}}
-			/>
-		</label>
 	);
 }
 
@@ -941,7 +928,10 @@ function collectProofreadSegments(sections: ClipSection[]) {
 	type Row = ReturnType<typeof proofreadRows>[number];
 	const groups = new Map<string, { row: Row; words: Map<string, Row["tokens"][number]> }>();
 	for (const row of proofreadRows(sections)) {
-		const group = groups.get(row.id) ?? { row, words: new Map<string, Row["tokens"][number]>() };
+		const group = groups.get(row.id) ?? {
+			row,
+			words: new Map<string, Row["tokens"][number]>(),
+		};
 		for (const token of row.tokens) group.words.set(token.id, token);
 		groups.set(row.id, group);
 	}
@@ -956,11 +946,6 @@ function collectProofreadSegments(sections: ClipSection[]) {
 		};
 	}).filter((row) => row.text.trim() && (insertionsEnabled() || !row.tokens.some(isInsertedWord)));
 }
-
-type Suggestion = ReturnType<typeof collectProofreadSegments>[number] & {
-	proposed: string;
-	checked: boolean;
-};
 
 type CorrectWords = (edits: TranscriptWordEdit[]) => void;
 const SentenceRow = memo(function SentenceRow({
@@ -1171,100 +1156,72 @@ export function TranscriptPane({
 		insertionsEnabled() ? "transcript.editingHintDev" : "transcript.editingHint",
 	);
 
-	const [mode, setMode] = useState<"words" | "sentences">("words");
-	const [running, setRunning] = useState(false);
-	const [suggestions, setSuggestions] = useState<Suggestion[]>([]);
+	const projectId = useProjectStore((s) => s.projectId);
+	const {
+		mode,
+		setMode,
+		status,
+		progress,
+		usage,
+		error,
+		suggestions,
+		reconcile,
+		startProofread,
+		cancelProofread,
+		toggleSuggestion,
+		dismiss,
+	} = useTranscriptProofreadStore();
+	const running = status === "running";
+	const source = useMemo(() => collectProofreadSegments(sections), [sections]);
 	const reviewRef = useRef<HTMLDivElement>(null);
-	const request = useRef(0);
-	const snapshot = useRef<{
-		lane: TranscriptLane;
-		source: ReturnType<typeof collectProofreadSegments>;
-	} | null>(null);
 	useEffect(() => {
-		// A re-transcription, edit or lane change invalidates the timed word snapshot.
-		if (!snapshot.current) return;
-		const { lane, source } = snapshot.current;
-		const current = collectProofreadSegments(sections);
-		if (
-			laneBusy ||
-			lane !== activeLane ||
-			current.length !== source.length ||
-			current.some((row, i) => {
-				const before = source[i];
-				return (
-					row.id !== before.id ||
-					row.start !== before.start ||
-					row.text !== before.text ||
-					row.tokens.length !== before.tokens.length ||
-					row.tokens.some(
-						(token, j) => token.id !== before.tokens[j].id || token.text !== before.tokens[j].text,
-					)
-				);
+		reconcile(projectId, activeLane, source, laneBusy);
+	}, [projectId, activeLane, source, laneBusy, reconcile]);
+	const percent = progress?.totalSegments
+		? Math.round((progress.completedSegments * 100) / progress.totalSegments)
+		: 0;
+	const progressLabel = progress?.totalBatches
+		? ts("transcript.aiProgress", {
+				batch: Math.min(progress.completedBatches + 1, progress.totalBatches),
+				batches: progress.totalBatches,
+				done: progress.completedSegments,
+				total: progress.totalSegments,
 			})
-		) {
-			request.current++;
-			snapshot.current = null;
-			setRunning(false);
-			setSuggestions([]);
-		}
-	}, [sections, laneBusy, activeLane]);
-	useEffect(
-		() => () => {
-			request.current++;
-		},
-		[],
-	);
-	useEffect(() => {
-		if (!running && !suggestions.length) snapshot.current = null;
-	}, [running, suggestions]);
+		: ts("transcript.aiRunning");
+	const tokens = usage ? (
+		<span className={styles.aiTokens}>
+			{ts("transcript.aiTokens", {
+				total: usage.totalTokens,
+				input: usage.inputTokens,
+				output: usage.outputTokens,
+			})}
+		</span>
+	) : null;
 	const count = suggestions.length;
 	useEffect(() => {
 		if (count) reviewRef.current?.scrollIntoView?.({ block: "nearest" });
 	}, [count]);
 	const accepted = suggestions.filter((s) => s.checked);
-	async function runProofread() {
-		const version = ++request.current;
-		setRunning(true);
-		try {
-			const source = collectProofreadSegments(sections);
-			snapshot.current = { lane: activeLane, source };
-			const settings = await window.electronAPI?.stt?.getSettings?.();
-			if (version !== request.current) return;
-			const result = await nativeBridgeClient.aiEdition.transcriptProofread({
-				segments: source.map(({ id, text }) => ({ id, text })),
-				hotwords: settings?.hotwords,
-			});
-			if (version !== request.current) return;
-			if (!result.success) {
-				toast.error(result.error || ts("transcript.aiError"));
-				return;
-			}
-			const changes = source.flatMap((row) => {
-				const proposed = result.segments[row.id]?.trim();
-				return proposed && proposed !== row.text.trim()
-					? [{ ...row, proposed, checked: true }]
-					: [];
-			});
-			if (!changes.length) toast.success(ts("transcript.aiClean"));
-			setSuggestions(changes);
-		} catch (error) {
-			if (version === request.current)
-				toast.error(error instanceof Error ? error.message : ts("transcript.aiError"));
-		} finally {
-			if (version === request.current) setRunning(false);
-		}
+	function runProofread() {
+		void startProofread(projectId, activeLane, source, {
+			clean: ts("transcript.aiClean"),
+			error: ts("transcript.aiError"),
+		});
 	}
-	function applySuggestions(changes: Suggestion[]) {
+	function applySuggestions(changes: ProofreadSuggestion[]) {
 		if (!onCorrectWords || laneBusy || !changes.length) return;
 		const edits = changes.flatMap(({ tokens, proposed, assetId }) =>
-			alignEditedSegmentToWords(tokens, proposed).map((edit) => ({ ...edit, assetId })),
+			alignEditedSegmentToWords(tokens, proposed).map((edit) => ({
+				...edit,
+				assetId,
+			})),
 		);
 		if (edits.length) onCorrectWords(edits);
-		setSuggestions([]);
+		dismiss();
 		toast.success(ts("transcript.aiApplied", { count: changes.length }));
 	}
 	const [searchOpen, setSearchOpen] = useState(false);
-	const [hotOpen, setHotOpen] = useState(false);
+
 	const [query, setQuery] = useState("");
 	const [replacement, setReplacement] = useState("");
 	const [position, setPosition] = useState(0);
@@ -1342,12 +1299,6 @@ export function TranscriptPane({
 		const edits = buildReplaceAllEdits(searchable, all ? matches : [match], replacement);
 		if (edits.length) onCorrectWords?.(edits);
 	}
-	const hotButton = (
-		<button type="button" aria-pressed={hotOpen} onClick={() => setHotOpen(!hotOpen)}>
-			{ts("transcript.hotwords")}
-		</button>
-	);
-
 	if (captionsOpen) return <CaptionsPane onClose={() => setCaptionsOpen(false)} />;
 
 	if (placements.length === 0 || !hasAnyTranscript) {
@@ -1359,10 +1310,6 @@ export function TranscriptPane({
 				actions={<CaptionSettingsButton onOpen={() => setCaptionsOpen(true)} />}
 			>
 				{laneSwitch}
-				<div className={styles.proofTools}>
-					<div className={styles.proofActions}>{hotButton}</div>
-					{hotOpen && <HotwordSettings />}
-				</div>
 				<div
 					style={{
 						display: "flex",
@@ -1386,7 +1333,13 @@ export function TranscriptPane({
 									? ts("transcript.noAudio")
 									: ts("transcript.noTranscript")}
 					</p>
-					<p style={{ font: "400 12px var(--font-body)", color: "var(--muted)", maxWidth: 260 }}>
+					<p
+						style={{
+							font: "400 12px var(--font-body)",
+							color: "var(--muted)",
+							maxWidth: 260,
+						}}
+					>
 						{blocked?.reason === "failed" && blocked.message
 							? blocked.message
 							: ts("transcript.whisperHint")}
@@ -1413,18 +1366,29 @@ export function TranscriptPane({
 			icon={<FileText size={16} />}
 			helpText={helpText}
 			actions={
-				<>
-					<button
-						type="button"
-						className={styles.aiProof}
-						disabled={!onCorrectWords || laneBusy || running || count > 0}
-						aria-busy={running}
-						onClick={runProofread}
-					>
-						{ts(running ? "transcript.aiRunning" : "transcript.aiProof")}
-					</button>
+				<span className={styles.proofHeader}>
+					{onRetranscribe && (
+						<RetranscribeButton
+							busy={laneBusy}
+							busyLabel={paneBusyLabel}
+							disabled={!canTranscribe || laneBusy || silentMedia || !laneAssetIds.length}
+							onClick={() => onRetranscribe(laneAssetIds)}
+						/>
+					)}
+					<Tooltip content={running ? ts("transcript.aiRunning") : ts("transcript.aiProof")}>
+						<button
+							type="button"
+							className={`${styles.iconBtn} ${running || count ? styles.aiProofBtn : ""}`}
+							disabled={!onCorrectWords || laneBusy || running || count > 0}
+							aria-label={ts("transcript.aiProof")}
+							aria-busy={running}
+							onClick={runProofread}
+						>
+							{running ? <Loader2 size={15} className="animate-spin" /> : <Sparkles size={15} />}
+						</button>
+					</Tooltip>
 					<CaptionSettingsButton onOpen={() => setCaptionsOpen(true)} />
-				</>
+				</span>
 			}
 		>
 			{laneSwitch}
@@ -1433,6 +1397,7 @@ export function TranscriptPane({
 					<strong>{ts("transcript.aiReview")}</strong>
 					<div className={styles.proofActions}>
 						<span>{ts("transcript.aiCount", { count })}</span>
+						{tokens}
 						<button
 							type="button"
 							className={styles.aiPrimary}
@@ -1441,7 +1406,7 @@ export function TranscriptPane({
 						>
 							{ts("transcript.aiAll")}
 						</button>
-						<button type="button" onClick={() => setSuggestions([])}>
+						<button type="button" onClick={dismiss}>
 							{ts("transcript.aiCancel")}
 						</button>
 					</div>
@@ -1455,13 +1420,7 @@ export function TranscriptPane({
 									<input
 										type="checkbox"
 										checked={s.checked}
-										onChange={() =>
-											setSuggestions((prev) =>
-												prev.map((item) =>
-													item.id === s.id ? { ...item, checked: !item.checked } : item,
-												),
-											)
-										}
+										onChange={() => toggleSuggestion(s.id)}
 									/>
 									<span>
 										<del>{s.text}</del> → <ins>{s.proposed}</ins>
@@ -1485,16 +1444,26 @@ export function TranscriptPane({
 			<div ref={toolbar} className={styles.proofTools}>
 				<div className={styles.proofActions}>
 					<div className={styles.proofModes}>
-						<button type="button" aria-pressed={mode === "words"} onClick={() => setMode("words")}>
-							{ts("transcript.wordsMode")}
-						</button>
-						<button
-							type="button"
-							aria-pressed={mode === "sentences"}
-							onClick={() => setMode("sentences")}
-						>
-							{ts("transcript.sentencesMode")}
-						</button>
+						<Tooltip content={ts("transcript.wordsMode")}>
+							<button
+								type="button"
+								aria-label={ts("transcript.wordsMode")}
+								aria-pressed={mode === "words"}
+								onClick={() => setMode("words")}
+							>
+								<WholeWord size={15} />
+							</button>
+						</Tooltip>
+						<Tooltip content={ts("transcript.sentencesMode")}>
+							<button
+								type="button"
+								aria-label={ts("transcript.sentencesMode")}
+								aria-pressed={mode === "sentences"}
+								onClick={() => setMode("sentences")}
+							>
+								<AlignLeft size={15} />
+							</button>
+						</Tooltip>
 					</div>
 					<Tooltip content={ts("transcript.findReplace")}>
 						<button
@@ -1503,20 +1472,11 @@ export function TranscriptPane({
 							aria-pressed={searchOpen}
 							onClick={() => (searchOpen ? setSearchOpen(false) : openFind())}
 						>
-							<Search size={14} />
+							<Search size={15} />
 						</button>
 					</Tooltip>
-					{hotButton}
-					{onRetranscribe && (
-						<RetranscribeButton
-							busy={laneBusy}
-							busyLabel={paneBusyLabel}
-							disabled={!canTranscribe || laneBusy || silentMedia || !laneAssetIds.length}
-							onClick={() => onRetranscribe(laneAssetIds)}
-						/>
-					)}
 				</div>
-				{hotOpen && <HotwordSettings />}
+
 				{searchOpen && (
 					<>
 						<div className={styles.proofActions}>
@@ -1592,6 +1552,47 @@ export function TranscriptPane({
 					</>
 				)}
 			</div>
+			{running && (
+				<div className={styles.aiProgress}>
+					<div className={styles.proofActions}>
+						<Loader2 size={15} className="animate-spin" />
+						<span aria-live="polite">{progressLabel}</span>
+						<strong>{percent}%</strong>
+						<button type="button" onClick={cancelProofread}>
+							{ts("transcript.aiCancel")}
+						</button>
+					</div>
+					<div
+						className={styles.aiTrack}
+						role="progressbar"
+						aria-label={ts("transcript.aiProof")}
+						aria-valuenow={percent}
+						aria-valuemin={0}
+						aria-valuemax={100}
+					>
+						<div style={{ width: `${Math.max(8, percent)}%` }} />
+					</div>
+					{tokens ?? <span className={styles.aiTokens}>{ts("transcript.aiTokensPending")}</span>}
+				</div>
+			)}
+			{(status === "clean" || status === "error") && (
+				<div className={styles.aiStatus} data-error={status === "error"}>
+					<div role="status">
+						{status === "error" ? error : ts("transcript.aiClean")}
+						{tokens}
+					</div>
+					<Tooltip content={ts("transcript.aiDismiss")}>
+						<button
+							className={styles.iconBtn}
+							type="button"
+							aria-label={ts("transcript.aiDismiss")}
+							onClick={dismiss}
+						>
+							<X size={15} />
+						</button>
+					</Tooltip>
+				</div>
+			)}
 			{mode === "sentences" ? (
 				rows.map((row) => (
 					<SentenceRow
@@ -1784,7 +1785,11 @@ const TranscriptClipBlock = memo(function TranscriptClipBlock({
 				{ startSec, endSec },
 				words
 					.filter((cw) => !isSilenceWord(cw.word) && !isInsertedWord(cw.word))
-					.map((cw) => ({ startSec: cw.word.startSec, endSec: cw.word.endSec, kept: cw.kept })),
+					.map((cw) => ({
+						startSec: cw.word.startSec,
+						endSec: cw.word.endSec,
+						kept: cw.kept,
+					})),
 			);
 			onTrimTimelineSpan(
 				...toRawSpan(breathed.startSec, breathed.endSec),
@@ -2795,7 +2800,10 @@ function findInsertionAnchor(
 	const direct = closestWordElement(node);
 	if (direct?.dataset.wordId) {
 		const atStart = node.nodeType === Node.TEXT_NODE && offset <= 0;
-		return { clipWordId: direct.dataset.wordId, side: atStart ? "before" : "after" };
+		return {
+			clipWordId: direct.dataset.wordId,
+			side: atStart ? "before" : "after",
+		};
 	}
 
 	// The caret is between the block's own children, and `offset` is a child index — the
@@ -3059,7 +3067,10 @@ export function VideoEffectsPane() {
 									},
 								]
 							: []),
-						...ASPECT_RATIO_PRESETS.map((ratio) => ({ value: ratio, label: ratio })),
+						...ASPECT_RATIO_PRESETS.map((ratio) => ({
+							value: ratio,
+							label: ratio,
+						})),
 					]}
 					value={settings.aspectRatio}
 					disabled={!hasDocument}
@@ -3160,7 +3171,10 @@ export function VideoEffectsPane() {
 			) : null}
 			{namedLevelRow(
 				ts("effects.shadow"),
-				SHADOW_LEVELS.map((level) => ({ value: level.value, label: ts(level.labelKey) })),
+				SHADOW_LEVELS.map((level) => ({
+					value: level.value,
+					label: ts(level.labelKey),
+				})),
 				settings.shadowIntensity,
 				!hasDocument,
 				(shadowIntensity) => {
@@ -3270,8 +3284,22 @@ const NATIVE_WEBCAM_BASE_PCT = 16.7;
 
 // The camera's two proportions. Its rounding is the slider under them, and each icon draws it.
 const CAMERA_SHAPES = [
-	{ value: "square", labelKey: "layout.shapes.square", x: 4, y: 4, w: 16, h: 16 },
-	{ value: "rectangle", labelKey: "layout.shapes.original", x: 3, y: 6, w: 18, h: 12 },
+	{
+		value: "square",
+		labelKey: "layout.shapes.square",
+		x: 4,
+		y: 4,
+		w: 16,
+		h: 16,
+	},
+	{
+		value: "rectangle",
+		labelKey: "layout.shapes.original",
+		x: 3,
+		y: 6,
+		w: 18,
+		h: 12,
+	},
 ] as const satisfies ReadonlyArray<{ value: WebcamMask } & Record<string, unknown>>;
 
 const ANCHOR_KEYS: Record<WebcamAnchor, string> = {
@@ -3608,7 +3636,11 @@ export function LayoutPane() {
 							options={WEBCAM_ANCHOR_GRID.flat().map((anchor) =>
 								anchor === null
 									? null
-									: { value: anchor, label: ts(ANCHOR_KEYS[anchor]), icon: anchorIcon(anchor) },
+									: {
+											value: anchor,
+											label: ts(ANCHOR_KEYS[anchor]),
+											icon: anchorIcon(anchor),
+										},
 							)}
 							value={settings.webcamAnchor}
 							disabled={layoutControlsDisabled}
@@ -3800,9 +3832,11 @@ function WebcamFraming({
 	// Segmented once per source: the mask depends on the picture alone, so changing the mode,
 	// the blur or the wallpaper afterwards is plain CSS over it. Nothing runs while the
 	// background is "none".
-	const [cutout, setCutout] = useState<{ src: string; mask: string; backdrop: string } | null>(
-		null,
-	);
+	const [cutout, setCutout] = useState<{
+		src: string;
+		mask: string;
+		backdrop: string;
+	} | null>(null);
 	const wantsCutout = background !== null;
 	useEffect(() => {
 		const video = videoRef.current;
@@ -3829,7 +3863,10 @@ function WebcamFraming({
 	// The camera's own shape, read from ITS metadata: tied to the source it was read from, so
 	// another camera starts over at 16:9, and the picture stays hidden until its own shape is
 	// known rather than showing a frame in the previous one's.
-	const [metadata, setMetadata] = useState<{ src: string; aspect: number } | null>(null);
+	const [metadata, setMetadata] = useState<{
+		src: string;
+		aspect: number;
+	} | null>(null);
 	const ready = src !== null && metadata?.src === src;
 	const aspect = ready ? metadata.aspect : 16 / 9;
 	const size = crop.width;
@@ -3907,7 +3944,11 @@ function WebcamFraming({
 				) : shown && background?.mode === "custom" ? (
 					<div
 						aria-hidden="true"
-						style={{ position: "absolute", inset: 0, ...wallpaperStyle(background.wallpaper) }}
+						style={{
+							position: "absolute",
+							inset: 0,
+							...wallpaperStyle(background.wallpaper),
+						}}
 					/>
 				) : null}
 				{src ? (
@@ -3926,7 +3967,10 @@ function WebcamFraming({
 						onLoadedMetadata={(e) => {
 							const video = e.currentTarget;
 							if (video.videoWidth > 0 && video.videoHeight > 0) {
-								setMetadata({ src, aspect: video.videoWidth / video.videoHeight });
+								setMetadata({
+									src,
+									aspect: video.videoWidth / video.videoHeight,
+								});
 							}
 							// A frame from the take rather than its first one, which is often black.
 							video.currentTime = Math.min(1, (video.duration || 0) / 2);
@@ -3956,7 +4000,12 @@ function WebcamFraming({
 					onPointerDown={(e) => {
 						if (!movable) return;
 						e.currentTarget.setPointerCapture?.(e.pointerId);
-						gestureRef.current = { kind: "move", x: e.clientX, y: e.clientY, pan };
+						gestureRef.current = {
+							kind: "move",
+							x: e.clientX,
+							y: e.clientY,
+							pan,
+						};
 					}}
 					onPointerMove={onPointerMove}
 					onPointerUp={endGesture}
@@ -3986,7 +4035,10 @@ function WebcamFraming({
 						// The editor shell seeks on the arrows, from WINDOW: keep them here.
 						e.preventDefault();
 						e.nativeEvent.stopPropagation();
-						onFrameLive(size, { x: clamp01(pan.x + delta.x), y: clamp01(pan.y + delta.y) });
+						onFrameLive(size, {
+							x: clamp01(pan.x + delta.x),
+							y: clamp01(pan.y + delta.y),
+						});
 						onCommit();
 					}}
 				>
@@ -4506,7 +4558,10 @@ export function CursorPane() {
 			</div>
 			{namedLevelRow(
 				ts("cursor.clickBounce"),
-				CLICK_BOUNCE_LEVELS.map((level) => ({ value: level.value, label: ts(level.labelKey) })),
+				CLICK_BOUNCE_LEVELS.map((level) => ({
+					value: level.value,
+					label: ts(level.labelKey),
+				})),
 				settings.cursor.clickBounce,
 				!hasDocument,
 				(clickBounce) => {
@@ -4674,7 +4729,9 @@ export function ChoiceRow<T extends string | number>({
 				aria-label={label}
 				aria-describedby={describedBy}
 				className={`${styles.choiceRow} ${tiles ? styles.choiceRowTiles : ""}`}
-				style={{ gridTemplateColumns: `repeat(${columns ?? options.length}, minmax(0, 1fr))` }}
+				style={{
+					gridTemplateColumns: `repeat(${columns ?? options.length}, minmax(0, 1fr))`,
+				}}
 				onKeyDown={(e) => {
 					if (e.key === "Enter" || e.key === " ") {
 						e.nativeEvent.stopPropagation();
