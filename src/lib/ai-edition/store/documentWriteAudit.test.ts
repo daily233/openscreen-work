@@ -212,6 +212,9 @@ const DECLARED: WritePath[] = [
 	// Placing an imported audio track on the timeline. The user asked for it, via the
 	// media panel's "Import audio" or the timeline.
 	w("src/lib/ai-edition/store/projectStore.ts", "addAudioTrack", "save", "gesture"),
+	// Each sentence correction, replacement batch or lane reset is one undoable gesture.
+	w("src/lib/ai-edition/store/projectStore.ts", "correctTranscriptWords", "save", "gesture"),
+	w("src/lib/ai-edition/store/projectStore.ts", "revertAllTranscriptEdits", "save", "gesture"),
 	// THE round-3 fix. This is the shape that defeated round 2: a store action that
 	// writes on someone else's behalf. It forwards now, so its callers decide.
 	w("src/lib/ai-edition/store/projectStore.ts", "replaceTimeline", "save", "forwarded"),

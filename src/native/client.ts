@@ -14,6 +14,8 @@ import {
 	type AiEditionLlmSnapshot,
 	type AiEditionMcpStatus,
 	type AiEditionProjectSummary,
+	type AiEditionTranscriptProofreadInput,
+	type AiEditionTranscriptProofreadResult,
 	type CursorCapabilities,
 	type CursorRecordingData,
 	type CursorTelemetryPoint,
@@ -380,6 +382,12 @@ export const nativeBridgeClient = {
 			requireNativeBridgeData<AiEditionCaptionTranslateResult>({
 				domain: "aiEdition",
 				action: "captions.translate",
+				payload: input,
+			}),
+		transcriptProofread: (input: AiEditionTranscriptProofreadInput) =>
+			requireNativeBridgeData<AiEditionTranscriptProofreadResult>({
+				domain: "aiEdition",
+				action: "transcript.proofread",
 				payload: input,
 			}),
 	},

@@ -50,9 +50,15 @@
 	border-radius: 50%;
 	border: 1px solid var(--overlay-border);
 }
-.titlebar .lights .r { background: var(--light-red); }
-.titlebar .lights .y { background: var(--light-yellow); }
-.titlebar .lights .g { background: var(--light-green); }
+.titlebar .lights .r {
+	background: var(--light-red);
+}
+.titlebar .lights .y {
+	background: var(--light-yellow);
+}
+.titlebar .lights .g {
+	background: var(--light-green);
+}
 
 .titlebar .brand {
 	display: inline-flex;
@@ -72,7 +78,7 @@
 	display: grid;
 	place-items: center;
 	color: var(--accent-on);
-	font: 600 11px/1 var(--font-display);
+	font: 600 11px / 1 var(--font-display);
 }
 .titlebar .sep {
 	width: 1px;
@@ -155,7 +161,9 @@
 	background: transparent;
 	border: 0;
 	cursor: pointer;
-	transition: background var(--motion-fast) var(--ease), color var(--motion-fast) var(--ease);
+	transition:
+		background var(--motion-fast) var(--ease),
+		color var(--motion-fast) var(--ease);
 }
 .titlebar .iconBtn:hover {
 	background: var(--surface-3);
@@ -175,9 +183,12 @@
 	border: 1px solid var(--border-soft);
 	border-radius: var(--r-md);
 	color: var(--fg-2);
-	font: 500 var(--fs-app)/1 var(--font-display);
+	font: 500 var(--fs-app) / 1 var(--font-display);
 	cursor: pointer;
-	transition: background var(--motion-fast) var(--ease), border-color var(--motion-fast) var(--ease), color var(--motion-fast) var(--ease);
+	transition:
+		background var(--motion-fast) var(--ease),
+		border-color var(--motion-fast) var(--ease),
+		color var(--motion-fast) var(--ease);
 }
 .titlebar .langSel:hover {
 	background: var(--surface-3);
@@ -194,8 +205,10 @@
 	background: var(--accent-soft);
 	color: var(--accent);
 	border: 1px solid color-mix(in oklch, var(--accent) 22%, transparent);
-	transition: background var(--motion-fast) var(--ease), color var(--motion-fast) var(--ease);
-	font: 500 var(--fs-app-sm)/1 var(--font-display);
+	transition:
+		background var(--motion-fast) var(--ease),
+		color var(--motion-fast) var(--ease);
+	font: 500 var(--fs-app-sm) / 1 var(--font-display);
 	letter-spacing: 0.01em;
 	cursor: pointer;
 }
@@ -296,8 +309,12 @@
 	height: 14px;
 	transform: translateX(-50%);
 }
-.handleCol::before { top: calc(50% - 16px); }
-.handleCol::after  { top: calc(50% + 2px); }
+.handleCol::before {
+	top: calc(50% - 16px);
+}
+.handleCol::after {
+	top: calc(50% + 2px);
+}
 .handleRow::before,
 .handleRow::after {
 	top: 50%;
@@ -305,8 +322,12 @@
 	width: 14px;
 	transform: translateY(-50%);
 }
-.handleRow::before { left: calc(50% - 16px); }
-.handleRow::after  { left: calc(50% + 2px); }
+.handleRow::before {
+	left: calc(50% - 16px);
+}
+.handleRow::after {
+	left: calc(50% + 2px);
+}
 .handle:hover::before,
 .handle:hover::after,
 .handle.isDragging::before,
@@ -342,12 +363,13 @@
 	width: 100%;
 	min-width: 0;
 	min-height: 0;
-	background:
-		radial-gradient(ellipse at 50% 35%,
-			var(--scene-sky-hi) 0%,
-			var(--scene-sky-mid) 35%,
-			var(--scene-foliage) 70%,
-			var(--scene-foliage-d) 100%);
+	background: radial-gradient(
+		ellipse at 50% 35%,
+		var(--scene-sky-hi) 0%,
+		var(--scene-sky-mid) 35%,
+		var(--scene-foliage) 70%,
+		var(--scene-foliage-d) 100%
+	);
 	/* ponytail: the wallpaper card is a floating, rounded surface (per the v4
 	   design's preview frame) — rounded corners + a layered drop shadow lift it
 	   off the scene gradient. The custom background (wallpaperStyle) fills this
@@ -405,7 +427,9 @@
 	color: var(--muted);
 	font-size: var(--fs-app);
 }
-.previewEmpty strong { color: var(--fg-2); }
+.previewEmpty strong {
+	color: var(--fg-2);
+}
 
 /* ─── preview empty state (no project / no asset) ───────────────── */
 .previewEmptyDrop {
@@ -425,20 +449,20 @@
 	align-items: center;
 	justify-content: center;
 	gap: var(--sp-2);
-	border: 2px dashed var(--primary, #34B27B);
-	background: color-mix(in srgb, var(--primary, #34B27B) 10%, transparent);
+	border: 2px dashed var(--primary, #34b27b);
+	background: color-mix(in srgb, var(--primary, #34b27b) 10%, transparent);
 	border-radius: var(--r-sm);
 	pointer-events: none;
 }
 .previewEmptyDropIcon {
 	width: 40px;
 	height: 40px;
-	color: var(--primary, #34B27B);
+	color: var(--primary, #34b27b);
 }
 .previewEmptyDropLabel {
 	font-size: var(--fs-app);
 	font-weight: 600;
-	color: var(--primary, #34B27B);
+	color: var(--primary, #34b27b);
 }
 .previewEmptyInner {
 	display: flex;
@@ -487,7 +511,7 @@
 	min-height: 40px;
 	padding: var(--sp-3) var(--sp-4);
 	border-radius: var(--r-md);
-	background: var(--primary, #34B27B);
+	background: var(--primary, #34b27b);
 	color: var(--accent-on);
 	border: none;
 	font-weight: 600;
@@ -710,7 +734,12 @@
 	width: 120px;
 	aspect-ratio: 16 / 9;
 	border-radius: var(--r-sm);
-	background: linear-gradient(135deg, var(--pip-bg-1) 0%, var(--pip-bg-2) 50%, var(--pip-bg-3) 100%);
+	background: linear-gradient(
+		135deg,
+		var(--pip-bg-1) 0%,
+		var(--pip-bg-2) 50%,
+		var(--pip-bg-3) 100%
+	);
 	border: 2px solid var(--bg);
 	box-shadow: var(--elev-card);
 	overflow: hidden;
@@ -780,7 +809,9 @@
 	border: 0;
 	cursor: pointer;
 	flex-shrink: 0;
-	transition: background var(--motion-fast) var(--ease), color var(--motion-fast) var(--ease);
+	transition:
+		background var(--motion-fast) var(--ease),
+		color var(--motion-fast) var(--ease);
 }
 .transport .tbtn:hover {
 	background: var(--surface-3);
@@ -797,16 +828,23 @@
 	background: var(--fg-2);
 }
 .transport .time {
-	font: 500 14px/1 var(--font-body);
+	font: 500 14px / 1 var(--font-body);
 	font-variant-numeric: tabular-nums;
 	color: var(--fg);
 	min-width: 104px;
 	text-align: center;
 	flex-shrink: 0;
 }
-.transport .time .sep { color: var(--meta); margin-inline: 4px; }
-.transport .time .total { color: var(--muted); }
-.transport .spacer { flex: 1; }
+.transport .time .sep {
+	color: var(--meta);
+	margin-inline: 4px;
+}
+.transport .time .total {
+	color: var(--muted);
+}
+.transport .spacer {
+	flex: 1;
+}
 
 /* ─── right panel-stack (one pane visible at a time) ──────────── */
 .pane {
@@ -864,10 +902,12 @@
 	border: 0;
 	background: transparent;
 	border-radius: 9px;
-	font: 500 13px/1 var(--font-body);
+	font: 500 13px / 1 var(--font-body);
 	color: var(--muted);
 	cursor: pointer;
-	transition: background var(--motion-fast) var(--ease), color var(--motion-fast) var(--ease);
+	transition:
+		background var(--motion-fast) var(--ease),
+		color var(--motion-fast) var(--ease);
 }
 .paneTabs button:hover:not(:disabled) {
 	color: var(--fg);
@@ -879,8 +919,12 @@
 	font-weight: 600;
 	box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
 }
-.paneSection { display: none; }
-.paneSection.isActive { display: block; }
+.paneSection {
+	display: none;
+}
+.paneSection.isActive {
+	display: block;
+}
 
 /* ─── pane rows (label + control) ─────────────────────────────── */
 /* Free rows, the way Screen Studio sets its settings: label and control on one line, flush with
@@ -893,16 +937,19 @@
 	padding: 12px 0;
 	margin: 8px var(--sp-4);
 }
-.paneRow .label { font: 500 var(--fs-app) var(--font-body); color: var(--fg-2); }
+.paneRow .label {
+	font: 500 var(--fs-app) var(--font-body);
+	color: var(--fg-2);
+}
 .paneRow .info {
 	display: block;
 	margin-top: 2px;
-	font: 400 12px/1.5 var(--font-body);
+	font: 400 12px / 1.5 var(--font-body);
 	color: var(--muted);
 }
 /* The one group label: sentence case, normal tracking. */
 .sectionLabel {
-	font: 600 13px/1.3 var(--font-body);
+	font: 600 13px / 1.3 var(--font-body);
 	color: var(--fg-2);
 	margin: 4px var(--sp-4) 8px;
 }
@@ -916,13 +963,13 @@
 .groupLabel {
 	display: block;
 	margin: 0 0 8px;
-	font: 600 13px/1.3 var(--font-body);
+	font: 600 13px / 1.3 var(--font-body);
 	color: var(--fg-2);
 }
 /* A sentence that explains the control above it. */
 .hint {
 	margin: 0;
-	font: 400 12px/1.5 var(--font-body);
+	font: 400 12px / 1.5 var(--font-body);
 	color: var(--muted);
 }
 /* ─── action menu (a button's list of things it could do) ─────── */
@@ -940,13 +987,21 @@
 	background: var(--surface-hi);
 	box-shadow: var(--elev-card-soft);
 	color: var(--fg-2);
-	font: 500 13px/1 var(--font-body);
+	font: 500 13px / 1 var(--font-body);
 	font-variant-numeric: tabular-nums;
 	cursor: pointer;
-	transition: border-color 150ms ease, color 150ms ease;
+	transition:
+		border-color 150ms ease,
+		color 150ms ease;
 }
-.rowAction:hover:not(:disabled) { border-color: var(--brand); color: var(--fg); }
-.rowAction:disabled { cursor: default; opacity: 0.5; }
+.rowAction:hover:not(:disabled) {
+	border-color: var(--brand);
+	color: var(--fg);
+}
+.rowAction:disabled {
+	cursor: default;
+	opacity: 0.5;
+}
 .actionMenu {
 	min-width: 216px;
 	padding: 6px;
@@ -973,19 +1028,29 @@
 	cursor: pointer;
 	text-align: left;
 }
-.actionMenuRow:hover:not(:disabled) { background: color-mix(in oklab, var(--fg) 6%, transparent); }
-.actionMenuRow.isActive { background: var(--accent-soft); }
+.actionMenuRow:hover:not(:disabled) {
+	background: color-mix(in oklab, var(--fg) 6%, transparent);
+}
+.actionMenuRow.isActive {
+	background: var(--accent-soft);
+}
 /* A row the project cannot take (a portrait device frame on a landscape timeline) stays in the
    list so the option is still discoverable, but has to LOOK unavailable — and the reason rides
    in its `actionMenuCount` slot on the right. */
-.actionMenuRow:disabled { cursor: default; opacity: 0.5; }
+.actionMenuRow:disabled {
+	cursor: default;
+	opacity: 0.5;
+}
 /* Separates the fixed presets from the shapes this timeline actually holds. */
 .actionMenuGroup {
 	padding: 8px 8px 4px;
-	font: 600 12px/1.3 var(--font-body);
+	font: 600 12px / 1.3 var(--font-body);
 	color: var(--fg-2);
 }
-.actionMenuMain { font: 600 13px var(--font-display); font-variant-numeric: tabular-nums; }
+.actionMenuMain {
+	font: 600 13px var(--font-display);
+	font-variant-numeric: tabular-nums;
+}
 .actionMenuCount {
 	margin-left: auto;
 	font: 500 12px var(--font-body);
@@ -994,9 +1059,20 @@
 }
 /* ─── style presets menu (Composition pane header) ────────────── */
 /* A preset row plus its "⋯" button, which must never be part of the apply target. */
-.presetRow { display: flex; align-items: center; gap: 2px; }
-.presetRow .actionMenuRow { flex: 1; min-width: 0; }
-.presetRow .actionMenuMain { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.presetRow {
+	display: flex;
+	align-items: center;
+	gap: 2px;
+}
+.presetRow .actionMenuRow {
+	flex: 1;
+	min-width: 0;
+}
+.presetRow .actionMenuMain {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
 .presetCheck {
 	flex-shrink: 0;
 	align-self: center;
@@ -1005,7 +1081,10 @@
 	width: 12px;
 	color: var(--brand);
 }
-.presetActionLabel { font: 500 13px var(--font-body); color: var(--fg-2); }
+.presetActionLabel {
+	font: 500 13px var(--font-body);
+	color: var(--fg-2);
+}
 .presetActions {
 	margin: 2px 0 4px 20px;
 	padding-left: 4px;
@@ -1019,11 +1098,30 @@
 	font: 400 12px var(--font-body);
 	color: var(--muted);
 }
-.presetDivider { height: 1px; margin: 4px 2px; background: var(--border); }
-.presetForm { display: flex; flex-direction: column; gap: 6px; padding: 6px 8px; }
-.presetFormButtons { display: flex; justify-content: flex-end; gap: 6px; }
-.presetConfirm { font: 500 13px var(--font-body); color: var(--fg); }
-.presetError { font: 400 12px var(--font-body); color: var(--danger); }
+.presetDivider {
+	height: 1px;
+	margin: 4px 2px;
+	background: var(--border);
+}
+.presetForm {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	padding: 6px 8px;
+}
+.presetFormButtons {
+	display: flex;
+	justify-content: flex-end;
+	gap: 6px;
+}
+.presetConfirm {
+	font: 500 13px var(--font-body);
+	color: var(--fg);
+}
+.presetError {
+	font: 400 12px var(--font-body);
+	color: var(--danger);
+}
 
 .uploadBtn {
 	display: flex;
@@ -1040,7 +1138,10 @@
 	font: 500 13px var(--font-body);
 	cursor: pointer;
 }
-.uploadBtn:hover { border-color: var(--accent); color: var(--fg); }
+.uploadBtn:hover {
+	border-color: var(--accent);
+	color: var(--fg);
+}
 .field {
 	display: grid;
 	grid-template-columns: 112px 1fr;
@@ -1051,11 +1152,13 @@
 /* `.fieldLabel` names a control that is not one labelable element (a ChoiceRow's group). */
 .field label,
 .fieldLabel {
-	font: 500 13px/1.3 var(--font-body);
+	font: 500 13px / 1.3 var(--font-body);
 	color: var(--fg-2);
 }
 /* Under the control, across both columns: a sentence does not fit a label column. */
-.field .hint { grid-column: 1 / -1; }
+.field .hint {
+	grid-column: 1 / -1;
+}
 
 /* ─── the one field look ─────────────────────────────────────────── */
 /* Filled, with no outline until focus. `.control` is for fields that live outside a `.field`
@@ -1080,7 +1183,9 @@
 }
 .field select,
 .field input:not([type="checkbox"]),
-.presetForm input { width: 100%; }
+.presetForm input {
+	width: 100%;
+}
 textarea.control {
 	height: auto;
 	padding: 8px 10px;
@@ -1090,14 +1195,23 @@ textarea.control {
 .control:focus,
 .field select:focus,
 .field input:focus,
-.presetForm input:focus { border-color: var(--accent); }
+.presetForm input:focus {
+	border-color: var(--accent);
+}
 /* After :focus, so a rejected name stays red while it is being corrected. */
-.presetForm input[aria-invalid="true"] { border-color: var(--danger); }
+.presetForm input[aria-invalid="true"] {
+	border-color: var(--danger);
+}
 .control:disabled,
 .field select:disabled,
-.field input:disabled { opacity: 0.5; cursor: not-allowed; }
+.field input:disabled {
+	opacity: 0.5;
+	cursor: not-allowed;
+}
 /* A `.field` whose control needs the row's full width (a ChoiceRow): label on top. */
-.field.fieldStack { grid-template-columns: minmax(0, 1fr); }
+.field.fieldStack {
+	grid-template-columns: minmax(0, 1fr);
+}
 
 /* ─── choice row (ChoiceRow: a few fixed values, one button each) ─── */
 /* The picked value carries the app's one selected look: accent border on the accent tint. */
@@ -1118,22 +1232,31 @@ textarea.control {
 	border-radius: var(--r-md);
 	background: color-mix(in oklab, var(--fg) 6%, transparent);
 	color: var(--fg-2);
-	font: 500 12.5px/1.2 var(--font-body);
+	font: 500 12.5px / 1.2 var(--font-body);
 	font-variant-numeric: tabular-nums;
 	white-space: nowrap;
 	overflow: hidden;
 	text-overflow: ellipsis;
 	cursor: pointer;
-	transition: background var(--motion-fast) var(--ease), border-color var(--motion-fast) var(--ease);
+	transition:
+		background var(--motion-fast) var(--ease),
+		border-color var(--motion-fast) var(--ease);
 }
-.choiceBtn:hover:not(:disabled) { background: color-mix(in oklab, var(--fg) 11%, transparent); }
+.choiceBtn:hover:not(:disabled) {
+	background: color-mix(in oklab, var(--fg) 11%, transparent);
+}
 .choiceBtn.isActive {
 	border-color: var(--accent);
 	background: var(--accent-soft);
 	color: var(--fg);
 }
-.choiceBtn:disabled { opacity: 0.5; cursor: not-allowed; }
-.choiceRowTiles .choiceBtn { min-height: 44px; }
+.choiceBtn:disabled {
+	opacity: 0.5;
+	cursor: not-allowed;
+}
+.choiceRowTiles .choiceBtn {
+	min-height: 44px;
+}
 
 /* ─── webcam framing (LayoutPane) ─────────────────────────────── */
 /* A picture of the camera with the kept frame on it: outside the frame is dimmed, the frame is
@@ -1150,7 +1273,11 @@ textarea.control {
 	max-width: 100%;
 	overflow: hidden;
 	border-radius: var(--r-md);
-	background: linear-gradient(135deg, color-mix(in oklab, var(--fg) 10%, transparent), color-mix(in oklab, var(--fg) 4%, transparent));
+	background: linear-gradient(
+		135deg,
+		color-mix(in oklab, var(--fg) 10%, transparent),
+		color-mix(in oklab, var(--fg) 4%, transparent)
+	);
 }
 .framingVideo {
 	position: absolute;
@@ -1185,22 +1312,63 @@ textarea.control {
 	height: var(--bracket, 14px);
 	border: 0 solid #fff;
 	filter: drop-shadow(0 0 1.5px rgb(0 0 0 / 0.7));
-	transition: width var(--motion-fast) var(--ease), height var(--motion-fast) var(--ease);
+	transition:
+		width var(--motion-fast) var(--ease),
+		height var(--motion-fast) var(--ease);
 }
 .framingHandle:hover::before {
 	width: calc(var(--bracket, 14px) + 3px);
 	height: calc(var(--bracket, 14px) + 3px);
 }
-.framingHandle[data-corner="nw"] { top: -8px; left: -8px; cursor: nwse-resize; }
-.framingHandle[data-corner="ne"] { top: -8px; right: -8px; cursor: nesw-resize; }
-.framingHandle[data-corner="sw"] { bottom: -8px; left: -8px; cursor: nesw-resize; }
-.framingHandle[data-corner="se"] { bottom: -8px; right: -8px; cursor: nwse-resize; }
-.framingHandle[data-corner="nw"]::before { top: 8px; left: 8px; border-width: var(--bracket-w, 3.5px) 0 0 var(--bracket-w, 3.5px); border-top-left-radius: 5px; }
-.framingHandle[data-corner="ne"]::before { top: 8px; right: 8px; border-width: var(--bracket-w, 3.5px) var(--bracket-w, 3.5px) 0 0; border-top-right-radius: 5px; }
-.framingHandle[data-corner="sw"]::before { bottom: 8px; left: 8px; border-width: 0 0 var(--bracket-w, 3.5px) var(--bracket-w, 3.5px); border-bottom-left-radius: 5px; }
-.framingHandle[data-corner="se"]::before { bottom: 8px; right: 8px; border-width: 0 var(--bracket-w, 3.5px) var(--bracket-w, 3.5px) 0; border-bottom-right-radius: 5px; }
+.framingHandle[data-corner="nw"] {
+	top: -8px;
+	left: -8px;
+	cursor: nwse-resize;
+}
+.framingHandle[data-corner="ne"] {
+	top: -8px;
+	right: -8px;
+	cursor: nesw-resize;
+}
+.framingHandle[data-corner="sw"] {
+	bottom: -8px;
+	left: -8px;
+	cursor: nesw-resize;
+}
+.framingHandle[data-corner="se"] {
+	bottom: -8px;
+	right: -8px;
+	cursor: nwse-resize;
+}
+.framingHandle[data-corner="nw"]::before {
+	top: 8px;
+	left: 8px;
+	border-width: var(--bracket-w, 3.5px) 0 0 var(--bracket-w, 3.5px);
+	border-top-left-radius: 5px;
+}
+.framingHandle[data-corner="ne"]::before {
+	top: 8px;
+	right: 8px;
+	border-width: var(--bracket-w, 3.5px) var(--bracket-w, 3.5px) 0 0;
+	border-top-right-radius: 5px;
+}
+.framingHandle[data-corner="sw"]::before {
+	bottom: 8px;
+	left: 8px;
+	border-width: 0 0 var(--bracket-w, 3.5px) var(--bracket-w, 3.5px);
+	border-bottom-left-radius: 5px;
+}
+.framingHandle[data-corner="se"]::before {
+	bottom: 8px;
+	right: 8px;
+	border-width: 0 var(--bracket-w, 3.5px) var(--bracket-w, 3.5px) 0;
+	border-bottom-right-radius: 5px;
+}
 /* Edit clip's crop region: focusable, since the arrows move it and Shift + the arrows resize it. */
-.cropRegion:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.cropRegion:focus-visible {
+	outline: 2px solid var(--accent);
+	outline-offset: 3px;
+}
 /* A crop's sides: a short thick bar on the edge, in the brackets' white, and a grab area around it. */
 .cropEdge {
 	position: absolute;
@@ -1214,17 +1382,57 @@ textarea.control {
 	filter: drop-shadow(0 0 1.5px rgb(0 0 0 / 0.7));
 }
 .cropEdge[data-edge="n"],
-.cropEdge[data-edge="s"] { left: 50%; width: 56px; height: 28px; margin-left: -28px; cursor: ns-resize; }
-.cropEdge[data-edge="n"] { top: -12px; }
-.cropEdge[data-edge="s"] { bottom: -12px; }
+.cropEdge[data-edge="s"] {
+	left: 50%;
+	width: 56px;
+	height: 28px;
+	margin-left: -28px;
+	cursor: ns-resize;
+}
+.cropEdge[data-edge="n"] {
+	top: -12px;
+}
+.cropEdge[data-edge="s"] {
+	bottom: -12px;
+}
 .cropEdge[data-edge="w"],
-.cropEdge[data-edge="e"] { top: 50%; width: 28px; height: 56px; margin-top: -28px; cursor: ew-resize; }
-.cropEdge[data-edge="w"] { left: -12px; }
-.cropEdge[data-edge="e"] { right: -12px; }
-.cropEdge[data-edge="n"]::before { top: 12px; left: 12px; right: 12px; height: var(--bracket-w, 3.5px); }
-.cropEdge[data-edge="s"]::before { bottom: 12px; left: 12px; right: 12px; height: var(--bracket-w, 3.5px); }
-.cropEdge[data-edge="w"]::before { left: 12px; top: 12px; bottom: 12px; width: var(--bracket-w, 3.5px); }
-.cropEdge[data-edge="e"]::before { right: 12px; top: 12px; bottom: 12px; width: var(--bracket-w, 3.5px); }
+.cropEdge[data-edge="e"] {
+	top: 50%;
+	width: 28px;
+	height: 56px;
+	margin-top: -28px;
+	cursor: ew-resize;
+}
+.cropEdge[data-edge="w"] {
+	left: -12px;
+}
+.cropEdge[data-edge="e"] {
+	right: -12px;
+}
+.cropEdge[data-edge="n"]::before {
+	top: 12px;
+	left: 12px;
+	right: 12px;
+	height: var(--bracket-w, 3.5px);
+}
+.cropEdge[data-edge="s"]::before {
+	bottom: 12px;
+	left: 12px;
+	right: 12px;
+	height: var(--bracket-w, 3.5px);
+}
+.cropEdge[data-edge="w"]::before {
+	left: 12px;
+	top: 12px;
+	bottom: 12px;
+	width: var(--bracket-w, 3.5px);
+}
+.cropEdge[data-edge="e"]::before {
+	right: 12px;
+	top: 12px;
+	bottom: 12px;
+	width: var(--bracket-w, 3.5px);
+}
 /* The zoom, on the picture it zooms. Its own dark ground, like any label over a photo. */
 .framingZoom {
 	position: absolute;
@@ -1234,16 +1442,23 @@ textarea.control {
 	border-radius: 999px;
 	background: rgb(0 0 0 / 0.55);
 	color: #fff;
-	font: 600 11px/1.2 var(--font-body);
+	font: 600 11px / 1.2 var(--font-body);
 	font-variant-numeric: tabular-nums;
 	pointer-events: none;
 }
-.framingCrop[data-movable="true"] { cursor: grab; }
-.framingCrop[data-movable="true"]:active { cursor: grabbing; }
-.framingCrop:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.framingCrop[data-movable="true"] {
+	cursor: grab;
+}
+.framingCrop[data-movable="true"]:active {
+	cursor: grabbing;
+}
+.framingCrop:focus-visible {
+	outline: 2px solid var(--accent);
+	outline-offset: 3px;
+}
 .framingHint {
 	margin: 0;
-	font: 400 12px/1.5 var(--font-body);
+	font: 400 12px / 1.5 var(--font-body);
 	color: var(--muted);
 }
 /* Under an icon, the name shrinks to one line and ellipsises rather than widening the column. */
@@ -1264,13 +1479,15 @@ textarea.control {
 	padding: 0 var(--sp-4) 12px;
 }
 .bgThumb {
-	aspect-ratio: 1/1;
+	aspect-ratio: 1 / 1;
 	min-width: 0;
 	padding: 0;
 	border-radius: 8px;
 	border: 1px solid transparent;
 	cursor: pointer;
-	transition: transform 150ms ease, border-color 150ms ease;
+	transition:
+		transform 150ms ease,
+		border-color 150ms ease;
 	background: var(--surface-2);
 }
 .bgAdd {
@@ -1284,7 +1501,9 @@ textarea.control {
 	border-color: var(--accent);
 	color: var(--accent);
 }
-.bgThumb:hover { transform: translateY(-1px); }
+.bgThumb:hover {
+	transform: translateY(-1px);
+}
 .bgThumb.isActive {
 	border-color: var(--brand);
 	box-shadow: 0 0 0 2px color-mix(in oklab, var(--brand), transparent 70%);
@@ -1316,9 +1535,16 @@ textarea.control {
 	box-shadow: 0 1px 3px rgb(0 0 0 / 0.3);
 	transition: transform 150ms ease;
 }
-.toggle.isOn { background: var(--brand); }
-.toggle.isOn::after { transform: translateX(16px); }
-.toggle:disabled { opacity: 0.5; cursor: not-allowed; }
+.toggle.isOn {
+	background: var(--brand);
+}
+.toggle.isOn::after {
+	transform: translateX(16px);
+}
+.toggle:disabled {
+	opacity: 0.5;
+	cursor: not-allowed;
+}
 
 /* ─── slider cell (effect) ─────────────────────────────────────── */
 .sliderGrid {
@@ -1335,13 +1561,22 @@ textarea.control {
 	gap: 10px;
 }
 /* min-height = the reset button's 20px, so the row keeps its height whether it shows or not. */
-.sliderCell .head { display: flex; align-items: center; gap: 6px; min-height: 20px; }
+.sliderCell .head {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	min-height: 20px;
+}
 /* The label takes the free room, so the value and the reset button sit right, with or without
    each other. */
-.sliderCell .label { font: 500 13px/1.3 var(--font-body); color: var(--fg-2); margin-right: auto; }
+.sliderCell .label {
+	font: 500 13px / 1.3 var(--font-body);
+	color: var(--fg-2);
+	margin-right: auto;
+}
 /* --muted, not mint: mint text is 2.3:1 on the light theme's row. */
 .sliderCell .val {
-	font: 500 12px/1.3 var(--font-body);
+	font: 500 12px / 1.3 var(--font-body);
 	font-variant-numeric: tabular-nums;
 	color: var(--muted);
 }
@@ -1357,10 +1592,19 @@ textarea.control {
 	color: var(--muted);
 	cursor: pointer;
 }
-.sliderCell .sliderReset:hover { color: var(--fg); background: var(--border-hi); }
-.sliderCell .sliderReset:focus-visible { outline: 2px solid var(--brand); outline-offset: 1px; }
-.sliderCell .sliderReset:disabled { cursor: default; opacity: 0.5; }
-.sliderCell input[type=range] {
+.sliderCell .sliderReset:hover {
+	color: var(--fg);
+	background: var(--border-hi);
+}
+.sliderCell .sliderReset:focus-visible {
+	outline: 2px solid var(--brand);
+	outline-offset: 1px;
+}
+.sliderCell .sliderReset:disabled {
+	cursor: default;
+	opacity: 0.5;
+}
+.sliderCell input[type="range"] {
 	width: 100%;
 	height: 6px;
 	background: linear-gradient(
@@ -1375,12 +1619,12 @@ textarea.control {
 	-webkit-appearance: none;
 	cursor: pointer;
 }
-.sliderCell input[type=range]::-moz-range-progress {
+.sliderCell input[type="range"]::-moz-range-progress {
 	background-color: var(--brand);
 	height: 6px;
 	border-radius: 999px;
 }
-.sliderCell input[type=range]::-webkit-slider-thumb {
+.sliderCell input[type="range"]::-webkit-slider-thumb {
 	-webkit-appearance: none;
 	width: 18px;
 	height: 18px;
@@ -1389,7 +1633,7 @@ textarea.control {
 	box-shadow: 0 1px 3px rgb(0 0 0 / 0.35);
 	cursor: pointer;
 }
-.sliderCell input[type=range]::-moz-range-thumb {
+.sliderCell input[type="range"]::-moz-range-thumb {
 	width: 18px;
 	height: 18px;
 	border-radius: 50%;
@@ -1399,14 +1643,23 @@ textarea.control {
 	cursor: pointer;
 }
 /* `outline: none` above takes the native ring, so keyboard focus lands on the knob. */
-.sliderCell input[type=range]:focus-visible::-webkit-slider-thumb {
-	box-shadow: 0 1px 3px rgb(0 0 0 / 0.35), 0 0 0 4px var(--accent-ring);
+.sliderCell input[type="range"]:focus-visible::-webkit-slider-thumb {
+	box-shadow:
+		0 1px 3px rgb(0 0 0 / 0.35),
+		0 0 0 4px var(--accent-ring);
 }
-.sliderCell input[type=range]:focus-visible::-moz-range-thumb {
-	box-shadow: 0 1px 3px rgb(0 0 0 / 0.35), 0 0 0 4px var(--accent-ring);
+.sliderCell input[type="range"]:focus-visible::-moz-range-thumb {
+	box-shadow:
+		0 1px 3px rgb(0 0 0 / 0.35),
+		0 0 0 4px var(--accent-ring);
 }
-.sliderCell.full { grid-column: 1 / -1; }
-.sliderCell input[type=range]:disabled { opacity: 0.5; cursor: not-allowed; }
+.sliderCell.full {
+	grid-column: 1 / -1;
+}
+.sliderCell input[type="range"]:disabled {
+	opacity: 0.5;
+	cursor: not-allowed;
+}
 
 /* ─── cursor style grid ────────────────────────────────────────── */
 .cursorGrid {
@@ -1416,19 +1669,30 @@ textarea.control {
 	padding: 0 var(--sp-4) var(--sp-4);
 }
 .cursorCell {
-	aspect-ratio: 1/1;
+	aspect-ratio: 1 / 1;
 	border: 1px solid transparent;
 	border-radius: var(--r-md);
 	background: color-mix(in oklab, var(--fg) 5%, transparent);
 	display: grid;
 	place-items: center;
 	cursor: pointer;
-	transition: border-color 150ms ease, box-shadow 150ms ease;
+	transition:
+		border-color 150ms ease,
+		box-shadow 150ms ease;
 	color: var(--muted);
 }
-.cursorCell:hover { border-color: var(--border-hi); color: var(--fg-2); }
-.cursorCell:disabled { opacity: 0.5; cursor: not-allowed; }
-.cursorCell:disabled:hover { border-color: transparent; color: var(--muted); }
+.cursorCell:hover {
+	border-color: var(--border-hi);
+	color: var(--fg-2);
+}
+.cursorCell:disabled {
+	opacity: 0.5;
+	cursor: not-allowed;
+}
+.cursorCell:disabled:hover {
+	border-color: transparent;
+	color: var(--muted);
+}
 .cursorCell.isActive {
 	border-color: var(--accent);
 	background: var(--accent-soft);
@@ -1445,11 +1709,20 @@ textarea.control {
 }
 /* The cursor types (CursorPane): a dimmed type is drawn as the arrow. The arrow's own cell is not
    a control, it is what the others become. */
-.cursorCellOff img { opacity: 0.35; transition: opacity 150ms ease; }
-.cursorCellOff:hover:not(:disabled) img { opacity: 0.7; }
-.cursorCellFixed { cursor: default; }
+.cursorCellOff img {
+	opacity: 0.35;
+	transition: opacity 150ms ease;
+}
+.cursorCellOff:hover:not(:disabled) img {
+	opacity: 0.7;
+}
+.cursorCellFixed {
+	cursor: default;
+}
 /* A row that belongs to the grid right above it: the 3D switch under the cursor style. */
-.paneRowTight { margin-top: calc(-1 * var(--sp-2)); }
+.paneRowTight {
+	margin-top: calc(-1 * var(--sp-2));
+}
 /* Same cell, reused for the icon+label rows (camera shape, camera background).
    `minmax(0, 1fr)` stopped a long label from pushing the grid, but the text still
    spilled over the button's own border and crowded its neighbour -- « Personnalisé »,
@@ -1482,7 +1755,7 @@ textarea.control {
 	border-radius: var(--r-pill);
 	background: var(--success-soft);
 	color: var(--success);
-	font: 500 12px/1.3 var(--font-body);
+	font: 500 12px / 1.3 var(--font-body);
 	font-variant-numeric: tabular-nums;
 }
 .ctxPill .d {
@@ -1506,7 +1779,9 @@ textarea.control {
 	background: transparent;
 	border: 0;
 	cursor: pointer;
-	transition: background var(--motion-fast) var(--ease), color var(--motion-fast) var(--ease);
+	transition:
+		background var(--motion-fast) var(--ease),
+		color var(--motion-fast) var(--ease);
 }
 .stripActions button:hover {
 	background: var(--surface-3);
@@ -1526,7 +1801,9 @@ textarea.control {
 	text-overflow: ellipsis;
 }
 
-.msg { margin-bottom: var(--sp-3); }
+.msg {
+	margin-bottom: var(--sp-3);
+}
 .msgHead {
 	display: flex;
 	align-items: center;
@@ -1535,7 +1812,7 @@ textarea.control {
 	margin-bottom: var(--sp-1);
 }
 .msgAuthor {
-	font: 600 12px/1.3 var(--font-body);
+	font: 600 12px / 1.3 var(--font-body);
 	color: var(--fg-2);
 }
 .msgHead .right {
@@ -1553,7 +1830,9 @@ textarea.control {
 	background: transparent;
 	border: 0;
 	cursor: pointer;
-	transition: background var(--motion-fast) var(--ease), color var(--motion-fast) var(--ease);
+	transition:
+		background var(--motion-fast) var(--ease),
+		color var(--motion-fast) var(--ease);
 }
 .msgHead .right button:hover {
 	background: var(--surface-3);
@@ -1575,8 +1854,12 @@ textarea.control {
 	user-select: text;
 }
 /* The user's own turns carry the accent, so the conversation reads at a glance. */
-.msgBubble.msgBubbleUser { background: var(--accent-soft); }
-.msgBubble .msgAuthor { color: var(--accent); }
+.msgBubble.msgBubbleUser {
+	background: var(--accent-soft);
+}
+.msgBubble .msgAuthor {
+	color: var(--accent);
+}
 
 .chatInput {
 	padding: var(--sp-2) var(--sp-4) var(--sp-3);
@@ -1597,9 +1880,13 @@ textarea.control {
 	line-height: 1.4;
 	color: var(--fg);
 	outline: none;
-	transition: border-color var(--motion-fast) var(--ease), box-shadow var(--motion-fast) var(--ease);
+	transition:
+		border-color var(--motion-fast) var(--ease),
+		box-shadow var(--motion-fast) var(--ease);
 }
-.chatInput textarea::placeholder { color: var(--meta); }
+.chatInput textarea::placeholder {
+	color: var(--meta);
+}
 .chatInput textarea:focus {
 	border-color: var(--accent);
 	box-shadow: var(--focus-ring);
@@ -1625,7 +1912,9 @@ textarea.control {
 	transition: background var(--motion-fast) var(--ease);
 	border: 0;
 }
-.modelPicker:hover { background: var(--surface-3); }
+.modelPicker:hover {
+	background: var(--surface-3);
+}
 .reasoningBtn {
 	display: inline-flex;
 	align-items: center;
@@ -1646,7 +1935,10 @@ textarea.control {
 	gap: 4px;
 	transition: background var(--motion-fast) var(--ease);
 }
-.reasoningBtn:hover .chip { background: var(--success-soft); filter: brightness(1.1); }
+.reasoningBtn:hover .chip {
+	background: var(--success-soft);
+	filter: brightness(1.1);
+}
 .chip .d {
 	width: 5px;
 	height: 5px;
@@ -1665,9 +1957,14 @@ textarea.control {
 	color: var(--accent-on);
 	border: 0;
 	cursor: pointer;
-	transition: background var(--motion-fast) var(--ease), transform var(--motion-fast) var(--ease);
+	transition:
+		background var(--motion-fast) var(--ease),
+		transform var(--motion-fast) var(--ease);
 }
-.sendBtn:hover:not(:disabled):not([aria-disabled="true"]) { background: var(--brand-lo); transform: scale(1.05); }
+.sendBtn:hover:not(:disabled):not([aria-disabled="true"]) {
+	background: var(--brand-lo);
+	transform: scale(1.05);
+}
 .sendBtn:disabled,
 .sendBtn[aria-disabled="true"] {
 	background: color-mix(in oklab, var(--fg) 8%, transparent);
@@ -1693,24 +1990,24 @@ textarea.control {
 	background: var(--brand-soft);
 	color: var(--brand);
 	border-radius: var(--r-sm);
-	font: 700 12px/1 var(--font-mono);
+	font: 700 12px / 1 var(--font-mono);
 	flex-shrink: 0;
 }
 .transcriptClipHead .title {
-	font: 600 var(--fs-app)/1.2 var(--font-body);
+	font: 600 var(--fs-app) / 1.2 var(--font-body);
 	color: var(--fg);
 	margin: 0;
 	padding: 0;
 }
 .transcriptClipHead .sub {
-	font: 400 11px/1.3 var(--font-mono);
+	font: 400 11px / 1.3 var(--font-mono);
 	color: var(--muted);
 	margin-top: 2px;
 }
 .transcriptFlow {
 	margin: 0;
 	padding: 0 4px;
-	font: 400 var(--fs-app-lg)/1.65 var(--font-body);
+	font: 400 var(--fs-app-lg) / 1.65 var(--font-body);
 	color: var(--fg);
 	text-wrap: pretty;
 }
@@ -1721,11 +2018,10 @@ textarea.control {
 	background: transparent;
 	color: var(--brand);
 	border-radius: var(--r-sm);
-	font: 500 11px/1.4 var(--font-mono);
+	font: 500 11px / 1.4 var(--font-mono);
 	vertical-align: middle;
 	white-space: nowrap;
 }
-
 
 /* ─── bottombar / timeline ─────────────────────────────────────── */
 /* Region lanes (annotations / speed / zoom) inside the timeline body. */
@@ -1754,13 +2050,13 @@ textarea.control {
 	gap: 4px;
 }
 .laneLabel {
-	font: 600 10px/1 var(--font-mono);
+	font: 600 10px / 1 var(--font-mono);
 	color: var(--meta);
 	letter-spacing: 0.04em;
 	text-transform: uppercase;
 }
 .laneMeta {
-	font: 500 10.5px/1 var(--font-mono);
+	font: 500 10.5px / 1 var(--font-mono);
 	color: var(--muted);
 	min-width: 12px;
 	text-align: right;
@@ -1814,7 +2110,7 @@ textarea.control {
 	border: 1px solid var(--border-soft);
 	border-radius: 9px;
 	color: var(--fg-2);
-	font: 500 10.5px/18px var(--font-mono);
+	font: 500 10.5px / 18px var(--font-mono);
 	letter-spacing: 0.02em;
 	white-space: nowrap;
 	pointer-events: none;
@@ -1835,7 +2131,7 @@ textarea.control {
 	display: flex;
 	align-items: center;
 	justify-content: center;
-	font: 500 11px/1 var(--font-body);
+	font: 500 11px / 1 var(--font-body);
 	color: var(--muted);
 	opacity: 0.6;
 	pointer-events: none;
@@ -1862,7 +2158,7 @@ textarea.control {
 	border: 1.5px solid var(--_pill);
 	border-radius: var(--r-sm);
 	color: var(--fg);
-	font: 600 11px/1 var(--font-display);
+	font: 600 11px / 1 var(--font-display);
 	letter-spacing: 0.01em;
 	font-variant-numeric: tabular-nums;
 	white-space: nowrap;
@@ -1931,10 +2227,18 @@ textarea.control {
 	color: var(--muted);
 	border-radius: var(--r-xs);
 	cursor: pointer;
-	transition: color 0.12s ease, background 0.12s ease;
+	transition:
+		color 0.12s ease,
+		background 0.12s ease;
 }
-.timelineHead .vtBtn:hover { color: var(--fg); background: var(--surface); }
-.timelineHead .vtBtn.isOn { color: var(--accent); background: var(--accent-wash); }
+.timelineHead .vtBtn:hover {
+	color: var(--fg);
+	background: var(--surface);
+}
+.timelineHead .vtBtn.isOn {
+	color: var(--accent);
+	background: var(--accent-wash);
+}
 .timelineHead .ratio {
 	display: inline-flex;
 	align-items: center;
@@ -1952,7 +2256,9 @@ textarea.control {
 	cursor: pointer;
 	border-radius: 0 var(--r-sm) var(--r-sm) 0;
 }
-.timelineHead .ratio:hover { color: var(--fg); }
+.timelineHead .ratio:hover {
+	color: var(--fg);
+}
 .timelineHead .hintRow {
 	margin-left: auto;
 	display: flex;
@@ -2072,7 +2378,9 @@ textarea.control {
 	display: none;
 	z-index: 100;
 }
-.modal.isOpen { display: block; }
+.modal.isOpen {
+	display: block;
+}
 .modalBackdrop {
 	position: absolute;
 	inset: 0;
@@ -2095,7 +2403,9 @@ textarea.control {
 	overflow: hidden;
 	color: var(--fg);
 }
-.modalCard.wide { width: min(720px, 92vw); }
+.modalCard.wide {
+	width: min(720px, 92vw);
+}
 .modalHead {
 	display: flex;
 	align-items: flex-start;
@@ -2105,12 +2415,12 @@ textarea.control {
 }
 .modalHead h2 {
 	margin: 0;
-	font: 600 20px/1.3 var(--font-display);
+	font: 600 20px / 1.3 var(--font-display);
 	color: var(--fg);
 }
 .modalHead p {
 	margin: 4px 0 0;
-	font: 400 var(--fs-app)/1.5 var(--font-body);
+	font: 400 var(--fs-app) / 1.5 var(--font-body);
 	color: var(--muted);
 }
 .modalHead .closeBtn {
@@ -2124,7 +2434,10 @@ textarea.control {
 	border: 0;
 	cursor: pointer;
 }
-.modalHead .closeBtn:hover { background: var(--surface-3); color: var(--fg); }
+.modalHead .closeBtn:hover {
+	background: var(--surface-3);
+	color: var(--fg);
+}
 .modalBody {
 	padding: 8px 24px 24px;
 	display: flex;
@@ -2142,7 +2455,7 @@ textarea.control {
 	height: 34px;
 	padding: 0 14px;
 	border-radius: var(--r-md);
-	font: 500 var(--fs-app)/1 var(--font-body);
+	font: 500 var(--fs-app) / 1 var(--font-body);
 	cursor: pointer;
 	display: inline-flex;
 	align-items: center;
@@ -2152,7 +2465,9 @@ textarea.control {
 	justify-content: center;
 	flex-shrink: 0;
 	gap: 6px;
-	transition: background var(--motion-fast) var(--ease), border-color var(--motion-fast) var(--ease);
+	transition:
+		background var(--motion-fast) var(--ease),
+		border-color var(--motion-fast) var(--ease);
 }
 /* Filled, not outlined: on the card's own --surface the old one was a hairline and nothing. */
 .btnSecondary {
@@ -2160,14 +2475,21 @@ textarea.control {
 	color: var(--fg);
 	border: 1px solid transparent;
 }
-.btnSecondary:hover:not(:disabled) { background: color-mix(in oklab, var(--fg) 13%, transparent); }
-.btnSecondary:disabled { opacity: 0.5; cursor: not-allowed; }
+.btnSecondary:hover:not(:disabled) {
+	background: color-mix(in oklab, var(--fg) 13%, transparent);
+}
+.btnSecondary:disabled {
+	opacity: 0.5;
+	cursor: not-allowed;
+}
 .btnPrimary {
 	background: var(--accent);
 	color: var(--accent-on);
 	border: 1px solid var(--accent);
 }
-.btnPrimary:hover { background: var(--brand-lo); }
+.btnPrimary:hover {
+	background: var(--brand-lo);
+}
 .btnPrimary:disabled {
 	background: var(--surface-2);
 	border-color: var(--border);
@@ -2190,7 +2512,7 @@ textarea.control {
 
 .starPromptText {
 	color: var(--muted);
-	font: 400 var(--fs-app)/1.5 var(--font-body);
+	font: 400 var(--fs-app) / 1.5 var(--font-body);
 }
 
 .starPromptActions {
@@ -2209,11 +2531,14 @@ textarea.control {
 	border-radius: var(--r-md);
 	background: none;
 	color: var(--muted);
-	font: 500 var(--fs-app)/1 var(--font-body);
+	font: 500 var(--fs-app) / 1 var(--font-body);
 	cursor: pointer;
 }
 
-.starPromptDecline:hover { color: var(--fg); background: var(--surface-warm); }
+.starPromptDecline:hover {
+	color: var(--fg);
+	background: var(--surface-warm);
+}
 
 /* ─── Edit Clip modal — draggable source-range track ────────────── */
 /* The pan/zoom bar's shape in the clip's colour: a faint groove for the whole source and,
@@ -2234,12 +2559,20 @@ textarea.control {
 	box-sizing: border-box;
 	border-radius: var(--r-sm);
 	border: 1px solid transparent;
-	background: linear-gradient(180deg, color-mix(in oklab, var(--clip) 78%, white), var(--clip)) border-box;
-	box-shadow: 0 3px 10px color-mix(in oklab, var(--clip) var(--candy-glow), transparent);
+	background: linear-gradient(
+			180deg,
+			color-mix(in oklab, var(--clip) 78%, white),
+			var(--clip)
+		)
+		border-box;
+	box-shadow: 0 3px 10px
+		color-mix(in oklab, var(--clip) var(--candy-glow), transparent);
 }
 /* The selected clip's halo ring, its gap in the card's colour. */
 .editClipRangeDragging {
-	box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--clip);
+	box-shadow:
+		0 0 0 2px var(--surface),
+		0 0 0 4px var(--clip);
 }
 /* A 12px grab area centred on each end, overhanging the range by 6px: a range dragged down
    to its 0.05s minimum still leaves each grip a side of its own to grab. The notch in it sits
@@ -2254,8 +2587,12 @@ textarea.control {
 	background: transparent;
 	cursor: ew-resize;
 }
-.editClipGrip[data-edge="start"] { left: -6px; }
-.editClipGrip[data-edge="end"] { right: -6px; }
+.editClipGrip[data-edge="start"] {
+	left: -6px;
+}
+.editClipGrip[data-edge="end"] {
+	right: -6px;
+}
 .editClipGrip::before {
 	content: "";
 	position: absolute;
@@ -2267,9 +2604,15 @@ textarea.control {
 	background: rgb(11 18 32 / 0.55);
 	transition: transform var(--motion-fast) var(--ease);
 }
-.editClipGrip[data-edge="start"]::before { left: 9px; }
-.editClipGrip[data-edge="end"]::before { right: 9px; }
-.editClipGrip:hover::before { transform: scaleY(1.25); }
+.editClipGrip[data-edge="start"]::before {
+	left: 9px;
+}
+.editClipGrip[data-edge="end"]::before {
+	right: 9px;
+}
+.editClipGrip:hover::before {
+	transform: scaleY(1.25);
+}
 /* The preview's playhead: the timeline's line, over the range, and never in the way of a grab. */
 .editClipPlayhead {
 	position: absolute;
@@ -2286,376 +2629,551 @@ textarea.control {
 /* ─── AI provider settings (axcut parity) ────────────────────────── */
 
 .providerGrid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: 10px;
 }
 .providerCard {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 12px 14px;
-  border: 1px solid transparent;
-  border-radius: 12px;
-  background: color-mix(in oklab, var(--fg) 5%, transparent);
-  color: var(--fg-2);
-  cursor: pointer;
-  font: 500 13px/1.2 var(--font-body);
-  text-align: left;
-  transition: border-color var(--motion-fast) var(--ease), background var(--motion-fast) var(--ease);
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	padding: 12px 14px;
+	border: 1px solid transparent;
+	border-radius: 12px;
+	background: color-mix(in oklab, var(--fg) 5%, transparent);
+	color: var(--fg-2);
+	cursor: pointer;
+	font: 500 13px / 1.2 var(--font-body);
+	text-align: left;
+	transition:
+		border-color var(--motion-fast) var(--ease),
+		background var(--motion-fast) var(--ease);
 }
-.providerCard:hover { border-color: var(--border-hi); }
+.providerCard:hover {
+	border-color: var(--border-hi);
+}
 .providerCard.active {
-  border-color: var(--accent);
-  background: var(--accent-soft);
-  color: var(--fg);
+	border-color: var(--accent);
+	background: var(--accent-soft);
+	color: var(--fg);
 }
 .providerCard .head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
 }
 .providerCard .label {
-  font-weight: 600;
-  font-size: 14px;
-  color: var(--fg);
+	font-weight: 600;
+	font-size: 14px;
+	color: var(--fg);
 }
 /* Mono stays: a model ID. */
 .providerCard .model {
-  font: 500 12px var(--font-mono);
-  color: var(--muted);
-  text-transform: lowercase;
+	font: 500 12px var(--font-mono);
+	color: var(--muted);
+	text-transform: lowercase;
 }
 .statusPill {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 3px 8px;
-  border-radius: 9999px;
-  font: 600 11px/1 var(--font-body);
-  border: 1px solid transparent;
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	padding: 3px 8px;
+	border-radius: 9999px;
+	font: 600 11px / 1 var(--font-body);
+	border: 1px solid transparent;
 }
 .statusPill.ready {
-  background: var(--success-soft, rgba(68, 175, 105, 0.18));
-  color: var(--success, #44af69);
-  border-color: color-mix(in srgb, var(--success, #44af69) 30%, transparent);
+	background: var(--success-soft, rgba(68, 175, 105, 0.18));
+	color: var(--success, #44af69);
+	border-color: color-mix(in srgb, var(--success, #44af69) 30%, transparent);
 }
 .statusPill.idle {
-  background: var(--surface-2);
-  color: var(--muted);
-  border-color: var(--border);
+	background: var(--surface-2);
+	color: var(--muted);
+	border-color: var(--border);
 }
 .statusPill.auth {
-  background: color-mix(in srgb, var(--accent) 18%, transparent);
-  color: var(--accent);
-  border-color: color-mix(in srgb, var(--accent) 35%, transparent);
+	background: color-mix(in srgb, var(--accent) 18%, transparent);
+	color: var(--accent);
+	border-color: color-mix(in srgb, var(--accent) 35%, transparent);
 }
 .statusPill.pat {
-  background: color-mix(in srgb, var(--warn) 18%, transparent);
-  color: var(--warn);
-  border-color: color-mix(in srgb, var(--warn) 35%, transparent);
+	background: color-mix(in srgb, var(--warn) 18%, transparent);
+	color: var(--warn);
+	border-color: color-mix(in srgb, var(--warn) 35%, transparent);
 }
 
 .providerForm {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
+	display: flex;
+	flex-direction: column;
+	gap: 16px;
 }
 .providerForm .title {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
 }
 .providerForm .title h3 {
-  margin: 0;
-  font: 600 16px var(--font-display);
-  color: var(--fg);
+	margin: 0;
+	font: 600 16px var(--font-display);
+	color: var(--fg);
 }
 .providerForm .actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: 8px;
-  padding-top: 8px;
-  border-top: 1px solid var(--border-soft);
-  margin-top: 4px;
+	display: flex;
+	justify-content: flex-end;
+	gap: 8px;
+	padding-top: 8px;
+	border-top: 1px solid var(--border-soft);
+	margin-top: 4px;
 }
 .providerForm .actionsLeft {
-  display: flex;
-  gap: 8px;
+	display: flex;
+	gap: 8px;
 }
 .dangerBtn {
-  background: color-mix(in srgb, var(--danger) 14%, transparent);
-  color: var(--danger);
-  border: 1px solid color-mix(in srgb, var(--danger) 35%, transparent);
+	background: color-mix(in srgb, var(--danger) 14%, transparent);
+	color: var(--danger);
+	border: 1px solid color-mix(in srgb, var(--danger) 35%, transparent);
 }
 .dangerBtn:hover {
-  background: color-mix(in srgb, var(--danger) 22%, transparent);
-  color: var(--danger);
+	background: color-mix(in srgb, var(--danger) 22%, transparent);
+	color: var(--danger);
 }
 
 .secondaryBtn {
-  margin: 4px var(--sp-4) 12px;
-  min-height: 34px;
-  padding: 0 12px;
-  border: 1px solid transparent;
-  border-radius: var(--r-md);
-  background: color-mix(in oklab, var(--fg) 8%, transparent);
-  color: var(--fg-2);
-  font: 500 13px/1 var(--font-body);
-  cursor: pointer;
+	margin: 4px var(--sp-4) 12px;
+	min-height: 34px;
+	padding: 0 12px;
+	border: 1px solid transparent;
+	border-radius: var(--r-md);
+	background: color-mix(in oklab, var(--fg) 8%, transparent);
+	color: var(--fg-2);
+	font: 500 13px / 1 var(--font-body);
+	cursor: pointer;
 }
 .secondaryBtn:hover:not(:disabled) {
-  background: color-mix(in oklab, var(--fg) 13%, transparent);
-  color: var(--fg);
+	background: color-mix(in oklab, var(--fg) 13%, transparent);
+	color: var(--fg);
 }
 .secondaryBtn:disabled {
-  opacity: 0.45;
-  cursor: not-allowed;
+	opacity: 0.45;
+	cursor: not-allowed;
 }
 
 .authPanel {
-  padding: 14px 16px;
-  border: 1px solid var(--brand);
-  background: color-mix(in srgb, var(--accent) 8%, var(--surface));
-  border-radius: var(--r-md);
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
+	padding: 14px 16px;
+	border: 1px solid var(--brand);
+	background: color-mix(in srgb, var(--accent) 8%, var(--surface));
+	border-radius: var(--r-md);
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
 }
 .authPanel strong {
-  display: block;
-  font: 600 13px var(--font-body);
-  color: var(--fg);
+	display: block;
+	font: 600 13px var(--font-body);
+	color: var(--fg);
 }
 .authPanel p {
-  margin: 4px 0 0;
-  font: 400 12px/1.45 var(--font-body);
-  color: var(--muted);
+	margin: 4px 0 0;
+	font: 400 12px / 1.45 var(--font-body);
+	color: var(--muted);
 }
 .authCodeRow {
-  display: flex;
-  align-items: center;
-  gap: 10px;
+	display: flex;
+	align-items: center;
+	gap: 10px;
 }
 .authCodeRow code {
-  flex: 1;
-  font: 600 18px/1 var(--font-mono);
-  letter-spacing: 0.18em;
-  padding: 10px 14px;
-  background: var(--bg);
-  border: 1px solid var(--border);
-  border-radius: var(--r-md);
-  color: var(--fg);
-  user-select: all;
+	flex: 1;
+	font: 600 18px / 1 var(--font-mono);
+	letter-spacing: 0.18em;
+	padding: 10px 14px;
+	background: var(--bg);
+	border: 1px solid var(--border);
+	border-radius: var(--r-md);
+	color: var(--fg);
+	user-select: all;
 }
 .linkBtn {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 0 12px;
-  height: 32px;
-  border-radius: var(--r-md);
-  background: var(--surface);
-  border: 1px solid var(--border);
-  color: var(--fg);
-  font: 500 var(--fs-app) var(--font-body);
-  cursor: pointer;
-  text-decoration: none;
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	padding: 0 12px;
+	height: 32px;
+	border-radius: var(--r-md);
+	background: var(--surface);
+	border: 1px solid var(--border);
+	color: var(--fg);
+	font: 500 var(--fs-app) var(--font-body);
+	cursor: pointer;
+	text-decoration: none;
 }
-.linkBtn:hover { background: var(--surface-warm); border-color: var(--border-hi); }
+.linkBtn:hover {
+	background: var(--surface-warm);
+	border-color: var(--border-hi);
+}
 
 .errorRow {
-  margin: 0;
-  padding: 10px 12px;
-  border-radius: var(--r-md);
-  border: 1px solid color-mix(in srgb, var(--danger) 35%, transparent);
-  background: color-mix(in srgb, var(--danger) 8%, var(--surface));
-  color: var(--danger);
-  font: 500 12px var(--font-body);
+	margin: 0;
+	padding: 10px 12px;
+	border-radius: var(--r-md);
+	border: 1px solid color-mix(in srgb, var(--danger) 35%, transparent);
+	background: color-mix(in srgb, var(--danger) 8%, var(--surface));
+	color: var(--danger);
+	font: 500 12px var(--font-body);
 }
 
 .iconBtn {
-  width: 30px;
-  height: 30px;
-  display: inline-grid;
-  place-items: center;
-  border-radius: var(--r-sm);
-  background: transparent;
-  border: 1px solid transparent;
-  color: var(--muted);
-  cursor: pointer;
+	width: 30px;
+	height: 30px;
+	display: inline-grid;
+	place-items: center;
+	border-radius: var(--r-sm);
+	background: transparent;
+	border: 1px solid transparent;
+	color: var(--muted);
+	cursor: pointer;
 }
-.iconBtn:hover { background: var(--surface-3); color: var(--fg); }
+.iconBtn:hover {
+	background: var(--surface-3);
+	color: var(--fg);
+}
 .iconBtn:disabled,
-.iconBtn[aria-disabled="true"] { opacity: 0.5; cursor: not-allowed; }
+.iconBtn[aria-disabled="true"] {
+	opacity: 0.5;
+	cursor: not-allowed;
+}
 
 /* A labelled sibling of .iconBtn. Captions lost their own tab (issue #560), so the
    control that replaces it cannot be an icon you must hover to identify: the whole
    point of folding it in here was that people find it. */
 .paneHeadBtn {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 30px;
-  padding: 0 10px;
-  border-radius: var(--r-md);
-  background: color-mix(in oklab, var(--fg) 7%, transparent);
-  border: 1px solid transparent;
-  color: var(--fg-2);
-  font: 500 13px/1 var(--font-body);
-  white-space: nowrap;
-  cursor: pointer;
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	height: 30px;
+	padding: 0 10px;
+	border-radius: var(--r-md);
+	background: color-mix(in oklab, var(--fg) 7%, transparent);
+	border: 1px solid transparent;
+	color: var(--fg-2);
+	font: 500 13px / 1 var(--font-body);
+	white-space: nowrap;
+	cursor: pointer;
 }
-.paneHeadBtn:hover { background: color-mix(in oklab, var(--fg) 12%, transparent); color: var(--fg); }
+.paneHeadBtn:hover {
+	background: color-mix(in oklab, var(--fg) 12%, transparent);
+	color: var(--fg);
+}
 
 /* Two mutually exclusive readings of the same tab, so: one track, one lit half.
    Not tabs — tabs would say the two transcripts sit side by side, and only one of
    them exists as far as everything downstream is concerned (issue #560). */
 .laneSwitch {
-  display: flex;
-  gap: 2px;
-  margin: 0 var(--sp-4) 6px;
-  padding: 3px;
-  border-radius: 12px;
-  background: color-mix(in oklab, var(--fg) 6%, transparent);
+	display: flex;
+	gap: 2px;
+	margin: 0 var(--sp-4) 6px;
+	padding: 3px;
+	border-radius: 12px;
+	background: color-mix(in oklab, var(--fg) 6%, transparent);
 }
 .laneSwitchBtn {
-  flex: 1;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  min-height: 30px;
-  padding: 0 8px;
-  border: 0;
-  border-radius: 9px;
-  background: transparent;
-  color: var(--muted);
-  font: 500 13px/1 var(--font-body);
-  white-space: nowrap;
-  cursor: pointer;
+	flex: 1;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 6px;
+	min-height: 30px;
+	padding: 0 8px;
+	border: 0;
+	border-radius: 9px;
+	background: transparent;
+	color: var(--muted);
+	font: 500 13px / 1 var(--font-body);
+	white-space: nowrap;
+	cursor: pointer;
 }
-.laneSwitchBtn:hover { color: var(--fg-2); }
+.laneSwitchBtn:hover {
+	color: var(--fg-2);
+}
 /* Raised above its track, like .paneTabs: --surface was darker than the track in the dark theme. */
 .laneSwitchBtn.isActive {
-  background: var(--surface-hi);
-  color: var(--fg);
-  box-shadow: 0 1px 3px rgb(0 0 0 / 0.2);
+	background: var(--surface-hi);
+	color: var(--fg);
+	box-shadow: 0 1px 3px rgb(0 0 0 / 0.2);
 }
 /* The choice reaches past this tab — it decides the text burnt into the export. */
 .laneSwitchNote {
-  margin: 0 var(--sp-4) 12px;
-  font: 400 12px/1.5 var(--font-body);
-  color: var(--muted);
+	margin: 0 var(--sp-4) 12px;
+	font: 400 12px / 1.5 var(--font-body);
+	color: var(--muted);
 }
 
 .backBtn {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 0 10px;
-  height: 30px;
-  border-radius: var(--r-md);
-  background: color-mix(in oklab, var(--fg) 8%, transparent);
-  color: var(--fg);
-  border: 1px solid transparent;
-  cursor: pointer;
-  font: 500 13px var(--font-body);
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	padding: 0 10px;
+	height: 30px;
+	border-radius: var(--r-md);
+	background: color-mix(in oklab, var(--fg) 8%, transparent);
+	color: var(--fg);
+	border: 1px solid transparent;
+	cursor: pointer;
+	font: 500 13px var(--font-body);
 }
-.backBtn:hover { background: color-mix(in oklab, var(--fg) 13%, transparent); }
-.backBtn:disabled { opacity: 0.5; cursor: not-allowed; }
+.backBtn:hover {
+	background: color-mix(in oklab, var(--fg) 13%, transparent);
+}
+.backBtn:disabled {
+	opacity: 0.5;
+	cursor: not-allowed;
+}
 
 /* ─── chat welcome (no provider connected) ──────────────────────── */
 /* .panelBody supplies the horizontal inset (var(--sp-3) var(--sp-4)); only the
    top breathing room is ours, or the card sits twice as far in as the messages. */
 .chatWelcome {
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  gap: var(--sp-3);
-  padding: var(--sp-2) 0 0;
-  text-align: left;
+	display: flex;
+	flex-direction: column;
+	align-items: stretch;
+	gap: var(--sp-3);
+	padding: var(--sp-2) 0 0;
+	text-align: left;
 }
 
 .chatWelcomeHero {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  text-align: center;
-  gap: 6px;
-  padding: 4px 0 0;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	text-align: center;
+	gap: 6px;
+	padding: 4px 0 0;
 }
 
 .chatWelcomeIcon {
-  color: var(--accent);
-  margin-bottom: 4px;
+	color: var(--accent);
+	margin-bottom: 4px;
 }
 
 .chatWelcomeTitle {
-  margin: 0;
-  font: 600 14px/1.3 var(--font-body);
-  color: var(--fg);
-  letter-spacing: -0.01em;
+	margin: 0;
+	font: 600 14px / 1.3 var(--font-body);
+	color: var(--fg);
+	letter-spacing: -0.01em;
 }
 
 .chatWelcomeSubtitle {
-  margin: 0;
-  font: 400 12px/1.5 var(--font-body);
-  color: var(--muted);
-  max-width: 32ch;
+	margin: 0;
+	font: 400 12px / 1.5 var(--font-body);
+	color: var(--muted);
+	max-width: 32ch;
 }
 
 /* Native list markers — no flex on the ul/li, or the items stop being
    list-items and the markers vanish. padding-inline-start keeps them inside
    the card in both writing directions. */
 .chatWelcomeFeatures {
-  /* explicit: the global reset sets list-style: none on every ul */
-  list-style: disc;
-  margin: 0;
-  padding: 12px 14px;
-  padding-inline-start: 28px;
-  background: color-mix(in oklab, var(--fg) 5%, transparent);
-  border-radius: 12px;
-  font: 400 13px/1.45 var(--font-body);
-  color: var(--fg-2);
+	/* explicit: the global reset sets list-style: none on every ul */
+	list-style: disc;
+	margin: 0;
+	padding: 12px 14px;
+	padding-inline-start: 28px;
+	background: color-mix(in oklab, var(--fg) 5%, transparent);
+	border-radius: 12px;
+	font: 400 13px / 1.45 var(--font-body);
+	color: var(--fg-2);
 }
-.chatWelcomeFeatures li + li { margin-top: 6px; }
-.chatWelcomeFeatures li::marker { color: var(--accent); }
+.chatWelcomeFeatures li + li {
+	margin-top: 6px;
+}
+.chatWelcomeFeatures li::marker {
+	color: var(--accent);
+}
 
 .chatWelcomeCta {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  width: 100%;
-  height: 36px;
-  border-radius: var(--r-md);
-  background: var(--accent);
-  color: var(--accent-on);
-  border: 1px solid var(--accent);
-  font: 600 13px var(--font-body);
-  cursor: pointer;
-  transition: filter 120ms ease;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 6px;
+	width: 100%;
+	height: 36px;
+	border-radius: var(--r-md);
+	background: var(--accent);
+	color: var(--accent-on);
+	border: 1px solid var(--accent);
+	font: 600 13px var(--font-body);
+	cursor: pointer;
+	transition: filter 120ms ease;
 }
-.chatWelcomeCta:hover { filter: brightness(0.95); }
+.chatWelcomeCta:hover {
+	filter: brightness(0.95);
+}
 .chatWelcomeCta:focus-visible {
-  outline: none;
-  box-shadow: var(--focus-ring);
+	outline: none;
+	box-shadow: var(--focus-ring);
 }
 
 .chatWelcomeDisclaimer {
-  margin: 0;
-  display: flex;
-  align-items: flex-start;
-  gap: 6px;
-  font: 400 12px/1.45 var(--font-body);
-  color: var(--muted);
+	margin: 0;
+	display: flex;
+	align-items: flex-start;
+	gap: 6px;
+	font: 400 12px / 1.45 var(--font-body);
+	color: var(--muted);
 }
 
 .chatWelcomeDisclaimerIcon {
-  flex: 0 0 auto;
-  margin-top: 2px;
-  opacity: 0.8;
+	flex: 0 0 auto;
+	margin-top: 2px;
+	opacity: 0.8;
+}
+
+/* Transcript proofreading */
+.proofTools {
+	position: sticky;
+	top: -12px;
+	z-index: 4;
+	display: grid;
+	gap: 7px;
+	padding: 8px 0;
+	background: var(--surface);
+}
+.proofActions,
+.proofModes {
+	display: flex;
+	align-items: center;
+	gap: 4px;
+	flex-wrap: wrap;
+	color: var(--muted);
+	font: 500 12px / 1.4 var(--font-body);
+}
+.proofModes {
+	padding: 2px;
+	background: color-mix(in oklab, var(--fg) 6%, transparent);
+	border-radius: 9px;
+	margin-right: auto;
+}
+.proofActions button {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	padding: 5px 7px;
+	border: 0;
+	border-radius: 7px;
+	color: var(--fg-2);
+	background: transparent;
+	font: inherit;
+	cursor: pointer;
+}
+.proofActions button:disabled {
+	opacity: 0.45;
+	cursor: default;
+}
+.proofActions button:hover:enabled,
+.proofActions button[aria-pressed="true"],
+.proofActions .timePill,
+.pane [data-found="true"] {
+	background: color-mix(in oklab, var(--accent) 18%, transparent);
+	color: var(--fg);
+}
+.proofActions .timePill {
+	border-radius: 20px;
+	font-variant-numeric: tabular-nums;
+	margin-right: auto;
+}
+.hotwordSettings {
+	display: grid;
+	gap: 6px;
+	color: var(--muted);
+	font: 400 12px / 1.5 var(--font-body);
+}
+.proofTools input,
+.sentenceRow textarea {
+	min-width: 0;
+	flex: 1 1 90px;
+	padding: 6px 8px;
+	border: 1px solid var(--border);
+	border-radius: 7px;
+	color: var(--fg);
+	background: color-mix(in oklab, var(--fg) 4%, transparent);
+	font: 400 13px / 1.55 var(--font-body);
+}
+.sentenceRow {
+	padding: 9px;
+	margin: 6px 0;
+	border: 1px solid var(--border-soft);
+	border-radius: 12px;
+}
+.sentenceRow textarea {
+	display: block;
+	box-sizing: border-box;
+	width: 100%;
+	margin-top: 6px;
+	resize: vertical;
+}
+.sentenceRow:focus-within,
+.proofTools input:focus {
+	border-color: var(--accent);
+}
+
+.aiProof,
+.proofActions button.aiPrimary {
+	background: color-mix(in oklab, var(--accent) 22%, transparent);
+	color: var(--fg);
+	border: 1px solid color-mix(in oklab, var(--accent) 45%, transparent);
+	border-radius: 8px;
+	padding: 4px 8px;
+	font: 600 12px / 1.5 var(--font-body);
+	cursor: pointer;
+}
+.aiProof:disabled {
+	opacity: 0.6;
+	cursor: default;
+}
+.aiProof[aria-busy="true"] {
+	cursor: progress;
+}
+.aiReview {
+	display: grid;
+	gap: 8px;
+	padding: 10px;
+	margin-bottom: 8px;
+	border-radius: 12px;
+	border: 1px solid var(--border);
+	background: var(--surface);
+	font: 500 13px / 1.55 var(--font-body);
+	color: var(--fg);
+}
+.aiList {
+	max-height: 32vh;
+	overflow: auto;
+	scrollbar-width: thin;
+}
+.aiRow,
+.aiRow label {
+	display: flex;
+	align-items: baseline;
+	gap: 6px;
+	overflow-wrap: anywhere;
+}
+.aiRow {
+	padding: 8px 0;
+	border-top: 1px solid var(--border);
+}
+.aiRow label {
+	cursor: pointer;
+}
+.aiRow input {
+	accent-color: var(--accent);
+}
+.aiRow del {
+	color: color-mix(in oklab, #ef7777 68%, var(--muted));
+}
+.aiRow ins {
+	color: color-mix(in oklab, #12bb85 78%, var(--fg));
+	text-decoration: none;
 }

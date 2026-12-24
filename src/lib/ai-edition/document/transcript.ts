@@ -23,22 +23,34 @@ const OPENING_PUNCTUATION = /[([<{《「『【〔（]$/u;
 // that uses them. Gating it on the `language` tag would corrupt transcripts whose
 // stored tag is "auto" (a real persisted value — see transcribe.ts's language
 // fallback) or "yue": the join would inject ASCII spaces between Chinese runs.
-function joinSegmentText(texts: string[]): string {
-	const tokens = texts.map((text) => text.trim()).filter((text) => text.length > 0);
-	return tokens.reduce((joined, token) => {
-		if (joined.length === 0) return token;
-		if (CLOSING_PUNCTUATION.test(token) || OPENING_PUNCTUATION.test(joined)) {
-			return joined + token;
-		}
-		const leftContentEdge = [...joined.replace(TRAILING_CLOSING_PUNCTUATION, "")].at(-1) ?? "";
-		// Spread reads the edges by CODE POINT: `.at(-1)` / `[0]` would return half a
-		// surrogate pair, so a non-BMP Han edge (e.g. U+20000) would miss CJK_EDGE
-		// and receive an ASCII space.
-		if (CJK_EDGE.test(leftContentEdge) && CJK_EDGE.test([...token][0] ?? "")) {
-			return joined + token;
-		}
-		return `${joined} ${token}`;
-	}, "");
+export function joinSegmentText(
+	texts: readonly string[],
+	onToken?: (index: number, start: number, end: number) => void,
+): string {
+	let joined = "";
+	let leftContentEdge = "";
+	let opens = false;
+	for (const [index, text] of texts.entries()) {
+		const token = text.trim();
+		if (!token) continue;
+		const right = Array.from(token.slice(0, 2))[0] ?? "";
+		if (
+			joined &&
+			!opens &&
+			!CLOSING_PUNCTUATION.test(token) &&
+			!(CJK_EDGE.test(leftContentEdge) && CJK_EDGE.test(right))
+		)
+			joined += " ";
+		const start = joined.length;
+		joined += token;
+		onToken?.(index, start, joined.length);
+		// Punctuation alone inherits the script of its left neighbour. Slice only
+		// the edge and read by code point, including non-BMP Han characters.
+		const content = token.replace(TRAILING_CLOSING_PUNCTUATION, "");
+		if (content) leftContentEdge = Array.from(content.slice(-2)).pop() ?? "";
+		opens = OPENING_PUNCTUATION.test(token);
+	}
+	return joined;
 }
 
 /**
@@ -67,50 +79,111 @@ export function setWordText(
 	wordId: string,
 	text: string,
 ): AxcutTranscript {
-	const targetWord = transcript.words.find((word) => word.id === wordId);
-	if (!targetWord) {
-		throw new Error(`Cannot set text for missing transcript word "${wordId}"`);
-	}
+	return rewriteWords(transcript, new Map([[wordId, text]]), true);
+}
 
-	const owningSegment = transcript.segments.find((segment) => segment.id === targetWord.segmentId);
-	if (!owningSegment) {
-		throw new Error(
-			`Transcript word "${wordId}" references missing segment "${targetWord.segmentId}"`,
-		);
-	}
-	if (!owningSegment.wordIds.includes(wordId)) {
-		throw new Error(`Segment "${owningSegment.id}" does not reference target word "${wordId}"`);
-	}
-
+function rewriteWords(
+	transcript: AxcutTranscript,
+	changes: ReadonlyMap<string, string>,
+	refreshSegment = false,
+): AxcutTranscript {
 	const wordsById = new Map(transcript.words.map((word) => [word.id, word]));
-	for (const referencedWordId of owningSegment.wordIds) {
-		const referencedWord = wordsById.get(referencedWordId);
-		if (!referencedWord) {
+	const segmentsById = new Map(transcript.segments.map((segment) => [segment.id, segment]));
+	const affected = new Set<string>();
+	for (const [wordId, text] of changes) {
+		const targetWord = wordsById.get(wordId);
+		if (!targetWord) {
+			throw new Error(`Cannot set text for missing transcript word "${wordId}"`);
+		}
+
+		if (!refreshSegment && targetWord.text === text) continue;
+		wordsById.set(wordId, rewriteWord(targetWord, text));
+		const owningSegment = segmentsById.get(targetWord.segmentId);
+		if (!owningSegment) {
 			throw new Error(
-				`Segment "${owningSegment.id}" references missing word "${referencedWordId}"`,
+				`Transcript word "${wordId}" references missing segment "${targetWord.segmentId}"`,
 			);
 		}
-		if (referencedWord.segmentId !== owningSegment.id) {
-			throw new Error(
-				`Segment "${owningSegment.id}" references word "${referencedWordId}" which belongs to segment "${referencedWord.segmentId}"`,
-			);
+		if (!owningSegment.wordIds.includes(wordId)) {
+			throw new Error(`Segment "${owningSegment.id}" does not reference target word "${wordId}"`);
+		}
+
+		if (affected.has(owningSegment.id)) continue;
+		affected.add(owningSegment.id);
+		for (const referencedWordId of owningSegment.wordIds) {
+			const referencedWord = wordsById.get(referencedWordId);
+			if (!referencedWord) {
+				throw new Error(
+					`Segment "${owningSegment.id}" references missing word "${referencedWordId}"`,
+				);
+			}
+			if (referencedWord.segmentId !== owningSegment.id) {
+				throw new Error(
+					`Segment "${owningSegment.id}" references word "${referencedWordId}" which belongs to segment "${referencedWord.segmentId}"`,
+				);
+			}
 		}
 	}
-
-	const words = transcript.words.map((word) =>
-		word.id === wordId ? rewriteWord(word, text) : word,
-	);
-	const updatedWordsById = new Map(words.map((word) => [word.id, word]));
-	const segmentText = joinSegmentText(
-		owningSegment.wordIds.map(
-			(referencedWordId) => updatedWordsById.get(referencedWordId)?.text ?? "",
-		),
-	);
+	if (!affected.size) return transcript;
+	const words = Array.from(wordsById.values());
 	const segments = transcript.segments.map((segment) =>
-		segment.id === owningSegment.id ? { ...segment, text: segmentText } : segment,
+		affected.has(segment.id)
+			? {
+					...segment,
+					text: joinSegmentText(segment.wordIds.map((id) => wordsById.get(id)?.text ?? "")),
+				}
+			: segment,
 	);
-
 	return { ...transcript, words, segments };
+}
+
+export interface TranscriptWordEdit {
+	assetId: string;
+	wordId: string;
+	text: string;
+}
+
+export function setDocumentWordTexts(
+	document: AxcutDocument,
+	edits: readonly TranscriptWordEdit[],
+): AxcutDocument {
+	const groups = new Map<string, Map<string, string>>();
+	for (const { assetId, wordId, text } of edits) {
+		const group = groups.get(assetId) ?? new Map<string, string>();
+		group.set(wordId, text);
+		groups.set(assetId, group);
+	}
+	let next = document;
+	for (const [assetId, changes] of groups) {
+		const transcript = next.transcripts.find((t) => t.assetId === assetId);
+		if (isGeneratedAssetId(assetId)) {
+			for (const [id, text] of changes) {
+				if (transcript?.words.find((w) => w.id === id)?.text !== text)
+					next = setDocumentWordText(next, assetId, id, text);
+			}
+			continue;
+		}
+		if (!transcript)
+			throw new Error(`Cannot edit a word of asset "${assetId}": it has no transcript`);
+		const updated = rewriteWords(transcript, changes);
+		if (updated !== transcript) next = withTranscript(next, updated);
+	}
+	return next;
+}
+
+export function revertAllDocumentWordEdits(
+	document: AxcutDocument,
+	assetIds?: readonly string[],
+): AxcutDocument {
+	const edits: TranscriptWordEdit[] = [];
+	for (const { assetId, words } of document.transcripts) {
+		if (assetIds && !assetIds.includes(assetId)) continue;
+		for (const word of words) {
+			if (word.source === "user" && word.originalText !== undefined)
+				edits.push({ assetId, wordId: word.id, text: word.originalText });
+		}
+	}
+	return setDocumentWordTexts(document, edits);
 }
 
 /**

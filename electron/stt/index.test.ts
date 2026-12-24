@@ -5,7 +5,13 @@ import { afterEach, beforeEach, describe, expect, it, type MockInstance, vi } fr
 
 import { planChunks } from "./chunking";
 import { resolveBinaryPath } from "./gpuDetector";
-import { _resetSttManagerForTests, getSttManager, SttManager, shutdownStt } from "./index";
+import {
+	_resetSttManagerForTests,
+	buildSttPrompt,
+	getSttManager,
+	SttManager,
+	shutdownStt,
+} from "./index";
 import { ensureModels } from "./modelManager";
 import type { SttStatusEvent, SttTranscribeResponse } from "./transcriptionContract";
 
@@ -94,6 +100,33 @@ describe("SttManager", () => {
 		warnSpy.mockRestore();
 	});
 
+	it("persists hotwords without cancelling or restarting the server", async () => {
+		const mgr = new SttManager();
+		await mgr.init();
+		const cancel = vi.spyOn(mgr, "cancel");
+		const hotwords = "  阿克，阿克; GPU\nStudio；Codex";
+		await mgr.setSettings({ hotwords });
+		expect(new SttManager().getSettings()).toEqual({ skipVad: false, hotwords });
+		await mgr.transcribe({ samples: new Float32Array(16000), language: "en", prompt: "Guide" });
+		expect(fakeWhisperServer.transcribe.mock.calls[0][0].prompt).toBe(
+			"常用词：阿克、GPU、Studio、Codex\nGuide",
+		);
+		expect(cancel).not.toHaveBeenCalled();
+		expect(fakeWhisperServer.stop).not.toHaveBeenCalled();
+		expect(fakeWhisperServer.start).toHaveBeenCalledTimes(1);
+	});
+
+	it("bounds multilingual prompts and preserves explicit context", () => {
+		expect(buildSttPrompt({ language: "ZH-cn", hotwords: "A,A", requestPrompt: " B " })).toBe(
+			buildSttPrompt({}) + "\n常用词：A\nB",
+		);
+		const prompt =
+			buildSttPrompt({ language: "auto", hotwords: "𠀀".repeat(300), requestPrompt: "End" }) ?? "";
+		expect(Buffer.byteLength(prompt)).toBeLessThanOrEqual(220);
+		expect(prompt.endsWith("\nEnd")).toBe(true);
+		expect(prompt).not.toContain("�");
+	});
+
 	it("restarts without Silero on the next run and remembers the selection", async () => {
 		const mgr = new SttManager();
 		const samples = new Float32Array(16000);
@@ -126,20 +159,20 @@ describe("SttManager", () => {
 		expect(new SttManager().getSettings()).toEqual({ skipVad: false });
 	});
 
-	it("defaults to Simplified Chinese only for Chinese without a custom prompt", async () => {
+	it("combines Simplified Chinese defaults with explicit context", async () => {
 		const mgr = new SttManager();
 		const samples = new Float32Array(16000);
 		await mgr.transcribe({ samples, language: "zh", prompt: " " });
 		await mgr.transcribe({ samples, language: "zh", prompt: "OpenScreen" });
 		await mgr.transcribe({ samples, language: "en" });
 		expect(fakeWhisperServer.transcribe.mock.calls.map(([req]) => req.prompt)).toEqual([
-			"以下是普通话的句子，包含标点符号。",
-			"OpenScreen",
+			"以下是普通话的句子，使用规范简体中文和标点符号。常见词：OpenScreen、Windows、AI、GitHub、Codex、Cursor。",
+			"以下是普通话的句子，使用规范简体中文和标点符号。常见词：OpenScreen、Windows、AI、GitHub、Codex、Cursor。\nOpenScreen",
 			undefined,
 		]);
 	});
 
-	it("waits for Chinese detection before prompting later chunks", async () => {
+	it("prompts auto detection and later Chinese chunks", async () => {
 		fakeWhisperServer.transcribe.mockResolvedValueOnce({
 			segments: [],
 			wordSegments: [],
@@ -147,10 +180,11 @@ describe("SttManager", () => {
 		});
 		await new SttManager().transcribe({ samples: new Float32Array(200 * 16000), language: "auto" });
 		const calls = fakeWhisperServer.transcribe.mock.calls;
-		expect(calls[0][0].prompt).toBeUndefined();
+		expect(calls[0][0].prompt).toBe(buildSttPrompt({}));
 		expect(calls[1][0]).toMatchObject({
 			language: "zh",
-			prompt: "以下是普通话的句子，包含标点符号。",
+			prompt:
+				"以下是普通话的句子，使用规范简体中文和标点符号。常见词：OpenScreen、Windows、AI、GitHub、Codex、Cursor。",
 		});
 	});
 
@@ -420,7 +454,7 @@ describe("SttManager", () => {
 		await mgr.transcribe({ samples: new Float32Array(200 * 16000), prompt: "OpenScreen, Vulkan" });
 		const prompts = fakeWhisperServer.transcribe.mock.calls.map(([req]) => req.prompt);
 		expect(prompts.length).toBeGreaterThan(1);
-		expect(prompts.every((p) => p === "OpenScreen, Vulkan")).toBe(true);
+		expect(prompts.every((p) => p?.endsWith("OpenScreen, Vulkan"))).toBe(true);
 	});
 
 	it("retries a failed chunk instead of losing the whole transcription", async () => {

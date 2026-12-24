@@ -466,6 +466,17 @@ export interface AiEditionCaptionTranslateResult {
 	error?: string;
 }
 
+export interface AiEditionTranscriptProofreadResult {
+	success: boolean;
+	segments: Record<string, string>;
+	error?: string;
+}
+export interface AiEditionTranscriptProofreadInput {
+	segments: Array<{ id: string; text: string }>;
+	sourceLanguage?: string;
+	hotwords?: string;
+}
+
 // ---- Style presets domain -------------------------------------------------
 // One `<name>.openscreenpreset` file per preset in Documents/OpenScreen Presets. The
 // shape and its validation live in src/lib/ai-edition/stylePresets.ts, shared with main.
@@ -811,6 +822,12 @@ export type NativeBridgeRequest =
 			domain: "aiEdition";
 			action: "chat.compactNow";
 			payload: { projectId: string; sessionId: string };
+			requestId?: string;
+	  }
+	| {
+			domain: "aiEdition";
+			action: "transcript.proofread";
+			payload: AiEditionTranscriptProofreadInput;
 			requestId?: string;
 	  }
 	| {

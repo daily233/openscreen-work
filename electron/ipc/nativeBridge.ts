@@ -806,6 +806,11 @@ export function registerNativeBridgeHandlers(context: NativeBridgeContext) {
 									request.payload.sessionId,
 								),
 							);
+						case "transcript.proofread":
+							return createSuccessResponse(
+								requestId,
+								await aiEditionService.transcriptProofread(request.payload),
+							);
 						case "captions.translate":
 							return createSuccessResponse(
 								requestId,

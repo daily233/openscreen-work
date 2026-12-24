@@ -12,6 +12,7 @@
 
 export interface SttSettings {
 	skipVad: boolean;
+	hotwords?: string;
 }
 
 /** A word-level segment with timestamps from whisper.cpp's native DTW token

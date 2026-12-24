@@ -6,6 +6,11 @@ import { nativeBridgeClient } from "@/native/client";
 import { placeAudioTrackInDocument } from "../document/audioTracks";
 import { createId } from "../document/ids";
 import { type Interval, replaceTimeline as replaceTimelineOp } from "../document/timeline";
+import {
+	revertAllDocumentWordEdits,
+	setDocumentWordTexts,
+	type TranscriptWordEdit,
+} from "../document/transcript";
 import { type AxcutAsset, type AxcutDocument, createAudioTrack, documentSchema } from "../schema";
 import { probeAudioDuration, probeVideoDimensions } from "../timeline/duration";
 import { clearHistory, currentWriteEpoch, pushHistory } from "./undoStack";
@@ -203,6 +208,8 @@ export interface ProjectState {
 	 * an unhandled rejection in the renderer with no toast, no log and no clue --
 	 * change a caption font on a read-only project and the edit was simply gone.
 	 */
+	correctTranscriptWords: (edits: readonly TranscriptWordEdit[]) => Promise<boolean>;
+	revertAllTranscriptEdits: (assetIds?: readonly string[]) => Promise<boolean>;
 	saveDocument: (document: AxcutDocument, opts: DocumentWriteOptions) => Promise<boolean>;
 	setDocument: (document: AxcutDocument, opts: DocumentWriteOptions) => void;
 	/**
@@ -544,6 +551,18 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
 		});
 	},
 
+	async correctTranscriptWords(edits) {
+		const doc = get().document;
+		if (!doc) return false;
+		const next = setDocumentWordTexts(doc, edits);
+		return next === doc || get().saveDocument(next, { history: true });
+	},
+	async revertAllTranscriptEdits(assetIds) {
+		const doc = get().document;
+		if (!doc) return false;
+		const next = revertAllDocumentWordEdits(doc, assetIds);
+		return next === doc || get().saveDocument(next, { history: true });
+	},
 	async saveDocument(document, opts) {
 		beginDocumentSave();
 		try {
