@@ -134,10 +134,10 @@ it("keeps a frozen selection through translation, comparison and pinning", async
 		width: "30%",
 		height: "10%",
 	});
-	fireEvent.click(view.getByLabelText("复制译文"));
-	await view.findByText("已复制");
-	expect(copyToClipboard).toHaveBeenCalledWith("你好");
-	fireEvent.click(view.getByLabelText("关闭"));
+	expect(view.queryByLabelText("复制译文")).toBeNull();
+	expect(view.queryByLabelText("关闭")).toBeNull();
+	expect(view.getByLabelText("复制翻译截图")).toBeInTheDocument();
+	fireEvent.keyDown(window, { key: "Escape" });
 	expect(snip).not.toHaveBeenCalledWith({ action: "close", generation: 5 });
 	fireEvent.keyDown(window, { key: "p" });
 	await waitFor(() => expect(snip).toHaveBeenCalledWith({ action: "close", generation: 5 }));
