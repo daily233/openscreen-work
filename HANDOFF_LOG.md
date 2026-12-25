@@ -20,6 +20,13 @@ Cross-agent change & handoff log for `daily233/openscreen-work` (Windows x64 for
 
 ---
 
+## [2026-12-25] v2.5.21 — CJK captions, subtitle cards and timeline editing
+- Codex implemented visual-width wrapping, punctuation controls, editable cards and a draggable caption lane. Preview and export use the same cues.
+- Manual edits live in `legacyEditor.captionTrack` for the active lane. Adding a caption preserves visibility. Reset, transcript corrections and re-transcription restore automatic layout. No schema bump.
+- Verified staged write declarations, Biome and locale parity. Focused tests ran in isolation with substitutes for missing modules. Full regression and Windows app checks remain pending in the complete checkout.
+
+---
+
 ## [2026-12-24] v2.5.20 — Persistent AI proofreading
 - **Agent** — Codex · Windows x64 staging subset.
 - **Changes** — The Zustand proofread store retains mode, live progress, review selections and outcomes across pane switches. Electron reports batch and token counts and limits cancellation to the originating window. The transcript toolbar uses icons. Removed hotwords from STT, proofreading and all three locales.

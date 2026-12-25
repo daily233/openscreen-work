@@ -8,9 +8,11 @@
 import {
 	AlignLeft,
 	AppWindow,
+	ArrowUpToLine,
 	AudioLines,
 	Camera,
 	Captions as CaptionsIcon,
+	Clock,
 	FileText,
 	HelpCircle,
 	ImagePlus,
@@ -21,8 +23,10 @@ import {
 	Monitor,
 	MousePointerClick,
 	Music,
+	Plus,
 	RotateCcw,
 	RotateCw,
+	Scissors,
 	Search,
 	Sliders,
 	Smartphone,
@@ -120,9 +124,9 @@ import { assetCameraSource, hasAnyClipWithCamera } from "@/lib/ai-edition/timeli
 import { breatheCut } from "@/lib/ai-edition/timeline/cut-breath";
 import { formatMs, formatSec } from "@/lib/ai-edition/timeline/format";
 import { removedRawSpans } from "@/lib/ai-edition/timeline/programme-time";
-import {
-	type AssetTranscriptionView,
-	type TranscriptGateReason,
+import type {
+	AssetTranscriptionView,
+	TranscriptGateReason,
 } from "@/lib/ai-edition/transcription/status";
 import { getAssetPath } from "@/lib/assetPath";
 import { resolveWebcamLayoutPreset, supportsWebcamReactiveZoom } from "@/lib/compositeLayout";
@@ -948,6 +952,168 @@ function collectProofreadSegments(sections: ClipSection[]) {
 }
 
 type CorrectWords = (edits: TranscriptWordEdit[]) => void;
+function captionTime(ms: number) {
+	const tenths = Math.round(ms / 100);
+	return (
+		[Math.floor(tenths / 600), Math.floor(tenths / 10) % 60]
+			.map((n) => String(n).padStart(2, "0"))
+			.join(":") +
+		"." +
+		(tenths % 10)
+	);
+}
+function CaptionAction({
+	label,
+	icon: Icon,
+	onClick,
+	disabled,
+}: {
+	label: string;
+	icon: LucideIcon;
+	onClick: () => void;
+	disabled?: boolean;
+}) {
+	return (
+		<Tooltip content={label}>
+			<button type="button" aria-label={label} disabled={disabled} onClick={onClick}>
+				<Icon size={13} />
+			</button>
+		</Tooltip>
+	);
+}
+type CaptionControls = ReturnType<typeof useCaptions>;
+function CaptionCardRow({
+	item,
+	index,
+	controls,
+	onSeek,
+}: {
+	item: CaptionControls["editableItems"][number];
+	index: number;
+	controls: CaptionControls;
+	onSeek: (time: number) => void;
+}) {
+	const t = useScopedT("settings");
+	const selected = useProjectStore((s) => s.selectedCaptionId === item.id);
+	const request = useProjectStore((s) => s.captionFocusRequest);
+	const ref = useRef<HTMLTextAreaElement>(null);
+	const [draft, setDraft] = useState<string>();
+	const [timing, setTiming] = useState(false);
+	const range = captionTime(item.startMs) + " – " + captionTime(item.endMs);
+	const select = () => useProjectStore.getState().setSelectedCaptionId(item.id);
+	const remove = () => controls.deleteCaption(item.id);
+	const split = () => {
+		controls.splitCaption(item.id, ref.current?.selectionStart ?? 0, draft);
+		setDraft(undefined);
+	};
+	useEffect(() => {
+		if (request?.id !== item.id) return;
+		ref.current?.scrollIntoView?.({ block: "nearest" });
+		ref.current?.focus();
+	}, [request, item.id]);
+	return (
+		<div className={styles.sentenceRow} data-selected={selected} data-caption-id={item.id}>
+			<div className={styles.proofActions}>
+				<button
+					type="button"
+					className={styles.timePill}
+					onClick={() => {
+						select();
+						onSeek(item.startMs / 1000);
+					}}
+				>
+					{range}
+				</button>
+				<CaptionAction label={t("transcript.splitCaption")} icon={Scissors} onClick={split} />
+				{index > 0 && (
+					<CaptionAction
+						label={t("transcript.mergeCaption")}
+						icon={ArrowUpToLine}
+						onClick={() => controls.mergeCaptionWithPrev(item.id)}
+					/>
+				)}
+				<CaptionAction
+					label={t("transcript.adjustTiming")}
+					icon={Clock}
+					onClick={() => setTiming(!timing)}
+				/>
+				<CaptionAction label={t("transcript.deleteCaption")} icon={Trash2} onClick={remove} />
+			</div>
+			{timing && (
+				<div className={styles.proofActions}>
+					{(["startMs", "endMs"] as const).map((key) => (
+						<label key={key}>
+							{t(key === "startMs" ? "transcript.startTime" : "transcript.endTime")}
+							<input
+								type="number"
+								step="0.1"
+								min={0}
+								key={item[key]}
+								defaultValue={item[key] / 1000}
+								style={{ width: 76 }}
+								onKeyDown={(e) => {
+									if (e.key === "Enter") e.currentTarget.blur();
+								}}
+								onBlur={(e) => {
+									const ms = Math.round(e.currentTarget.valueAsNumber * 1000);
+									e.currentTarget.value = String(item[key] / 1000);
+									if (Number.isFinite(ms) && ms !== item[key])
+										controls.updateCaptionTiming(
+											item.id,
+											key === "startMs" ? ms : item.startMs,
+											key === "endMs" ? ms : item.endMs,
+										);
+								}}
+							/>
+						</label>
+					))}
+				</div>
+			)}
+			<textarea
+				ref={ref}
+				rows={2}
+				aria-label={t("transcript.sentencesMode") + " " + range}
+				value={draft ?? item.text}
+				onFocus={select}
+				onCompositionEnd={(event) => {
+					if (!event.currentTarget.value.trim()) remove();
+				}}
+				onChange={(e) => {
+					const value = e.currentTarget.value;
+					if (!value.trim() && !("isComposing" in e.nativeEvent && e.nativeEvent.isComposing))
+						remove();
+					else setDraft(value);
+				}}
+				onBlur={() => {
+					if (draft !== undefined) controls.updateCaptionText(item.id, draft);
+					setDraft(undefined);
+				}}
+				onKeyDown={(e) => {
+					if (e.nativeEvent.isComposing) return;
+					const { value, selectionStart } = e.currentTarget;
+					if (e.key === "Escape") setDraft(undefined);
+					else if (e.key === "Backspace" && !value.trim()) remove();
+					else if (e.key === "Enter" && e.ctrlKey) {
+						controls.updateCaptionText(item.id, value);
+						setDraft(undefined);
+					} else if (
+						e.key === "Enter" &&
+						!e.shiftKey &&
+						!e.altKey &&
+						!e.metaKey &&
+						selectionStart > 0 &&
+						selectionStart < value.length
+					)
+						split();
+					else return;
+					e.preventDefault();
+					e.stopPropagation();
+				}}
+			/>
+		</div>
+	);
+}
+
 const SentenceRow = memo(function SentenceRow({
 	row,
 	busy,
@@ -977,6 +1143,12 @@ const SentenceRow = memo(function SentenceRow({
 				<button type="button" className={styles.timePill} onClick={() => onSeek(start)}>
 					{time}
 				</button>
+				<CaptionAction
+					label={ts("transcript.deleteCaption")}
+					icon={Trash2}
+					disabled={disabled}
+					onClick={() => onCorrectWords?.(tokens.map((w) => ({ assetId, wordId: w.id, text: "" })))}
+				/>
 				{restore.length > 0 && (
 					<>
 						<span>{ts("transcript.corrected")}</span>
@@ -1095,7 +1267,9 @@ export function TranscriptPane({
 	// `resolveCaptionLane` carries the fallback, in the pure layer for the same reason:
 	// deleting the last voiceover pill while reading it must not leave the pane, the
 	// preview and the exporter disagreeing about which lane that project has.
-	const { settings: captionSettings, set: setCaptionSettings } = useCaptions();
+	const controls = useCaptions();
+	const { settings: captionSettings, set: setCaptionSettings } = controls;
+	const focusRequest = useProjectStore((s) => s.captionFocusRequest);
 	const document = useProjectStore((s) => s.document);
 	// From the RECORDING clips and the whole trim set, never from `placements`: the
 	// programme is one thing, and the voiceover lane is asking whether the film still
@@ -1143,6 +1317,9 @@ export function TranscriptPane({
 	const silentMedia = blocked?.reason === "no-audio";
 	const transcriptionLabel = useTranscriptionLabel();
 	const [captionsOpen, setCaptionsOpen] = useState(false);
+	useEffect(() => {
+		if (focusRequest) setCaptionsOpen(false);
+	}, [focusRequest]);
 	const paneBusyLabel = transcriptionBusyLabel(
 		busyView ??
 			(isTranscribing ? { assetId: "", status: "running", phase: "loading-model" } : undefined),
@@ -1282,15 +1459,25 @@ export function TranscriptPane({
 	useEffect(() => {
 		if (!selectedId) return;
 		const body = toolbar.current?.parentElement;
-		const element = selectedRow
-			? body?.querySelector('[data-selected="true"][data-sentence]')
-			: Array.from(body?.querySelectorAll<HTMLElement>("[data-word-id]") ?? []).find(
-					(el) => el.dataset.wordId === selectedId,
-				);
+		const caption =
+			mode === "sentences" && document && match
+				? controls.editableItems.find(
+						(item) => item.startMs <= match.startSec * 1000 && item.endMs > match.startSec * 1000,
+					)
+				: undefined;
+		const element = caption
+			? Array.from(body?.querySelectorAll<HTMLElement>("[data-caption-id]") ?? []).find(
+					(el) => el.dataset.captionId === caption.id,
+				)
+			: selectedRow
+				? body?.querySelector('[data-selected="true"][data-sentence]')
+				: Array.from(body?.querySelectorAll<HTMLElement>("[data-word-id]") ?? []).find(
+						(el) => el.dataset.wordId === selectedId,
+					);
 		element?.scrollIntoView?.({ block: "center" });
 		element?.setAttribute("data-found", "true");
 		return () => element?.removeAttribute("data-found");
-	}, [selectedId, selectedRow]);
+	}, [selectedId, selectedRow, mode, document, match, controls.editableItems]);
 	const locked = (hit: typeof match) =>
 		busyAssetIds.includes(hit.assetId) ||
 		(!insertionsEnabled() && searchable[hit.startWordIndex].inserted);
@@ -1301,7 +1488,10 @@ export function TranscriptPane({
 	}
 	if (captionsOpen) return <CaptionsPane onClose={() => setCaptionsOpen(false)} />;
 
-	if (placements.length === 0 || !hasAnyTranscript) {
+	if (
+		(placements.length === 0 || !hasAnyTranscript) &&
+		!(document && mode === "sentences" && (controls.isManualTrack || placements.length > 0))
+	) {
 		return (
 			<Pane
 				title={ts("transcript.title")}
@@ -1465,6 +1655,27 @@ export function TranscriptPane({
 							</button>
 						</Tooltip>
 					</div>
+					{document && mode === "sentences" && (
+						<>
+							<CaptionAction
+								label={ts("transcript.addCaption")}
+								icon={Plus}
+								onClick={() =>
+									controls.addCaptionAt(
+										Math.round(currentTimeSec * 1000),
+										ts("transcript.newCaptionDefault"),
+									)
+								}
+							/>
+							{controls.isManualTrack && (
+								<CaptionAction
+									label={ts("captions.resetAutoLayout")}
+									icon={RotateCcw}
+									onClick={controls.resetCaptionTrack}
+								/>
+							)}
+						</>
+					)}
 					<Tooltip content={ts("transcript.findReplace")}>
 						<button
 							type="button"
@@ -1594,16 +1805,34 @@ export function TranscriptPane({
 				</div>
 			)}
 			{mode === "sentences" ? (
-				rows.map((row) => (
-					<SentenceRow
-						key={row.key}
-						row={row}
-						selected={selectedRow === row}
-						busy={busyAssetIds.includes(row.assetId)}
-						onSeek={onSeek}
-						onCorrectWords={onCorrectWords}
-					/>
-				))
+				document ? (
+					controls.editableItems.length ? (
+						controls.editableItems.map((item, index) => (
+							<CaptionCardRow
+								key={item.id}
+								item={item}
+								index={index}
+								controls={controls}
+								onSeek={onSeek}
+							/>
+						))
+					) : (
+						<p>{ts("transcript.emptyCaptions")}</p>
+					)
+				) : (
+					rows
+						.filter((row) => row.text.trim())
+						.map((row) => (
+							<SentenceRow
+								key={row.key}
+								row={row}
+								selected={selectedRow === row}
+								busy={busyAssetIds.includes(row.assetId)}
+								onSeek={onSeek}
+								onCorrectWords={onCorrectWords}
+							/>
+						))
+				)
 			) : (
 				<>
 					{/* The gestures are invisible until tried: nothing on a plain word stream says

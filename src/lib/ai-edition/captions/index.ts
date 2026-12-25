@@ -1,11 +1,16 @@
+export * from "./captionTrack";
 export type { CaptionCue, CaptionTextRegion } from "./cues";
 export {
 	CAPTION_Z_INDEX_BASE,
 	captionCueAt,
 	captionCuesToTextRegions,
 	captionLinesForAsset,
+	deriveAutoCaptionCues,
 	deriveCaptionCues,
+	renderCaptionItems,
+	resolveEditableCaptionItems,
 	sourceSpanToTimelineSpans,
+	visualCharUnits,
 } from "./cues";
 export type {
 	CaptionAnchorH,

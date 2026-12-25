@@ -192,7 +192,6 @@
 		"aiClean": "No obvious typos found",
 		"aiApplied": "Applied {{count}} changes",
 		"aiError": "AI proofreading failed",
-
 		"laneRecording": "Recording",
 		"noTranscript": "No transcript yet",
 		"title": "Transcript",
@@ -222,7 +221,16 @@
 		"noClipTranscript": "No transcript for this clip — open the asset card and regenerate.",
 		"editingHintDev": "Double-click a word to correct it, Backspace cuts it from the film, type between two words to add one.",
 		"noAudio": "This media has no audio track",
-		"blankedWord": "blanked"
+		"blankedWord": "blanked",
+		"splitCaption": "Split caption",
+		"mergeCaption": "Merge with previous",
+		"deleteCaption": "Delete caption",
+		"adjustTiming": "Adjust timing",
+		"startTime": "Start (s)",
+		"endTime": "End (s)",
+		"addCaption": "Add caption",
+		"newCaptionDefault": "New caption",
+		"emptyCaptions": "No captions. Use + to add one."
 	},
 	"exportFormat": {
 		"mp4": "MP4",
@@ -274,7 +282,13 @@
 			"minimal": "Minimal",
 			"light": "Light"
 		},
-		"customize": "Customize"
+		"customize": "Customize",
+		"maxChars": "Max chars per line",
+		"charsSuffix": " chars",
+		"splitByPunctuation": "Split by punctuation",
+		"stripPunctuation": "Hide punctuation",
+		"manualTrackHint": "Manual captions keep their line breaks.",
+		"resetAutoLayout": "Reset auto-layout"
 	},
 	"panes": {
 		"help": "Help"

@@ -3,6 +3,7 @@ import { create } from "zustand";
 import { toFileUrl } from "@/components/video-editor/projectPersistence";
 import { toastText } from "@/i18n/toastText";
 import { nativeBridgeClient } from "@/native/client";
+import { withStoredCaptionTrack } from "../captions/captionTrack";
 import { placeAudioTrackInDocument } from "../document/audioTracks";
 import { createId } from "../document/ids";
 import { type Interval, replaceTimeline as replaceTimelineOp } from "../document/timeline";
@@ -134,6 +135,10 @@ export interface DocumentWriteOptions {
 }
 
 export interface ProjectState {
+	selectedCaptionId: string | null;
+	captionFocusRequest: { id: string; seq: number } | null;
+	setSelectedCaptionId: (id: string | null) => void;
+	requestCaptionFocus: (id: string) => void;
 	projectId: string | null;
 	document: AxcutDocument | null;
 	revision: number;
@@ -274,6 +279,8 @@ function recordHistory(
 
 export const useProjectStore = create<ProjectState>((set, get) => ({
 	projectId: null,
+	selectedCaptionId: null,
+	captionFocusRequest: null,
 	document: null,
 	revision: 0,
 	status: "idle",
@@ -285,8 +292,21 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
 	dirty: false,
 	lastSavedAt: null,
 
+	setSelectedCaptionId(id) {
+		set({ selectedCaptionId: id, ...(id ? { selectedAudioTrackId: null } : {}) });
+	},
+	requestCaptionFocus(id) {
+		set((state) => ({
+			selectedCaptionId: id,
+			selectedAudioTrackId: null,
+			captionFocusRequest: {
+				id,
+				seq: (state.captionFocusRequest?.seq ?? 0) + 1,
+			},
+		}));
+	},
 	async loadProject(projectId) {
-		set({ status: "loading", error: null });
+		set({ selectedCaptionId: null, captionFocusRequest: null, status: "loading", error: null });
 		try {
 			const result = await nativeBridgeClient.aiEdition.get(projectId);
 			if (!result.success || !result.document) {
@@ -494,7 +514,7 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
 	},
 
 	setSelectedAudioTrackId(id) {
-		set({ selectedAudioTrackId: id });
+		set({ selectedAudioTrackId: id, ...(id ? { selectedCaptionId: null } : {}) });
 	},
 
 	async addAudioTrack(assetId, timelineStartSec, options) {
@@ -555,13 +575,17 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
 		const doc = get().document;
 		if (!doc) return false;
 		const next = setDocumentWordTexts(doc, edits);
-		return next === doc || get().saveDocument(next, { history: true });
+		return (
+			next === doc || get().saveDocument(withStoredCaptionTrack(next, null), { history: true })
+		);
 	},
 	async revertAllTranscriptEdits(assetIds) {
 		const doc = get().document;
 		if (!doc) return false;
 		const next = revertAllDocumentWordEdits(doc, assetIds);
-		return next === doc || get().saveDocument(next, { history: true });
+		return (
+			next === doc || get().saveDocument(withStoredCaptionTrack(next, null), { history: true })
+		);
 	},
 	async saveDocument(document, opts) {
 		beginDocumentSave();
@@ -675,6 +699,8 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
 		clearHistory();
 		set({
 			projectId: null,
+			selectedCaptionId: null,
+			captionFocusRequest: null,
 			document: null,
 			revision: 0,
 			status: "idle",

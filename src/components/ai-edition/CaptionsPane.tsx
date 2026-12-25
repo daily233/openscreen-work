@@ -34,8 +34,8 @@ import {
 	untranslatedUnits,
 } from "@/lib/ai-edition/captions";
 import {
-	CAPTION_WORDS_PER_LINE_MAX,
-	CAPTION_WORDS_PER_LINE_MIN,
+	CAPTION_CHARS_PER_LINE_MAX,
+	CAPTION_CHARS_PER_LINE_MIN,
 } from "@/lib/ai-edition/captions/wordsPerLine";
 import { useProjectStore } from "@/lib/ai-edition/store/projectStore";
 import {
@@ -126,6 +126,8 @@ export function CaptionsPane({ onClose }: { onClose?: () => void } = {}) {
 		commit,
 		saveTranslation,
 		deleteTranslation,
+		isManualTrack,
+		resetCaptionTrack,
 	} = useCaptions();
 	const document = useProjectStore((s) => s.document);
 	const saveDocument = useProjectStore((s) => s.saveDocument);
@@ -244,7 +246,13 @@ export function CaptionsPane({ onClose }: { onClose?: () => void } = {}) {
 					flexShrink: 0,
 				}}
 			>
-				<span style={{ display: "inline-flex", alignItems: "center", color: "var(--muted)" }}>
+				<span
+					style={{
+						display: "inline-flex",
+						alignItems: "center",
+						color: "var(--muted)",
+					}}
+				>
 					<CaptionsIcon size={14} />
 				</span>
 				<h2>{t("facets.captions")}</h2>
@@ -282,12 +290,12 @@ export function CaptionsPane({ onClose }: { onClose?: () => void } = {}) {
 					<span className={styles.label}>{t("captions.show")}</span>
 					<Toggle
 						checked={settings.enabled}
-						disabled={disabled || !hasTranscript}
+						disabled={disabled || (!hasTranscript && !isManualTrack)}
 						onChange={(next) => void set({ enabled: next })}
 					/>
 				</div>
 
-				{!hasTranscript ? (
+				{!hasTranscript && !isManualTrack ? (
 					<div
 						style={{
 							margin: "0 var(--sp-4) 12px",
@@ -300,7 +308,13 @@ export function CaptionsPane({ onClose }: { onClose?: () => void } = {}) {
 							gap: 10,
 						}}
 					>
-						<p style={{ margin: 0, font: "400 12px/1.5 var(--font-body)", color: "var(--muted)" }}>
+						<p
+							style={{
+								margin: 0,
+								font: "400 12px/1.5 var(--font-body)",
+								color: "var(--muted)",
+							}}
+						>
 							{silentMedia ? te("mediaStage.noAudioTrackHint") : t("captions.noTranscript")}
 						</p>
 						{engineError ? (
@@ -368,8 +382,16 @@ export function CaptionsPane({ onClose }: { onClose?: () => void } = {}) {
 							gap: 8,
 						}}
 					>
-						<p style={{ margin: 0, font: "400 11.5px/1.5 var(--font-body)", color: "var(--fg-2)" }}>
-							{t("captions.legacyAnnotations", { count: legacyCaptionAnnotations.length })}
+						<p
+							style={{
+								margin: 0,
+								font: "400 11.5px/1.5 var(--font-body)",
+								color: "var(--fg-2)",
+							}}
+						>
+							{t("captions.legacyAnnotations", {
+								count: legacyCaptionAnnotations.length,
+							})}
 						</p>
 						<button
 							type="button"
@@ -414,7 +436,10 @@ export function CaptionsPane({ onClose }: { onClose?: () => void } = {}) {
 							columns={2}
 							options={[
 								{ value: "", label: t("captions.original") },
-								...languageOptions.map((entry) => ({ value: entry.language, label: entry.label })),
+								...languageOptions.map((entry) => ({
+									value: entry.language,
+									label: entry.label,
+								})),
 							]}
 							value={settings.language ?? ""}
 							disabled={disabled}
@@ -659,33 +684,37 @@ export function CaptionsPane({ onClose }: { onClose?: () => void } = {}) {
 				)}
 
 				{/* ── Line length ────────────────────────────────────────── */}
-				{/* Two counts on one scale, so two sliders; each stops at the other, so the
-				    minimum never passes the maximum. */}
 				<div className={styles.sectionLabel}>{t("captions.lineLength")}</div>
-				<div className={styles.sliderGrid}>
-					<SliderCell
-						label={t("captions.minWords")}
-						value={settings.minWordsPerLine}
-						min={CAPTION_WORDS_PER_LINE_MIN}
-						max={CAPTION_WORDS_PER_LINE_MAX}
-						defaultValue={DEFAULT_CAPTION_SETTINGS.minWordsPerLine}
-						showValue
-						disabled={disabled}
-						onChange={(v) => setLive({ minWordsPerLine: Math.min(v, settings.maxWordsPerLine) })}
-						onCommit={() => void commit()}
-					/>
-					<SliderCell
-						label={t("captions.maxWords")}
-						value={settings.maxWordsPerLine}
-						min={CAPTION_WORDS_PER_LINE_MIN}
-						max={CAPTION_WORDS_PER_LINE_MAX}
-						defaultValue={DEFAULT_CAPTION_SETTINGS.maxWordsPerLine}
-						showValue
-						disabled={disabled}
-						onChange={(v) => setLive({ maxWordsPerLine: Math.max(v, settings.minWordsPerLine) })}
-						onCommit={() => void commit()}
-					/>
-				</div>
+				<SliderCell
+					label={t("captions.maxChars")}
+					value={settings.maxCharsPerLine}
+					min={CAPTION_CHARS_PER_LINE_MIN}
+					max={CAPTION_CHARS_PER_LINE_MAX}
+					defaultValue={DEFAULT_CAPTION_SETTINGS.maxCharsPerLine}
+					suffix={t("captions.charsSuffix")}
+					disabled={disabled}
+					onChange={(maxCharsPerLine) => setLive({ maxCharsPerLine })}
+					onCommit={() => void commit()}
+				/>
+				{(["splitByPunctuation", "stripPunctuation"] as const).map((key) => (
+					<div key={key} className={styles.paneRow}>
+						<span className={styles.label}>{t(`captions.${key}`)}</span>
+						<Toggle
+							ariaLabel={t(`captions.${key}`)}
+							checked={settings[key]}
+							disabled={disabled}
+							onChange={(value) => void set({ [key]: value })}
+						/>
+					</div>
+				))}
+				{isManualTrack && (
+					<div className={styles.proofActions}>
+						<span>{t("captions.manualTrackHint")}</span>
+						<button type="button" onClick={resetCaptionTrack}>
+							{t("captions.resetAutoLayout")}
+						</button>
+					</div>
+				)}
 			</div>
 		</div>
 	);

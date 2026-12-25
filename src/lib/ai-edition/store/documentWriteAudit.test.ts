@@ -119,35 +119,13 @@ const DECLARED: WritePath[] = [
 		"gesture",
 	),
 
-	// The project's names and terms for Whisper (#1023), saved when the field loses focus.
-	w("src/components/ai-edition/v4/MediaStage.tsx", "MediaStage", "save", "gesture"),
-
 	// The persist that follows an undo. Recording it would undo the undo.
 	w("src/components/ai-edition/NewEditorShell.tsx", "NewEditorShell", "save", "automatic"),
 	// "Save" on the unsaved-changes prompt.
 	w("src/components/ai-edition/NewEditorShell.tsx", "handleConfirmUnsaved", "save", "gesture"),
-	// The probed duration folded into the document when the <video> loads. Twice:
-	// the first clip seed, and the backfill for clips still on a placeholder length.
-	// It sits in `runLoadedMetadataWrite` rather than the handler because the handler
-	// only puts it on the write queue — the write itself, and its deadline, are there.
-	w("src/components/ai-edition/NewEditorShell.tsx", "runLoadedMetadataWrite", "save", "automatic"),
-	// Auto-zoom regions suggested for a freshly imported recording. `history: true`
-	// on purpose: unlike the probed duration above, this is a suggestion the user is
-	// meant to be able to undo.
-	w(
-		"src/components/ai-edition/recordingImport.ts",
-		"writeFreshRecordingAutoZooms",
-		"save",
-		"gesture",
-	),
-	// Renaming the project from the title field.
-	w("src/components/ai-edition/NewEditorShell.tsx", "handleRenameProject", "save", "gesture"),
-	// Ctrl+S / File > Save.
-	w("src/components/ai-edition/NewEditorShell.tsx", "handleSave", "save", "gesture"),
 	// A word typed into the transcript pane, and the deletion of one. Both are the user's
 	// own edits to the transcript; neither touches the timeline.
 	w("src/components/ai-edition/NewEditorShell.tsx", "handleInsertWord", "save", "gesture"),
-	w("src/components/ai-edition/NewEditorShell.tsx", "handleRemoveWords", "save", "gesture"),
 	// The transcript lane, chosen in the pane and stored on the document because it decides
 	// the captions burnt into the export (#560). Written through `useCaptions.set`, which
 	// is already in the table under its own name.
@@ -155,10 +133,15 @@ const DECLARED: WritePath[] = [
 	// onto the write chain in #560: they read the document inside it, so a word edit landing
 	// between the read and the save can no longer overwrite the cut.
 	w("src/components/ai-edition/NewEditorShell.tsx", "handleRemoveTrimRanges", "save", "gesture"),
-	w("src/components/ai-edition/NewEditorShell.tsx", "handleTrimTimelineSpan", "save", "gesture"),
+	w("src/components/ai-edition/NewEditorShell.tsx", "handleRemoveWords", "save", "gesture"),
+	// Renaming the project from the title field.
+	w("src/components/ai-edition/NewEditorShell.tsx", "handleRenameProject", "save", "gesture"),
+	// Ctrl+S / File > Save.
+	w("src/components/ai-edition/NewEditorShell.tsx", "handleSave", "save", "gesture"),
 	// A word rewritten in the transcript pane. A correction, not a cut: it writes
 	// `transcript.words[].text` and leaves the timeline alone.
 	w("src/components/ai-edition/NewEditorShell.tsx", "handleSetWordText", "save", "gesture"),
+	w("src/components/ai-edition/NewEditorShell.tsx", "handleTrimTimelineSpan", "save", "gesture"),
 	// "Save" chosen on the way out of Ctrl+N and Ctrl+O.
 	w("src/components/ai-edition/NewEditorShell.tsx", "onKey", "save", "gesture"),
 	w("src/components/ai-edition/NewEditorShell.tsx", "onKey", "save", "gesture"),
@@ -169,15 +152,35 @@ const DECLARED: WritePath[] = [
 	w("src/components/ai-edition/NewEditorShell.tsx", "pasteRegion", "save", "gesture"),
 	w("src/components/ai-edition/NewEditorShell.tsx", "pasteRegion", "save", "gesture"),
 	w("src/components/ai-edition/NewEditorShell.tsx", "pasteRegion", "save", "gesture"),
+	// The probed duration folded into the document when the <video> loads. Twice:
+	// the first clip seed, and the backfill for clips still on a placeholder length.
+	// It sits in `runLoadedMetadataWrite` rather than the handler because the handler
+	// only puts it on the write queue — the write itself, and its deadline, are there.
+	w("src/components/ai-edition/NewEditorShell.tsx", "runLoadedMetadataWrite", "save", "automatic"),
 	// The window is closing and the user answered "save".
 	w("src/components/ai-edition/NewEditorShell.tsx", "unsubSaveBeforeClose", "save", "gesture"),
 	// Changing a passage from the Layout pane is an explicit edit.
 	w("src/components/ai-edition/RightPanes.tsx", "LayoutPane", "save", "gesture"),
+	// Auto-zoom regions suggested for a freshly imported recording. `history: true`
+	// on purpose: unlike the probed duration above, this is a suggestion the user is
+	// meant to be able to undo.
+	w(
+		"src/components/ai-edition/recordingImport.ts",
+		"writeFreshRecordingAutoZooms",
+		"save",
+		"gesture",
+	),
+	w("src/components/ai-edition/v4/CaptionLane.tsx", "cancel", "set", "automatic"),
+	w("src/components/ai-edition/v4/CaptionLane.tsx", "finish", "save", "gesture"),
+	w("src/components/ai-edition/v4/CaptionLane.tsx", "flush", "set", "automatic"),
 	// Drag previews and rollbacks never record; only release commits the gesture.
 	w("src/components/ai-edition/v4/LayoutLane.tsx", "cancel", "set", "automatic"),
 	w("src/components/ai-edition/v4/LayoutLane.tsx", "finish", "save", "gesture"),
 	w("src/components/ai-edition/v4/LayoutLane.tsx", "finish", "set", "automatic"),
 	w("src/components/ai-edition/v4/LayoutLane.tsx", "flush", "set", "automatic"),
+
+	// The project's names and terms for Whisper (#1023), saved when the field loses focus.
+	w("src/components/ai-edition/v4/MediaStage.tsx", "MediaStage", "save", "gesture"),
 
 	// The agent's document. The optimistic write is not the edit — the save is, and
 	// it names the pre-agent document as what Ctrl+Z returns to.
@@ -214,10 +217,10 @@ const DECLARED: WritePath[] = [
 	w("src/lib/ai-edition/store/projectStore.ts", "addAudioTrack", "save", "gesture"),
 	// Each sentence correction, replacement batch or lane reset is one undoable gesture.
 	w("src/lib/ai-edition/store/projectStore.ts", "correctTranscriptWords", "save", "gesture"),
-	w("src/lib/ai-edition/store/projectStore.ts", "revertAllTranscriptEdits", "save", "gesture"),
 	// THE round-3 fix. This is the shape that defeated round 2: a store action that
 	// writes on someone else's behalf. It forwards now, so its callers decide.
 	w("src/lib/ai-edition/store/projectStore.ts", "replaceTimeline", "save", "forwarded"),
+	w("src/lib/ai-edition/store/projectStore.ts", "revertAllTranscriptEdits", "save", "gesture"),
 
 	// A transcription verdict remembered on the asset, and a transcript arriving
 	// from a background whisper job. Neither is an edit.
@@ -240,6 +243,8 @@ const DECLARED: WritePath[] = [
 	w("src/lib/ai-edition/store/useCaptions.ts", "commit", "save", "gesture"),
 	w("src/lib/ai-edition/store/useCaptions.ts", "deleteTranslation", "save", "gesture"),
 	w("src/lib/ai-edition/store/useCaptions.ts", "deleteTranslation", "set", "automatic"),
+	w("src/lib/ai-edition/store/useCaptions.ts", "editTrack", "save", "gesture"),
+	w("src/lib/ai-edition/store/useCaptions.ts", "editTrack", "set", "automatic"),
 	w("src/lib/ai-edition/store/useCaptions.ts", "saveTranslation", "save", "gesture"),
 	w("src/lib/ai-edition/store/useCaptions.ts", "saveTranslation", "set", "automatic"),
 	w("src/lib/ai-edition/store/useCaptions.ts", "set", "save", "gesture"),
@@ -258,11 +263,6 @@ const DECLARED: WritePath[] = [
 	// `{ history: true }`, which was right for both of today's callers and would have
 	// been wrong for the first background one.
 	w("src/lib/ai-edition/store/useSequentialTimelineOps.ts", "apply", "save", "forwarded"),
-
-	// Every timeline edit the user makes with the mouse or the keyboard.
-	// The Edit Clip dialog's Apply: source range and crop composed into ONE save (#355),
-	// where they used to be two writes that overwrote each other.
-	w("src/lib/ai-edition/store/useTimeline.ts", "applyClipEdit", "save", "gesture"),
 	w("src/lib/ai-edition/store/useTimeline.ts", "addAnnotation", "save", "gesture"),
 	w("src/lib/ai-edition/store/useTimeline.ts", "addCameraFullscreen", "save", "gesture"),
 	w("src/lib/ai-edition/store/useTimeline.ts", "addLayoutChange", "save", "gesture"),
@@ -270,6 +270,11 @@ const DECLARED: WritePath[] = [
 	w("src/lib/ai-edition/store/useTimeline.ts", "addTrim", "save", "gesture"),
 	w("src/lib/ai-edition/store/useTimeline.ts", "addZoom", "save", "gesture"),
 	w("src/lib/ai-edition/store/useTimeline.ts", "addZoomsBulk", "save", "gesture"),
+
+	// Every timeline edit the user makes with the mouse or the keyboard.
+	// The Edit Clip dialog's Apply: source range and crop composed into ONE save (#355),
+	// where they used to be two writes that overwrote each other.
+	w("src/lib/ai-edition/store/useTimeline.ts", "applyClipEdit", "save", "gesture"),
 	// The Clear timeline button: every edit region in one write, so one undo step.
 	w("src/lib/ai-edition/store/useTimeline.ts", "clearTimeline", "save", "gesture"),
 	// The drag commits. One undo step per gesture, recorded on release and only
@@ -287,11 +292,19 @@ const DECLARED: WritePath[] = [
 	w("src/lib/ai-edition/store/useTimeline.ts", "duplicateClip", "save", "gesture"),
 	w("src/lib/ai-edition/store/useTimeline.ts", "insertClipAt", "save", "gesture"),
 	w("src/lib/ai-edition/store/useTimeline.ts", "moveClip", "save", "gesture"),
+	w("src/lib/ai-edition/store/useTimeline.ts", "moveLayoutBoundary", "save", "gesture"),
 	// Timeline audio tracks (issue #350). Each is a direct user edit — drag or resize
 	// the track (placeAudioTrack), change its payload (updateAudioTrack, which
 	// setAudioTrackGain routes through), or delete it — one undo step apiece.
 	w("src/lib/ai-edition/store/useTimeline.ts", "placeAudioTrack", "save", "gesture"),
+	// The round-2 defect: a background duration probe every freshly imported asset
+	// fires, because `addAsset` never populates `durationSec`.
+	w("src/lib/ai-edition/store/useTimeline.ts", "probeAndCorrectClip", "save", "automatic"),
 	w("src/lib/ai-edition/store/useTimeline.ts", "removeAudioTrack", "save", "gesture"),
+	w("src/lib/ai-edition/store/useTimeline.ts", "removeClip", "save", "gesture"),
+	w("src/lib/ai-edition/store/useTimeline.ts", "removeRegion", "save", "gesture"),
+	w("src/lib/ai-edition/store/useTimeline.ts", "removeRegions", "save", "gesture"),
+	w("src/lib/ai-edition/store/useTimeline.ts", "saveZoomPatch", "save", "gesture"),
 	// Three exits, one gesture: the toggle writes the flag alone when there is
 	// nothing to fill, and the flag plus the filled span when there is. Either
 	// way it is one undo step (see setAudioTrackLoop).
@@ -299,20 +312,12 @@ const DECLARED: WritePath[] = [
 	// placement door took over the clamping (#560).
 	w("src/lib/ai-edition/store/useTimeline.ts", "setAudioTrackLoop", "save", "gesture"),
 	w("src/lib/ai-edition/store/useTimeline.ts", "setAudioTrackLoop", "save", "gesture"),
-	w("src/lib/ai-edition/store/useTimeline.ts", "updateAudioTrack", "save", "gesture"),
-	w("src/lib/ai-edition/store/useTimeline.ts", "moveLayoutBoundary", "save", "gesture"),
-	// The round-2 defect: a background duration probe every freshly imported asset
-	// fires, because `addAsset` never populates `durationSec`.
-	w("src/lib/ai-edition/store/useTimeline.ts", "probeAndCorrectClip", "save", "automatic"),
-	w("src/lib/ai-edition/store/useTimeline.ts", "removeClip", "save", "gesture"),
-	w("src/lib/ai-edition/store/useTimeline.ts", "removeRegion", "save", "gesture"),
-	w("src/lib/ai-edition/store/useTimeline.ts", "removeRegions", "save", "gesture"),
-	w("src/lib/ai-edition/store/useTimeline.ts", "saveZoomPatch", "save", "gesture"),
 	w("src/lib/ai-edition/store/useTimeline.ts", "setLayoutPreset", "save", "gesture"),
 	w("src/lib/ai-edition/store/useTimeline.ts", "setTrimEntries", "save", "gesture"),
 	// The live halves of the drags.
 	w("src/lib/ai-edition/store/useTimeline.ts", "updateAnnotationLive", "set", "automatic"),
 	w("src/lib/ai-edition/store/useTimeline.ts", "updateAnnotationSpan", "save", "gesture"),
+	w("src/lib/ai-edition/store/useTimeline.ts", "updateAudioTrack", "save", "gesture"),
 	w("src/lib/ai-edition/store/useTimeline.ts", "updateCameraFullscreenSpan", "save", "gesture"),
 	w("src/lib/ai-edition/store/useTimeline.ts", "updateShaderEffect", "save", "gesture"),
 	w("src/lib/ai-edition/store/useTimeline.ts", "updateShaderEffectLive", "set", "automatic"),
@@ -817,7 +822,7 @@ describe("how a write's trigger is read off its call site", () => {
 					};
 				}
 			`),
-		).toBe("local variable \`opts\`");
+		).toBe("local variable `opts`");
 	});
 });
 

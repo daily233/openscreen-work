@@ -5,6 +5,11 @@ import { useEditorDialogActions } from "@/contexts/EditorDialogsContext";
 import { useScopedT } from "@/contexts/I18nContext";
 import { useShortcuts } from "@/contexts/ShortcutsContext";
 import {
+	getCaptionSettings,
+	getStoredCaptionTrack,
+	withStoredCaptionTrack,
+} from "@/lib/ai-edition/captions";
+import {
 	AUDIO_ROW_EXPANSION_PX,
 	computeAudioRowCount,
 } from "@/lib/ai-edition/document/audioTracks";
@@ -36,8 +41,10 @@ import {
 	useTimelineTranscriptGate,
 	useTranscriptionStore,
 } from "@/lib/ai-edition/store/transcriptionStore";
+import { useTranscriptProofreadStore } from "@/lib/ai-edition/store/transcriptProofreadStore";
 import { useUndoRedoShortcuts } from "@/lib/ai-edition/store/undo";
 import { future as redoStack, past as undoStack } from "@/lib/ai-edition/store/undoStack";
+import { useCaptions } from "@/lib/ai-edition/store/useCaptions";
 import { useChatPromptBus } from "@/lib/ai-edition/store/useChatPromptBus";
 import { useSequentialTimelineOps } from "@/lib/ai-edition/store/useSequentialTimelineOps";
 import { useTimeline } from "@/lib/ai-edition/store/useTimeline";
@@ -137,6 +144,7 @@ export const MAX_TIMELINE_HEIGHT_PX = 560;
 /** The Effects lane's height (`.tlLane`: 24px and a 5px margin), added while the project has an
  *  effect: the lane only shows then (`V4Timeline`). */
 export const EFFECT_LANE_EXPANSION_PX = 29;
+export const CAPTION_LANE_EXPANSION_PX = 34;
 
 /**
  * What one `loadedmetadata` event does, from the front of the write queue.
@@ -271,8 +279,15 @@ export function NewEditorShell() {
 	// The rendered annotation layout reports its live row count, including a drag preview.
 	const [annotationRowCount, setAnnotationRowCount] = useState(1);
 	const extraAnnotationHeightPx = (annotationRowCount - 1) * REGION_ROW_STEP_PX;
+	const showCaptionLane =
+		(document?.transcripts.length ?? 0) > 0 ||
+		Boolean(getStoredCaptionTrack(document)?.items.length) ||
+		getCaptionSettings(document).enabled;
 	const extraLaneHeightPx =
-		extraAudioHeightPx + extraAnnotationHeightPx + (hasEffects ? EFFECT_LANE_EXPANSION_PX : 0);
+		(showCaptionLane ? CAPTION_LANE_EXPANSION_PX : 0) +
+		extraAudioHeightPx +
+		extraAnnotationHeightPx +
+		(hasEffects ? EFFECT_LANE_EXPANSION_PX : 0);
 	const timelineHeightPx = Math.min(
 		MAX_TIMELINE_HEIGHT_PX,
 		Math.max(MIN_TIMELINE_HEIGHT_PX, timelineBaseHeightPx + extraLaneHeightPx),
@@ -327,6 +342,7 @@ export function NewEditorShell() {
 		[document, transcriptions],
 	);
 	const tl = useTimeline();
+	const { deleteCaption, resetCaptionTrack } = useCaptions();
 	// An undo only puts the restored document back in the store and marks it dirty,
 	// so without this the reverted state never reached disk: close the window and the
 	// edit the user just undid came back. `history: false` is load-bearing — a
@@ -684,9 +700,10 @@ export function NewEditorShell() {
 
 	const handleRetranscribe = useCallback(
 		(assetIds: readonly string[]) => {
+			if (assetIds.length) resetCaptionTrack();
 			void retranscribeAssets(assetIds);
 		},
-		[retranscribeAssets],
+		[retranscribeAssets, resetCaptionTrack],
 	);
 
 	// "Transcribe now" from the transcript pane. The run itself belongs to the
@@ -755,7 +772,10 @@ export function NewEditorShell() {
 					const merged = mergeCloseCuts(
 						{ startSec: range.sourceStartSec, endSec: range.sourceEndSec },
 						doc.timeline.trimRanges.filter((t) =>
-							trimAppliesToClip(t, { id: range.clipId, assetId: range.assetId }),
+							trimAppliesToClip(t, {
+								id: range.clipId,
+								assetId: range.assetId,
+							}),
 						),
 						doc.assets.find((a) => a.id === range.assetId)?.video?.fps,
 					);
@@ -771,7 +791,10 @@ export function NewEditorShell() {
 				await saveDocument(
 					{
 						...doc,
-						timeline: { ...doc.timeline, trimRanges: [...doc.timeline.trimRanges, ...rows] },
+						timeline: {
+							...doc.timeline,
+							trimRanges: [...doc.timeline.trimRanges, ...rows],
+						},
 					},
 					{ history: true },
 				);
@@ -816,7 +839,11 @@ export function NewEditorShell() {
 				// same thing the gate above refuses. A release build must not do either.
 				if (!insertionsEnabled() && isGeneratedAssetId(assetId)) return;
 				try {
-					await saveDocument(setDocumentWordText(doc, assetId, wordId, text), { history: true });
+					const corrected = setDocumentWordText(doc, assetId, wordId, text);
+					if (corrected !== doc)
+						await saveDocument(withStoredCaptionTrack(corrected, null), {
+							history: true,
+						});
 				} catch (err) {
 					// The word or its transcript vanished under the edit (a regeneration landed
 					// mid-typing). Nothing to retry — say so rather than dropping it silently.
@@ -860,7 +887,9 @@ export function NewEditorShell() {
 				const doc = useProjectStore.getState().document;
 				if (!doc || wordIds.length === 0) return;
 				try {
-					await saveDocument(removeDocumentWords(doc, assetId, wordIds), { history: true });
+					await saveDocument(removeDocumentWords(doc, assetId, wordIds), {
+						history: true,
+					});
 				} catch (err) {
 					toast.error(te("errors.wordRemoveFailed"), {
 						description: err instanceof Error ? err.message : String(err),
@@ -963,7 +992,9 @@ export function NewEditorShell() {
 				toast.success(te("audioCopy.saved"), { description: payload.path });
 				return;
 			}
-			toast.error(te("audioCopy.failed"), { description: payload.error ?? undefined });
+			toast.error(te("audioCopy.failed"), {
+				description: payload.error ?? undefined,
+			});
 		});
 		return () => unsubscribe?.();
 	}, [te]);
@@ -1058,7 +1089,9 @@ export function NewEditorShell() {
 
 	// Voiceover recording (the one audio gesture that is not a file import). The
 	// dialog owns the mic; the shell owns the transport and the placement.
-	const [voiceoverFlow, setVoiceoverFlow] = useState<{ maxDurationSec: number } | null>(null);
+	const [voiceoverFlow, setVoiceoverFlow] = useState<{
+		maxDurationSec: number;
+	} | null>(null);
 	// The playhead as it was when RECORDING STARTED. Recording plays the video so
 	// the user can narrate what they see, which means the live playhead has moved
 	// on by the take's own length by the time the take ends — reading it then
@@ -1284,7 +1317,10 @@ export function NewEditorShell() {
 				g.ids.includes(sel.id),
 			);
 			if (!group) return;
-			copyRegion({ kind: "trim", region: { durationSec: group.end - group.start } });
+			copyRegion({
+				kind: "trim",
+				region: { durationSec: group.end - group.start },
+			});
 			setCopiedClipId(null);
 			toast.success("Region copied");
 			return;
@@ -1300,7 +1336,10 @@ export function NewEditorShell() {
 				tl.audioTracks.filter((t) => trackGroupId(t) === sel.id),
 			);
 			if (!pill) return;
-			copyRegion({ kind: "audio", region: pill as unknown as Record<string, unknown> });
+			copyRegion({
+				kind: "audio",
+				region: pill as unknown as Record<string, unknown>,
+			});
 			setCopiedClipId(null);
 			toast.success("Region copied");
 			return;
@@ -1337,7 +1376,10 @@ export function NewEditorShell() {
 			{ annotations: sel.kind === "annotation" },
 		);
 		if (!region) return;
-		copyRegion({ kind: sel.kind, region: region as unknown as Record<string, unknown> });
+		copyRegion({
+			kind: sel.kind,
+			region: region as unknown as Record<string, unknown>,
+		});
 		// One clipboard wins at a time: a copied pill retires the copied clip.
 		setCopiedClipId(null);
 		toast.success("Region copied");
@@ -1397,6 +1439,10 @@ export function NewEditorShell() {
 			}
 
 			const deleteSelection = () => {
+				if (tl.selectedCaptionId) {
+					deleteCaption(tl.selectedCaptionId);
+					return;
+				}
 				// F2.7 — a shift-click multi-selection deletes as one batch (one
 				// undo snapshot); a single selection keeps the original path.
 				if (tl.multiSelection.length > 1) {
@@ -1554,6 +1600,7 @@ export function NewEditorShell() {
 		handleCopyRegion,
 		handleSave,
 		pasteRegion,
+		deleteCaption,
 		tl,
 		promptUnsaved,
 		saveDocument,
@@ -1674,7 +1721,9 @@ export function NewEditorShell() {
 	return (
 		<div
 			className={v4.app}
-			style={{ gridTemplateRows: `58px 1fr ${showTimeline ? timelineRow : "0px"}` }}
+			style={{
+				gridTemplateRows: `58px 1fr ${showTimeline ? timelineRow : "0px"}`,
+			}}
 		>
 			<NativePlaybackSync
 				visibleClips={visibleClips}
@@ -1848,6 +1897,13 @@ export function NewEditorShell() {
 						/>
 					) : null}
 					<V4Timeline
+						onEditCaption={(captionId) => {
+							tl.selectCaption(captionId);
+							setInspectorOpen(true);
+							setFacet("transcript");
+							useTranscriptProofreadStore.getState().setMode("sentences");
+							useProjectStore.getState().requestCaptionFocus(captionId);
+						}}
 						onAnnotationRowCountChange={setAnnotationRowCount}
 						tl={tl}
 						setCurrentTime={handleSeek}

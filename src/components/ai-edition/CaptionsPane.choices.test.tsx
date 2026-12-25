@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// The caption pane's fixed choices are rows of buttons and its word counts are sliders: one
+// The caption pane's fixed choices are rows of buttons and its character limit is a slider: one
 // click each, no list to open. The translation target stays a list — fifteen languages.
 
 import "@testing-library/jest-dom";
@@ -66,15 +66,18 @@ describe("caption choices", () => {
 		expect(stored().fontFamily).toBe("Lora");
 	});
 
-	it("never lets the minimum words per line pass the maximum", () => {
-		show({ captions: { enabled: true, minWordsPerLine: 2, maxWordsPerLine: 5 } });
-		fireEvent.change(screen.getByRole("slider", { name: "Min words per line" }), {
+	it("changes the visual budget and punctuation and restores automatic layout", () => {
+		show({ captionTrack: { lane: "recording", items: [] } });
+		fireEvent.change(screen.getByRole("slider", { name: "Max chars per line" }), {
 			target: { value: "9" },
 		});
-		expect(stored()).toMatchObject({ minWordsPerLine: 5, maxWordsPerLine: 5 });
-		fireEvent.change(screen.getByRole("slider", { name: "Max words per line" }), {
-			target: { value: "1" },
+		for (const name of ["Split by punctuation", "Hide punctuation", "Reset auto-layout"])
+			fireEvent.click(screen.getByRole("button", { name }));
+		expect(stored()).toMatchObject({
+			maxCharsPerLine: 9,
+			splitByPunctuation: false,
+			stripPunctuation: true,
 		});
-		expect(stored()).toMatchObject({ minWordsPerLine: 5, maxWordsPerLine: 5 });
+		expect(useProjectStore.getState().document?.legacyEditor?.captionTrack).toBeUndefined();
 	});
 });

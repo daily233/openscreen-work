@@ -131,5 +131,11 @@
 		"vertical-stack": "上下排列",
 		"camera-only": "仅摄像头",
 		"no-webcam": "仅屏幕"
+	},
+	"captions": {
+		"laneTitle": "字幕",
+		"resizeStart": "调整字幕起点",
+		"resizeEnd": "调整字幕终点",
+		"doubleClickHint": "双击编辑"
 	}
 }

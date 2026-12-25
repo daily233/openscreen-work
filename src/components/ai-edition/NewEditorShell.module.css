@@ -3104,6 +3104,7 @@ textarea.control {
 	margin-top: 6px;
 	resize: vertical;
 }
+.sentenceRow[data-selected="true"],
 .sentenceRow:focus-within,
 .proofTools input:focus {
 	border-color: var(--accent);

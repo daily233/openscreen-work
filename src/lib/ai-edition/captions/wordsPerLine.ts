@@ -4,3 +4,7 @@
 
 export const CAPTION_WORDS_PER_LINE_MIN = 1;
 export const CAPTION_WORDS_PER_LINE_MAX = 12;
+
+export const CAPTION_CHARS_PER_LINE_MIN = 6;
+export const CAPTION_CHARS_PER_LINE_MAX = 40;
+export const CAPTION_CHARS_PER_LINE_DEFAULT = 16;

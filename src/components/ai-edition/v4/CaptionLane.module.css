@@ -1,0 +1,63 @@
+.lane {
+	position: relative;
+	height: 30px;
+	margin-bottom: 4px;
+	flex: 0 0 30px;
+	background: color-mix(in srgb, #39c6aa 5%, transparent);
+	border-radius: 6px;
+}
+.pill {
+	position: absolute;
+	top: 2px;
+	height: 26px;
+	box-sizing: border-box;
+	border: 1px solid #359786;
+	border-radius: 6px;
+	background: #17584f;
+	color: #e2fff7;
+	font: 500 11px / 24px var(--font-body);
+	padding: 0;
+	text-indent: 7px;
+	text-align: left;
+	overflow: hidden;
+	white-space: nowrap;
+	text-overflow: ellipsis;
+	cursor: grab;
+	touch-action: none;
+	user-select: none;
+}
+.pill:hover,
+.pill[data-selected="true"],
+.pill:focus-visible {
+	background: #206e63;
+	border-color: #91ffe7;
+	z-index: 1;
+}
+.pill [data-edge] {
+	position: absolute;
+	top: 0;
+	bottom: 0;
+	width: min(7px, 28%);
+	cursor: ew-resize;
+}
+.pill [data-edge="start"] {
+	left: 0;
+}
+.pill [data-edge="end"] {
+	right: 0;
+}
+.pill [data-edge]:hover {
+	background: #ffffff55;
+}
+.readout {
+	position: absolute;
+	bottom: 100%;
+	z-index: 8;
+	pointer-events: none;
+	white-space: nowrap;
+	background: #102b29;
+	color: white;
+	padding: 4px 8px;
+	border-radius: 5px;
+	font: 12px monospace;
+}

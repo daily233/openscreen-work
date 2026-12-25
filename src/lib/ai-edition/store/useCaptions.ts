@@ -10,12 +10,21 @@ import {
 	type CaptionSettings,
 	type CaptionSettingsPatch,
 	type CaptionTranslations,
-	deriveCaptionCues,
+	deleteCaptionItem,
+	type EditableCaptionItem,
 	getCaptionSettings,
 	getCaptionTranslations,
+	insertCaptionItem,
+	mergeCaptionItems,
+	moveOrResizeCaptionItem,
 	patchCaptionSettings,
 	putCaptionTranslation,
 	removeCaptionTranslation,
+	renderCaptionItems,
+	resolveEditableCaptionItems,
+	splitCaptionItem,
+	updateCaptionItemText,
+	withStoredCaptionTrack,
 } from "../captions";
 import { resolveCaptionLane } from "../captions/settings";
 import { resolveAspectRatioValue } from "../document/outputFormat";
@@ -25,6 +34,16 @@ import { useProjectStore } from "./projectStore";
 import { useEditorSettings } from "./useEditorSettings";
 
 export interface UseCaptionsResult {
+	editableItems: EditableCaptionItem[];
+	isManualTrack: boolean;
+	updateCaptionText: (id: string, text: string) => void;
+	deleteCaption: (id: string) => void;
+	splitCaption: (id: string, index: number, draft?: string) => void;
+	mergeCaptionWithPrev: (id: string) => void;
+	updateCaptionTiming: (id: string, start: number, end: number) => void;
+	addCaptionAt: (atMs: number, text?: string) => string | null;
+	resetCaptionTrack: () => void;
+
 	settings: CaptionSettings;
 	translations: CaptionTranslations;
 	/** Every cue for the current document, in timeline ms. `[]` when hidden. */
@@ -70,9 +89,13 @@ export function useCaptions(): UseCaptionsResult {
 		[document, aspectValue],
 	);
 	const translations = useMemo(() => getCaptionTranslations(document), [document]);
-	const cues = useMemo(
-		() => deriveCaptionCues(document, settings, translations),
+	const { items: editableItems, isManual: isManualTrack } = useMemo(
+		() => resolveEditableCaptionItems(document, settings, translations),
 		[document, settings, translations],
+	);
+	const cues = useMemo(
+		() => renderCaptionItems(editableItems, settings),
+		[editableItems, settings],
 	);
 
 	// Asked of the lane the captions actually come from: a voiceover-only project has a
@@ -169,7 +192,74 @@ export function useCaptions(): UseCaptionsResult {
 		[setDocument, saveDocument, aspectValue],
 	);
 
+	const editTrack = useCallback(
+		(change: (items: EditableCaptionItem[], maxMs: number) => EditableCaptionItem[] | null) => {
+			const state = useProjectStore.getState();
+			const doc = state.document;
+			if (!doc) return;
+			const config = getCaptionSettings(doc);
+			const { items } = resolveEditableCaptionItems(doc, config, getCaptionTranslations(doc));
+			const maxMs = Math.round(
+				doc.timeline.clips.reduce((end, clip) => Math.max(end, clip.timelineEndSec), 1) * 1000,
+			);
+			const result = change(items, maxMs);
+			if (result === items) return;
+			const next = withStoredCaptionTrack(
+				doc,
+				result && { lane: resolveCaptionLane(doc, config), items: result },
+			);
+			if (next === doc) return;
+			if (!result?.some((i) => i.id === state.selectedCaptionId)) state.setSelectedCaptionId(null);
+			setDocument(next, { history: false });
+			void saveDocument(next, { history: true, historyBase: doc });
+		},
+		[setDocument, saveDocument],
+	);
+	const resetCaptionTrack = useCallback(() => editTrack(() => null), [editTrack]);
+	const deleteCaption = useCallback(
+		(id: string) => editTrack((items) => deleteCaptionItem(items, id)),
+		[editTrack],
+	);
 	return {
+		editableItems,
+		isManualTrack,
+		deleteCaption,
+		resetCaptionTrack,
+		updateCaptionText: (id, text) => editTrack((items) => updateCaptionItemText(items, id, text)),
+		splitCaption: (id, index, draft) =>
+			editTrack((items) =>
+				splitCaptionItem(
+					draft === undefined ? items : updateCaptionItemText(items, id, draft),
+					id,
+					index,
+				),
+			),
+		mergeCaptionWithPrev: (id) =>
+			editTrack((items) => {
+				const prev = items[items.findIndex((i) => i.id === id) - 1];
+				return prev ? mergeCaptionItems(items, prev.id, id) : items;
+			}),
+		updateCaptionTiming: (id, start, end) =>
+			editTrack((items, max) => {
+				const old = items.find((i) => i.id === id);
+				if (!old) return items;
+				const first = old.endMs === end ? "start" : "end";
+				const changed = moveOrResizeCaptionItem(items, id, first, start, end, max);
+				return old.endMs !== end && old.startMs !== start
+					? moveOrResizeCaptionItem(changed, id, "start", start, end, max)
+					: changed;
+			}),
+		addCaptionAt: (atMs, text = "New caption") => {
+			let id: string | null = null;
+			editTrack((items, max) => {
+				const result = insertCaptionItem(items, atMs, 2000, text, max);
+				const old = new Set(items.map((i) => i.id));
+				id = result.find((i) => !old.has(i.id))?.id ?? null;
+				return result;
+			});
+			if (id) useProjectStore.getState().requestCaptionFocus(id);
+			return id;
+		},
 		settings,
 		translations,
 		cues,

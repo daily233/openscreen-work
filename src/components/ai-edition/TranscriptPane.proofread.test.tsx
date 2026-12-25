@@ -4,7 +4,10 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 
 import { afterEach, expect, it, vi } from "vitest";
 import { I18nProvider } from "@/contexts/I18nContext";
+import { getStoredCaptionTrack } from "@/lib/ai-edition/captions";
 import type { AxcutAsset, AxcutClip, AxcutTranscript } from "@/lib/ai-edition/schema";
+import { createEmptyDocument } from "@/lib/ai-edition/schema";
+import { useProjectStore } from "@/lib/ai-edition/store/projectStore";
 import { resetTranscriptProofreadStore } from "@/lib/ai-edition/store/transcriptProofreadStore";
 import type {
 	AiEditionTranscriptProofreadProgress,
@@ -45,7 +48,7 @@ const CLIPS: AxcutClip[] = [
 	},
 ];
 
-function mount(firstWord = "简") {
+function mount(firstWord = "简", seed = false) {
 	const onSeek = vi.fn(),
 		onCorrectWords = vi.fn(),
 		onRevertAll = vi.fn();
@@ -72,6 +75,18 @@ function mount(firstWord = "简") {
 	};
 	transcript.words[0].originalText = "剪";
 	transcript.words[0].source = "user";
+	if (seed) {
+		const doc = createEmptyDocument({ title: "Test", projectId: "p1" });
+		useProjectStore.setState({
+			document: {
+				...doc,
+				assets: [ASSET],
+				timeline: { ...doc.timeline, clips: CLIPS },
+				transcripts: [transcript],
+			},
+		});
+		vi.spyOn(useProjectStore.getState(), "saveDocument").mockResolvedValue(true);
+	}
 	render(
 		<I18nProvider>
 			<TranscriptPane
@@ -100,6 +115,8 @@ function mount(firstWord = "简") {
 }
 afterEach(() => {
 	cleanup();
+	vi.restoreAllMocks();
+	useProjectStore.getState().clear();
 	resetTranscriptProofreadStore();
 	vi.clearAllMocks();
 	vi.unstubAllGlobals();
@@ -282,4 +299,49 @@ it("reviews current text, seeks and applies checked edits as one gesture", async
 	expect(onCorrectWords).toHaveBeenCalledTimes(1);
 	expect(onCorrectWords.mock.calls[0][0]).toHaveLength(4);
 	expect(screen.queryByText("AI suggestions")).toBeNull();
+});
+
+it("edits the projected cards, splits, merges, adjusts timing and resets", () => {
+	mount("简", true);
+	const click = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
+	const track = () => getStoredCaptionTrack(useProjectStore.getState().document)?.items;
+	click("Proofread sentences");
+	const box = screen.getByDisplayValue("简易简易") as HTMLTextAreaElement;
+	fireEvent.change(box, { target: { value: "今天天晴" } });
+	fireEvent.blur(box);
+	expect(track()?.[0].text).toBe("今天天晴");
+	box.setSelectionRange(1, 1);
+	fireEvent.keyDown(box, { key: "Enter" });
+	expect(track()?.[0].endMs).toBe(13000);
+	expect(track()?.[1].text).toBe("天天晴");
+	click("Merge with previous");
+	click("Adjust timing");
+	const start = screen.getByLabelText("Start (s)");
+	fireEvent.change(start, { target: { value: "12.4" } });
+	fireEvent.blur(start);
+	expect(track()?.[0].startMs).toBe(12400);
+	click("Delete caption");
+	expect(track()).toHaveLength(0);
+	click("Add caption");
+	const added = screen.getByDisplayValue("New caption");
+	expect(added).toHaveFocus();
+	fireEvent.change(added, { target: { value: " " } });
+	expect(track()).toHaveLength(0);
+	click("Add caption");
+	fireEvent.keyDown(screen.getByDisplayValue("New caption"), {
+		key: "Backspace",
+		target: { value: "" },
+	});
+	expect(track()).toHaveLength(0);
+	click("Reset auto-layout");
+	expect(screen.getByDisplayValue("简易简易")).toBeInTheDocument();
+});
+
+it("blanks every source token when deleting a fallback sentence", () => {
+	const { onCorrectWords } = mount();
+	fireEvent.click(screen.getByRole("button", { name: "Proofread sentences" }));
+	fireEvent.click(screen.getByRole("button", { name: "Delete caption" }));
+	expect(onCorrectWords).toHaveBeenCalledWith(
+		["0", "1", "2", "3"].map((wordId) => ({ wordId, assetId: "asset_1", text: "" })),
+	);
 });

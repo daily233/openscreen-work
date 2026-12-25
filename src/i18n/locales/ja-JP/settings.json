@@ -192,7 +192,6 @@
 		"aiClean": "明らかな誤字は見つかりませんでした",
 		"aiApplied": "{{count}} 件の修正を適用しました",
 		"aiError": "AI 校正に失敗しました",
-
 		"laneRecording": "録画",
 		"noTranscript": "文字起こしがまだありません",
 		"title": "文字起こし",
@@ -222,7 +221,16 @@
 		"noClipTranscript": "このクリップには文字起こしがありません。アセットカードを開いて再生成してください。",
 		"editingHintDev": "ダブルクリックで単語を修正、Backspace で映像からカット、2つの単語の間に入力して新しい単語を追加。",
 		"noAudio": "このメディアには音声トラックがありません",
-		"blankedWord": "空欄"
+		"blankedWord": "空欄",
+		"splitCaption": "字幕を分割",
+		"mergeCaption": "前の字幕と結合",
+		"deleteCaption": "字幕を削除",
+		"adjustTiming": "タイミングを調整",
+		"startTime": "開始（秒）",
+		"endTime": "終了（秒）",
+		"addCaption": "字幕を追加",
+		"newCaptionDefault": "新しい字幕",
+		"emptyCaptions": "字幕がありません。＋で追加できます。"
 	},
 	"exportFormat": {
 		"mp4": "MP4",
@@ -274,7 +282,13 @@
 			"minimal": "ミニマル",
 			"light": "ライト"
 		},
-		"customize": "カスタマイズ"
+		"customize": "カスタマイズ",
+		"maxChars": "1行の最大文字数",
+		"charsSuffix": "文字",
+		"splitByPunctuation": "句読点で分割",
+		"stripPunctuation": "句読点を非表示",
+		"manualTrackHint": "手動編集した字幕の改行は固定されます。",
+		"resetAutoLayout": "自動レイアウトに戻す"
 	},
 	"panes": {
 		"help": "ヘルプ"

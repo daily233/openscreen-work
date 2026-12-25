@@ -131,5 +131,11 @@
 		"vertical-stack": "上下に並べる",
 		"camera-only": "カメラのみ",
 		"no-webcam": "画面のみ"
+	},
+	"captions": {
+		"laneTitle": "字幕",
+		"resizeStart": "字幕の開始位置を調整",
+		"resizeEnd": "字幕の終了位置を調整",
+		"doubleClickHint": "ダブルクリックで編集"
 	}
 }
