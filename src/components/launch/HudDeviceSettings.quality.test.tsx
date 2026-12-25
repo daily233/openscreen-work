@@ -214,3 +214,29 @@ it("keeps the update flow inline and displays progress from the updater", () => 
 		vi.unstubAllGlobals();
 	}
 });
+
+it("selects microphone and camera devices by ID", () => {
+	const onSelectMic = vi.fn();
+	const onSelectCamera = vi.fn();
+	const devices = ["a", "b"].map((deviceId) => ({ deviceId, label: deviceId, groupId: "group" }));
+	renderPanel({
+		micDevices: devices,
+		cameraDevices: devices,
+		activeCameraId: undefined,
+		onSelectMic,
+		onSelectCamera,
+	});
+	for (const name of [labels.microphone, labels.camera]) {
+		const select = screen.getByRole("combobox", { name });
+		expect(select).toBeInstanceOf(HTMLSelectElement);
+		expect((select as HTMLSelectElement).value).toBe("a");
+		fireEvent.change(select, { target: { value: "b" } });
+	}
+	expect(onSelectMic).toHaveBeenCalledWith(devices[1]);
+	expect(onSelectCamera).toHaveBeenCalledWith(devices[1]);
+});
+it("shows Settings without a screenshot shortcut hint", () => {
+	renderPanel();
+	expect(screen.getByRole("button", { name: "Settings" })).toBeTruthy();
+	expect(screen.queryByText("F1 / F3")).toBeNull();
+});

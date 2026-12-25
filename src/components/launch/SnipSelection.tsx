@@ -668,6 +668,26 @@ export function SnipSelection({
 				}
 				return;
 			}
+			if (
+				pin &&
+				!crop &&
+				!(
+					e.target instanceof HTMLElement &&
+					(e.target.isContentEditable ||
+						e.target.closest("input,textarea,select,[contenteditable=true]"))
+				)
+			) {
+				if (matchesPinKeyGesture(e, gestures.reset)) {
+					e.preventDefault();
+					void window.electronAPI.snip({ action: "reset" });
+					return;
+				}
+				if (matchesPinKeyGesture(e, gestures.close)) {
+					e.preventDefault();
+					cancel();
+					return;
+				}
+			}
 			const sizeTool = ink.selectedFontSize === undefined ? tool : "text";
 			const size =
 				translating || cropping
@@ -693,26 +713,6 @@ export function SnipSelection({
 				e.stopImmediatePropagation();
 				close();
 				return;
-			}
-			if (
-				pin &&
-				!crop &&
-				!(
-					e.target instanceof HTMLElement &&
-					(e.target.isContentEditable ||
-						e.target.closest("input,textarea,select,[contenteditable=true]"))
-				)
-			) {
-				if (matchesPinKeyGesture(e, gestures.reset)) {
-					e.preventDefault();
-					void window.electronAPI.snip({ action: "reset" });
-					return;
-				}
-				if (matchesPinKeyGesture(e, gestures.close)) {
-					e.preventDefault();
-					cancel();
-					return;
-				}
 			}
 			if (!pin && (e.key.toLowerCase() === "p" || (e.ctrlKey && e.key.toLowerCase() === "t"))) {
 				e.preventDefault();
@@ -983,6 +983,8 @@ export function SnipSelection({
 									tint="purple"
 									click={() => void run("translate")}
 								/>
+								<i className="mx-1 h-[22px] w-px shrink-0 snip-divider" />
+								<IconButton icon={X} tint="rose" label="关闭" click={back} />
 							</>
 						) : (
 							translation && (
@@ -1004,20 +1006,6 @@ export function SnipSelection({
 										click={() => setComparison(!comparison)}
 									/>
 									<IconButton
-										icon={Copy}
-										tint="blue"
-										label="复制译文"
-										disabled={!translation.result}
-										click={copyTranslation}
-									/>
-									<IconButton
-										icon={ImageIcon}
-										tint="purple"
-										label="复制翻译截图"
-										disabled={!ready}
-										click={() => void exportTranslationImage("copy")}
-									/>
-									<IconButton
 										icon={Download}
 										tint="green"
 										label="保存翻译截图"
@@ -1033,11 +1021,17 @@ export function SnipSelection({
 											click={() => void exportTranslationImage("pin")}
 										/>
 									)}
+									<i className="mx-1 h-[22px] w-px shrink-0 snip-divider" />
+									<IconButton
+										primary
+										icon={ImageIcon}
+										label="复制翻译截图"
+										disabled={!ready}
+										click={() => void exportTranslationImage("copy")}
+									/>
 								</>
 							)
 						)}
-						<i className="mx-1 h-[22px] w-px shrink-0 snip-divider" />
-						<IconButton icon={X} tint="rose" label="关闭" click={back} />
 					</div>
 				)}
 				{!pin && showTools && !reading && (

@@ -14,7 +14,6 @@ import {
 	Captions as CaptionsIcon,
 	Clock,
 	FileText,
-	HelpCircle,
 	ImagePlus,
 	Laptop,
 	Loader2,
@@ -186,20 +185,14 @@ interface PaneProps {
 	onFind?: () => void;
 	title: string;
 	icon: ReactNode;
-	// P3.3 — contextual help shown in a popover when the ? button is clicked.
-	helpText: string;
-	// A control that belongs to the pane as a whole rather than to any one of its
-	// rows, sitting left of the Help button.
+	helpText?: string;
 	actions?: ReactNode;
 	onClose?: () => void;
 	children: ReactNode;
 }
 
-function Pane({ onFind, title, icon, helpText, actions, onClose, children }: PaneProps) {
-	const ts = useScopedT("settings");
+function Pane({ onFind, title, icon, actions, onClose, children }: PaneProps) {
 	const tc = useScopedT("common");
-	const helpLabel = ts("panes.help");
-	const [helpOpen, setHelpOpen] = useState(false);
 	// Its own provider, like `Toggle`: a pane renders without the app's root one in the tests,
 	// and every icon-only control inside it has a tooltip.
 	return (
@@ -246,17 +239,6 @@ function Pane({ onFind, title, icon, helpText, actions, onClose, children }: Pan
 						}}
 					>
 						{actions}
-						<Tooltip content={helpLabel}>
-							<button
-								type="button"
-								className={styles.iconBtn}
-								aria-label={helpLabel}
-								aria-expanded={helpOpen}
-								onClick={() => setHelpOpen((v) => !v)}
-							>
-								<HelpCircle size={16} />
-							</button>
-						</Tooltip>
 						{onClose ? (
 							<Tooltip content={tc("actions.close")}>
 								<button
@@ -270,28 +252,6 @@ function Pane({ onFind, title, icon, helpText, actions, onClose, children }: Pan
 							</Tooltip>
 						) : null}
 					</span>
-					{helpOpen ? (
-						<div
-							role="note"
-							style={{
-								position: "absolute",
-								top: "calc(100% + 4px)",
-								right: 8,
-								zIndex: 60,
-								maxWidth: 240,
-								padding: "10px 12px",
-								background: "var(--surface)",
-								border: "1px solid var(--border)",
-								borderRadius: "var(--r-md)",
-								boxShadow: "var(--elev-pop)",
-								color: "var(--fg-2)",
-								font: "400 12px/1.5 var(--font-body)",
-							}}
-							onClick={() => setHelpOpen(false)}
-						>
-							{helpText}
-						</div>
-					) : null}
 				</header>
 				<div className={styles.paneBody}>{children}</div>
 			</div>

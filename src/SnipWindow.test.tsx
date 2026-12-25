@@ -12,6 +12,7 @@ it("saves Google as the translation engine", async () => {
 	const snip = vi.fn().mockResolvedValue({ state: { mode: "settings", config: defaults } });
 	vi.stubGlobal("electronAPI", { snip });
 	render(<SnipWindow />);
+	fireEvent.click(await screen.findByRole("tab", { name: "翻译设置" }));
 	fireEvent.change(await screen.findByLabelText("翻译引擎"), { target: { value: "google" } });
 	fireEvent.click(screen.getByRole("button", { name: "保存设置" }));
 	expect(snip).toHaveBeenCalledWith({
@@ -87,6 +88,7 @@ it("discovers models, refreshes, and keeps manual input after provider failure",
 		.mockRejectedValueOnce(Error("404"));
 	vi.stubGlobal("electronAPI", { snip });
 	render(<SnipWindow />);
+	fireEvent.click(await screen.findByRole("tab", { name: "翻译设置" }));
 	fireEvent.change(await screen.findByLabelText("API Key"), {
 		target: { value: "  Bearer sample-key  " },
 	});
@@ -209,11 +211,14 @@ it("selects OCR text in place and keeps its boxes when translating", async () =>
 	fireEvent.click(screen.getByLabelText("仅显示译文 · 切换原文对比"));
 	expect(screen.getByText("hello world")).toBeTruthy();
 	expect(screen.getByText("你好世界")).toBeTruthy();
-	fireEvent.click(screen.getByLabelText("复制译文"));
-	expect(copyToClipboard).toHaveBeenCalledWith("你好世界");
+	expect(screen.queryByLabelText("复制译文")).toBeNull();
+	expect(screen.queryByLabelText("关闭")).toBeNull();
+	const primary = screen.getByLabelText("复制翻译截图");
+	expect(primary.getAttribute("data-primary")).toBe("true");
+	expect(screen.getByRole("toolbar", { name: "文字操作" }).lastElementChild).toBe(primary);
 	fireEvent.click(screen.getByLabelText("原文对比 · 切换仅显示译文"));
 	expect(screen.queryByText("hello world")).toBeNull();
-	fireEvent.click(screen.getByLabelText("关闭"));
+	fireEvent.keyDown(window, { key: "Escape" });
 	expect(screen.queryByText("你好世界")).toBeNull();
 });
 
@@ -224,6 +229,7 @@ it("reveals each credential independently and masks it again without changing it
 		}),
 	});
 	render(<SnipWindow />);
+	fireEvent.click(await screen.findByRole("tab", { name: "翻译设置" }));
 	const key = (await screen.findByLabelText("API Key")) as HTMLInputElement;
 	const token = screen.getByLabelText("GitHub Token") as HTMLInputElement;
 	expect([key.type, token.type]).toEqual(["password", "password"]);
@@ -235,4 +241,38 @@ it("reveals each credential independently and masks it again without changing it
 	fireEvent.click(screen.getByLabelText("隐藏 GitHub Token"));
 	expect(token.type).toBe("password");
 	expect([key.value, token.value]).toEqual(["secret", "private"]);
+});
+
+it("records mouse and keyboard gestures alongside global shortcuts", async () => {
+	const snip = vi.fn().mockResolvedValue({ state: { mode: "settings", config: defaults } });
+	vi.stubGlobal("electronAPI", { snip });
+	render(<SnipWindow />);
+	await screen.findByRole("tab", { name: "快捷键", selected: true });
+	expect(screen.getByLabelText("截屏快捷键")).toBeTruthy();
+	expect(screen.queryByLabelText("翻译引擎")).toBeNull();
+	const opacity = screen.getByLabelText("调整透明度");
+	const close = screen.getByLabelText("关闭贴图");
+	const reset = screen.getByLabelText("重置贴图");
+	fireEvent.wheel(opacity, { ctrlKey: true, shiftKey: true, deltaY: 1 });
+	fireEvent.doubleClick(close, { ctrlKey: true, altKey: true });
+	expect(screen.getByDisplayValue("Ctrl + Alt + 双击左键")).toBe(close);
+	fireEvent.mouseDown(close, { button: 1, altKey: true });
+	fireEvent.keyDown(reset, { key: "Delete" });
+	expect(screen.getByDisplayValue("禁用")).toBe(reset);
+	fireEvent.keyDown(reset, { key: "q", altKey: true });
+	fireEvent.click(screen.getByRole("button", { name: "保存设置" }));
+	expect(snip).toHaveBeenCalledWith({
+		action: "configure",
+		config: {
+			...defaults,
+			pinOpacityGesture: "ctrl+shift+wheel",
+			pinCloseGesture: "alt+middle",
+			pinResetGesture: "alt+q",
+		},
+	});
+	reset.focus();
+	fireEvent.keyDown(reset, { key: "Escape" });
+	expect(snip).not.toHaveBeenCalledWith({ action: "close" });
+	fireEvent.keyDown(window, { key: "Escape" });
+	expect(snip).toHaveBeenCalledWith({ action: "close" });
 });

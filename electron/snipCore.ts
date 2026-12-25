@@ -1,14 +1,7 @@
 export const releaseRepo = "daily233/openscreen-work";
 export const rollingRelease = "https://github.com/" + releaseRepo + "/releases/latest";
-export type PinOpacityGesture = "ctrl+wheel" | "alt+wheel" | "shift+wheel" | "none";
-export type PinMouseKeyGesture =
-	| "dblclick"
-	| "middle"
-	| "ctrl+dblclick"
-	| "shift+dblclick"
-	| "ctrl+w"
-	| "ctrl+0"
-	| "none";
+export type PinOpacityGesture = string;
+export type PinMouseKeyGesture = string;
 export const defaults = {
 	shortcut: "F1",
 	pinShortcut: "F3",

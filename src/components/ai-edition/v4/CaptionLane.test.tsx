@@ -20,11 +20,14 @@ afterEach(() => {
 	useProjectStore.setState({ saveDocument: originalSaveDocument });
 });
 
-function mount() {
+function mount(withNeighbor = false) {
 	vi.stubGlobal("PointerEvent", MouseEvent);
 	const base = withStoredCaptionTrack(createEmptyDocument({ title: "T", projectId: "p" }), {
 		lane: "recording",
-		items: [{ id: "a", startMs: 1000, endMs: 3000, text: "你好" }],
+		items: [
+			{ id: "a", startMs: 1000, endMs: 3000, text: "你好" },
+			...(withNeighbor ? [{ id: "b", startMs: 3100, endMs: 4500, text: "再见" }] : []),
+		],
 	});
 	const save = vi.fn().mockResolvedValue(true);
 	useProjectStore.setState({ document: base, saveDocument: save });
@@ -80,8 +83,8 @@ it.each([
 	expect(save).toHaveBeenCalledWith(doc, { history: true, historyBase: base });
 });
 
-it("restores the pre-drag document on Escape without saving", () => {
-	const { base, pill, save } = mount();
+it("trims the next pill during a drag and restores both on Escape without saving", () => {
+	const { base, pill, save } = mount(true);
 	let callback: FrameRequestCallback = vi.fn();
 	vi.stubGlobal("requestAnimationFrame", (fn: FrameRequestCallback) => {
 		callback = fn;
@@ -90,7 +93,10 @@ it("restores the pre-drag document on Escape without saving", () => {
 	fireEvent.pointerDown(pill, { clientX: 100 });
 	fireEvent.pointerMove(window, { clientX: 130 });
 	act(() => callback(0));
-	expect(useProjectStore.getState().document).not.toBe(base);
+	expect(getStoredCaptionTrack(useProjectStore.getState().document)?.items).toMatchObject([
+		{ id: "a", startMs: 1300, endMs: 3300 },
+		{ id: "b", startMs: 3300, endMs: 4500 },
+	]);
 	fireEvent.keyDown(window, { key: "Escape" });
 	expect(useProjectStore.getState().document).toBe(base);
 	expect(save).not.toHaveBeenCalled();

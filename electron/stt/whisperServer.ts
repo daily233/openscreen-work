@@ -97,7 +97,7 @@ interface WhisperJsonWord {
 	start?: number;
 	end?: number;
 	/** End of the word's first token: always inside the word (see snapWordBoundaries.ts). */
-	anchor?: number;
+	anchor?: number | string;
 	probability?: number;
 }
 
@@ -642,22 +642,30 @@ export class WhisperServerManager {
 			}));
 			const detectedLanguage = json.detected_language ?? json.language ?? "auto";
 			let words = raw
-				.flatMap((seg) =>
-					(seg.words ?? []).map((w) => {
-						const word = (w.word ?? "").trim();
-						const startSec = this.toSec(w.start, 0);
-						const endSec = this.toSec(w.end, startSec + 0.05);
-						const anchorSec = this.toSec(w.anchor, startSec);
-						const confidence = typeof w.probability === "number" ? w.probability : undefined;
+				.flatMap((seg) => {
+					const segStart = this.toSec(seg.start, 0);
+					const segEnd = Math.max(segStart + 0.05, this.toSec(seg.end, segStart + 0.5));
+					return (seg.words ?? []).map((w, idx) => {
+						const rawStart = this.toSec(w.start, segStart);
+						const rawEnd = this.toSec(w.end, Math.max(rawStart + 0.05, segEnd));
+						const parsedAnchor = this.toSec(w.anchor, Number.NaN);
+						const hasAnchor = Number.isFinite(parsedAnchor) && parsedAnchor >= 0;
+						const anchorSec = hasAnchor ? parsedAnchor : rawStart;
+						// The helper carries the previous token end across segment boundaries.
+						let startSec = rawStart;
+						if (rawStart < segStart)
+							startSec = Math.max(rawStart, Math.min(segStart, hasAnchor ? anchorSec : segStart));
+						if (idx === 0 && hasAnchor && anchorSec - startSec > 0.8)
+							startSec = Math.max(startSec, anchorSec - 0.45);
 						return {
-							word,
+							word: (w.word ?? "").trim(),
 							startSec,
-							endSec: Math.max(startSec + 0.02, endSec),
-							anchorSec,
-							confidence,
+							endSec: Math.max(startSec + 0.02, rawEnd),
+							anchorSec: Math.max(startSec, anchorSec),
+							confidence: typeof w.probability === "number" ? w.probability : undefined,
 						};
-					}),
-				)
+					});
+				})
 				.filter((w) => w.word.length > 0);
 			let alignSec = 0;
 			const backend = this.toBackend(json.backend);

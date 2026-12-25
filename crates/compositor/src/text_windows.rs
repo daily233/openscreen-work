@@ -98,6 +98,14 @@ impl TextSpec {
     }
 }
 
+// DirectWrite utilise le nom de famille historique (name ID 1).
+fn dwrite_family(family: &str) -> &str {
+    match family {
+        "Smiley Sans" => "Smiley Sans Oblique",
+        _ => family,
+    }
+}
+
 /// Chaîne UTF-16 terminée par un zéro, pour les API Win32 qui prennent un `PCWSTR`.
 fn wide(s: &str) -> Vec<u16> {
     s.encode_utf16().chain(std::iter::once(0)).collect()
@@ -239,7 +247,7 @@ impl TextRasterizer {
         };
         let rt = self.d2d.CreateDxgiSurfaceRenderTarget(&surface, &props)?;
 
-        let family = wide(&spec.font_family);
+        let family = wide(dwrite_family(&spec.font_family));
         let locale = wide("");
         let format = self.dwrite.CreateTextFormat(
             windows::core::PCWSTR(family.as_ptr()),
@@ -487,21 +495,26 @@ mod tests {
 
             let mut blocks = Vec::new();
             for family in crate::text_fonts::SHIPPED_FAMILIES {
+                let family = dwrite_family(family);
                 let index = family_index(&fonts, family)
                     .unwrap_or_else(|| panic!("{family} absente de la collection embarquée"));
-                // Le réglage Gras prend un VRAI fichier gras, pas une simulation : DirectWrite
-                // épaissit, CoreText et cosmic-text non, et le rendu divergerait.
-                let bold = fonts
-                    .GetFontFamily(index)
-                    .unwrap()
-                    .GetFirstMatchingFont(
-                        DWRITE_FONT_WEIGHT_BOLD,
-                        DWRITE_FONT_STRETCH_NORMAL,
-                        DWRITE_FONT_STYLE_NORMAL,
-                    )
-                    .unwrap();
-                assert_eq!(bold.GetWeight(), DWRITE_FONT_WEIGHT_BOLD, "{family} : pas de gras");
-                assert_eq!(bold.GetSimulations(), DWRITE_FONT_SIMULATIONS_NONE, "{family}");
+                // Seules ces familles fournissent un vrai fichier gras.
+                if matches!(
+                    family,
+                    "Inter" | "Poppins" | "Lora" | "Oswald" | "Caveat" | "IBM Plex Mono"
+                ) {
+                    let bold = fonts
+                        .GetFontFamily(index)
+                        .unwrap()
+                        .GetFirstMatchingFont(
+                            DWRITE_FONT_WEIGHT_BOLD,
+                            DWRITE_FONT_STRETCH_NORMAL,
+                            DWRITE_FONT_STYLE_NORMAL,
+                        )
+                        .unwrap();
+                    assert_eq!(bold.GetWeight(), DWRITE_FONT_WEIGHT_BOLD, "{family} : pas de gras");
+                    assert_eq!(bold.GetSimulations(), DWRITE_FONT_SIMULATIONS_NONE, "{family}");
+                }
                 let (w, h) = laid_out_block(&dwrite, &fonts, family);
                 blocks.push((family, w, h));
             }

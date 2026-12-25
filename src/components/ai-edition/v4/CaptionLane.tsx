@@ -72,8 +72,11 @@ export function CaptionLane({
 		const targets = [
 			currentTimeSec * 1000,
 			...tl.clips.flatMap((c) => [c.timelineStartSec * 1000, c.timelineEndSec * 1000]),
-			editableItems[index - 1]?.endMs ?? 0,
-			editableItems[index + 1]?.startMs ?? total * 1000,
+			0,
+			total * 1000,
+			...editableItems.flatMap((entry) =>
+				entry.id === item.id ? [] : [entry.startMs, entry.endMs],
+			),
 		];
 		let frame = 0;
 		let x = origin;
@@ -117,7 +120,7 @@ export function CaptionLane({
 				next = preview;
 				setDocument(next, { history: false });
 			}
-			setLive(items[index]);
+			setLive(items.find((entry) => entry.id === item.id) ?? null);
 		}
 		function move(event: PointerEvent) {
 			if (event.pointerId !== e.pointerId) return;

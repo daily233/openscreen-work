@@ -73,7 +73,11 @@ it("applies text styles and hides color swatches for mosaic and blur", () => {
 		[{ action: "language", value: "en" }],
 		[{ action: "engine", value: "ai" }],
 	]);
-	fireEvent.click(screen.getByLabelText("复制翻译截图"));
+	expect(screen.queryByLabelText("复制")).toBeNull();
+	const primary = screen.getByLabelText("复制翻译截图");
+	expect(primary.getAttribute("data-primary")).toBe("true");
+	expect(screen.getByRole("toolbar").lastElementChild).toBe(primary);
+	fireEvent.click(primary);
 	fireEvent.click(screen.getByLabelText("保存翻译截图"));
 	expect(run.mock.calls).toEqual([["copy"], ["save"]]);
 	expect(screen.queryByLabelText("贴图翻译结果")).toBeNull();
@@ -111,8 +115,12 @@ it("applies text styles and hides color swatches for mosaic and blur", () => {
 			container.querySelector('.snip-color, .snip-quick-color, .snip-swatch, input[type="color"]'),
 		).toBeNull();
 		if (tool !== "erase") {
-			expect(container.querySelectorAll(".snip-variant")).toHaveLength(2);
-			expect(screen.getByText("高斯模糊")).toBeTruthy();
+			const group = screen.getByRole("group", { name: "切换工具" });
+			expect(group.classList.contains("snip-variant-group")).toBe(true);
+			expect(container.querySelector(".snip-variant")).toBeNull();
+			for (const label of ["马赛克", "高斯模糊"]) {
+				expect(group.querySelector(`button[aria-label="${label}"] svg`)).toBeTruthy();
+			}
 		}
 		expect(screen.getByRole("slider", { name: "粗细" })).toBeTruthy();
 		expect(sizeShortcut(new KeyboardEvent("keydown", { key: "1" }), tool, 4, 20)).toBe(3);

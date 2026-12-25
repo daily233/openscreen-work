@@ -2,7 +2,7 @@
 // The layout preset is a global setting but the camera is per clip, so a project can
 // hold no camera at all (#248). These pin what the pane shows in that case: the
 // controls go dead, the preset reads "No webcam", and — the part that is easy to break —
-// the saved preference is left untouched on disk and the help popover says so.
+// the saved preference is left untouched on disk.
 
 import "@testing-library/jest-dom";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
@@ -111,16 +111,15 @@ describe("LayoutPane camera availability", () => {
 		expect(within(mirrorRow as HTMLElement).getByRole("button")).toBeDisabled();
 	});
 
-	it("tells the user the saved preset was kept rather than thrown away", async () => {
-		const user = userEvent.setup();
+	it("keeps the saved preference without showing help on camera-less projects", () => {
 		renderLayout(seedProject(false));
-
-		await user.click(screen.getByRole("button", { name: "Help" }));
-		expect(screen.getByRole("note")).toHaveTextContent(/saved layout is kept/i);
+		expect(screen.queryByRole("button", { name: "Help" })).not.toBeInTheDocument();
+		expect(screen.getByRole("button", { name: "Picture in picture" })).toBeDisabled();
+		expect(useProjectStore.getState().document?.legacyEditor?.webcamLayoutPreset).toBe(
+			"picture-in-picture",
+		);
 	});
-
-	it("keeps the saved preset active when a timeline clip has a camera", async () => {
-		const user = userEvent.setup();
+	it("keeps the saved preset active when a timeline clip has a camera", () => {
 		renderLayout(seedProject(true));
 
 		const preset = screen.getByRole("button", { name: "Picture in picture" });
@@ -134,9 +133,7 @@ describe("LayoutPane camera availability", () => {
 		// line above just found.
 		expect(screen.getByRole("slider", { name: "Webcam size" })).toBeEnabled();
 
-		// The camera-less hint must not leak into the normal case.
-		await user.click(screen.getByRole("button", { name: "Help" }));
-		expect(screen.getByRole("note")).not.toHaveTextContent(/saved layout is kept/i);
+		expect(screen.queryByRole("button", { name: "Help" })).not.toBeInTheDocument();
 	});
 });
 

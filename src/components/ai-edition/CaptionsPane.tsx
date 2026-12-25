@@ -44,7 +44,7 @@ import {
 } from "@/lib/ai-edition/store/transcriptionStore";
 import { useCaptions } from "@/lib/ai-edition/store/useCaptions";
 import { firstTimelineBusyView } from "@/lib/ai-edition/transcription/status";
-import { TEXT_FONT_FAMILIES } from "@/lib/textFonts";
+import { TEXT_FONT_FAMILIES, TEXT_FONT_LABELS } from "@/lib/textFonts";
 import { nativeBridgeClient } from "@/native";
 import styles from "./NewEditorShell.module.css";
 import { ChoiceRow, SliderCell, Toggle } from "./RightPanes";
@@ -118,7 +118,6 @@ export function CaptionsPane({ onClose }: { onClose?: () => void } = {}) {
 	const {
 		settings,
 		translations,
-		cues,
 		hasDocument,
 		hasTranscript,
 		set,
@@ -222,6 +221,7 @@ export function CaptionsPane({ onClose }: { onClose?: () => void } = {}) {
 		}
 	};
 
+	const styleId = captionStyleOf(settings);
 	const clearLegacyCaptionAnnotations = async () => {
 		const doc = useProjectStore.getState().document;
 		if (!doc) return;
@@ -349,7 +349,7 @@ export function CaptionsPane({ onClose }: { onClose?: () => void } = {}) {
 							</p>
 						) : null}
 					</div>
-				) : (
+				) : busyLabel ? (
 					<p
 						style={{
 							margin: "0 var(--sp-4) 12px",
@@ -357,17 +357,9 @@ export function CaptionsPane({ onClose }: { onClose?: () => void } = {}) {
 							color: "var(--muted)",
 						}}
 					>
-						{/* The cue count is only meaningful while the layer is on — deriving
-						    cues short-circuits when it's off, so a "0 lines" reading there
-						    would say the transcript is empty when it isn't. While a
-						    regeneration is in flight the phase label matters more than the
-						    count of cues about to be replaced. */}
-						{busyLabel ??
-							(settings.enabled
-								? t("captions.derivedFromTranscript", { count: cues.length })
-								: t("captions.hiddenHint"))}
+						{busyLabel}
 					</p>
-				)}
+				) : null}
 
 				{legacyCaptionAnnotations.length > 0 ? (
 					<div
@@ -404,215 +396,117 @@ export function CaptionsPane({ onClose }: { onClose?: () => void } = {}) {
 					</div>
 				) : null}
 
-				{/* ── Style ──────────────────────────────────────────────── */}
-				{/* Named looks first: each sets font, size, colour and plate together, and is a
-				    readable pair by construction. Tuning anything below leaves none selected. */}
-				<div className={styles.sectionLabel}>{t("captions.style")}</div>
-				<div style={{ margin: "0 var(--sp-4) 12px" }}>
-					<ChoiceRow<CaptionStyleId | "custom">
-						label={t("captions.style")}
-						disabled={disabled}
-						columns={2}
-						options={CAPTION_STYLE_IDS.map((id) => ({
-							value: id,
-							label: t(`captions.styles.${id}`),
-						}))}
-						value={captionStyleOf(settings) ?? "custom"}
-						onChange={(id) => {
-							if (id !== "custom") void set(CAPTION_STYLES[id]);
-						}}
-					/>
-				</div>
-
-				{/* ── Language ───────────────────────────────────────────── */}
-				<div className={styles.sectionLabel}>{t("captions.language")}</div>
-				{/* Only once there is a translation to switch to: alone, "Original" would be a
-				    button that changes nothing. */}
-				{languageOptions.length > 0 ? (
-					<div className={`${styles.field} ${styles.fieldStack}`}>
-						<span className={styles.fieldLabel}>{t("captions.displayLanguage")}</span>
-						<ChoiceRow<string>
-							label={t("captions.displayLanguage")}
-							columns={2}
-							options={[
-								{ value: "", label: t("captions.original") },
-								...languageOptions.map((entry) => ({
-									value: entry.language,
-									label: entry.label,
-								})),
-							]}
-							value={settings.language ?? ""}
-							disabled={disabled}
-							onChange={(language) => void set({ language: language || null })}
-						/>
-					</div>
-				) : null}
-
-				<div
-					style={{
-						margin: "0 var(--sp-4) 12px",
-						display: "flex",
-						alignItems: "center",
-						gap: 8,
-					}}
-				>
+				<div className={`${styles.field} ${styles.fieldStack}`}>
+					<span className={styles.fieldLabel}>{t("captions.style")}</span>
 					<select
-						value={target}
-						disabled={disabled || translating}
-						onChange={(e) => setTarget(e.target.value)}
-						style={{ ...selectStyle, flex: 1, minWidth: 0 }}
+						aria-label={t("captions.style")}
+						style={{ ...selectStyle, width: "100%" }}
+						disabled={disabled}
+						value={styleId ?? "custom"}
+						onChange={(event) => {
+							const id = CAPTION_STYLE_IDS.find((id) => id === event.target.value);
+							if (id) void set(CAPTION_STYLES[id]);
+						}}
 					>
-						{TRANSLATION_LANGUAGES.map((language) => (
-							<option key={language.code} value={language.code}>
-								{language.label}
+						{styleId === null && (
+							<option value="custom" disabled>
+								{t("captions.customize")}
+							</option>
+						)}
+						{CAPTION_STYLE_IDS.map((id) => (
+							<option key={id} value={id}>
+								{t(`captions.styles.${id}`)}
 							</option>
 						))}
 					</select>
-					<button
-						type="button"
-						className={`${styles.btn} ${styles.btnSecondary}`}
-						style={{ flexShrink: 0 }}
-						disabled={disabled || translating || !hasTranscript}
-						onClick={() => void handleTranslate()}
-						title={t("captions.translateHint")}
-					>
-						{translating ? <Loader2 size={13} className="animate-spin" /> : <Languages size={13} />}
-						{translating ? t("captions.translating") : t("captions.translate")}
-					</button>
 				</div>
-				{settings.language ? (
-					<button
-						type="button"
-						className={`${styles.btn} ${styles.btnSecondary}`}
-						style={{ margin: "0 var(--sp-4) 12px" }}
+				<div className={`${styles.field} ${styles.fieldStack}`}>
+					<span className={styles.fieldLabel}>{t("captions.font")}</span>
+					<select
+						aria-label={t("captions.font")}
+						style={{ ...selectStyle, width: "100%" }}
 						disabled={disabled}
-						onClick={() => void deleteTranslation(settings.language as string)}
+						value={settings.fontFamily}
+						onChange={(event) => void set({ fontFamily: event.target.value })}
 					>
-						<Trash2 size={13} />
-						{t("captions.deleteTranslation")}
-					</button>
-				) : null}
-				{translateError ? (
-					<p
-						style={{
-							margin: "0 var(--sp-4) 12px",
-							font: "400 11.5px/1.5 var(--font-body)",
-							color: "var(--danger)",
-						}}
-					>
-						{translateError}
-					</p>
-				) : null}
-				<p
-					style={{
-						margin: "0 var(--sp-4) 14px",
-						font: "400 11px/1.5 var(--font-body)",
-						color: "var(--muted)",
-					}}
-				>
-					{t("captions.translationIsNonDestructive")}
-				</p>
+						{TEXT_FONT_FAMILIES.map((font) => (
+							<option key={font} value={font} style={{ fontFamily: font }}>
+								{TEXT_FONT_LABELS[font]}
+							</option>
+						))}
+					</select>
+				</div>
+				<div className={styles.paneRow}>
+					<span className={styles.label}>{t("captions.bold")}</span>
+					<Toggle
+						checked={settings.fontWeight === "bold"}
+						disabled={disabled}
+						onChange={(next) => void set({ fontWeight: next ? "bold" : "normal" })}
+					/>
+				</div>
+				<div className={styles.sliderGrid}>
+					<SliderCell
+						label={t("captions.fontSize")}
+						value={settings.fontSize}
+						min={CAPTION_FONT_SIZE_MIN}
+						max={CAPTION_FONT_SIZE_MAX}
+						defaultValue={DEFAULT_CAPTION_SETTINGS.fontSize}
+						suffix="px"
+						disabled={disabled}
+						onChange={(v) => setLive({ fontSize: v })}
+						onCommit={() => void commit()}
+					/>
+				</div>
+				<div className={styles.paneRow}>
+					<span className={styles.label}>{t("captions.textColor")}</span>
+					<TextColorField
+						label={t("captions.textColor")}
+						value={settings.color}
+						plate={settings.backgroundEnabled ? settings.backgroundColor : "transparent"}
+						disabled={disabled}
+						onChange={(color) => setLive({ color })}
+						onCommit={() => void commit()}
+					/>
+				</div>
 
-				{/* ── Customise ─────────────────────────────────────────── */}
-				{/* The detailed look controls, folded behind the named styles above: still one
-				    click away, never the first thing to read. */}
-				<details>
-					<summary className={styles.sectionLabel} style={{ cursor: "pointer" }}>
-						{t("captions.customize")}
-					</summary>
-					<div className={styles.sectionLabel}>{t("captions.text")}</div>
-					<div className={`${styles.field} ${styles.fieldStack}`}>
-						<span className={styles.fieldLabel}>{t("captions.font")}</span>
-						{/* Only the families the compositor ships: it never reads the machine's
-						    installed fonts, so any other name would draw a fallback. Each button is a
-						    specimen, in the face it picks. */}
-						<ChoiceRow<string>
-							label={t("captions.font")}
-							columns={2}
-							options={TEXT_FONT_FAMILIES.map((font) => ({
-								value: font,
-								label: font,
-								icon: <span style={{ fontFamily: font }}>{font}</span>,
-								// The specimen already spells the name.
-								title: null,
-							}))}
-							value={settings.fontFamily}
-							disabled={disabled}
-							onChange={(fontFamily) => void set({ fontFamily })}
-						/>
-					</div>
-					<div className={styles.paneRow}>
-						<span className={styles.label}>{t("captions.bold")}</span>
-						<Toggle
-							checked={settings.fontWeight === "bold"}
-							disabled={disabled}
-							onChange={(next) => void set({ fontWeight: next ? "bold" : "normal" })}
-						/>
-					</div>
-					<div className={styles.sliderGrid}>
-						<SliderCell
-							label={t("captions.fontSize")}
-							value={settings.fontSize}
-							min={CAPTION_FONT_SIZE_MIN}
-							max={CAPTION_FONT_SIZE_MAX}
-							defaultValue={DEFAULT_CAPTION_SETTINGS.fontSize}
-							suffix="px"
-							disabled={disabled}
-							onChange={(v) => setLive({ fontSize: v })}
-							onCommit={() => void commit()}
-						/>
-					</div>
-					<div className={styles.paneRow}>
-						<span className={styles.label}>{t("captions.textColor")}</span>
-						<TextColorField
-							label={t("captions.textColor")}
-							value={settings.color}
-							plate={settings.backgroundEnabled ? settings.backgroundColor : "transparent"}
-							disabled={disabled}
-							onChange={(color) => setLive({ color })}
-							onCommit={() => void commit()}
-						/>
-					</div>
-
-					{/* ── Background ─────────────────────────────────────────── */}
-					{/* Named plates, like the annotation pane's: the plate choice alone turns it on
+				{/* ── Background ─────────────────────────────────────────── */}
+				{/* Named plates, like the annotation pane's: the plate choice alone turns it on
 				    or off, and choosing one moves text that would vanish on it. An older free
 				    colour stays shown while the project carries it. */}
-					<div className={styles.sectionLabel}>{t("captions.background")}</div>
-					<div style={{ margin: "0 var(--sp-4) 10px" }}>
-						<ChoiceRow<CaptionPlate | "custom">
-							label={t("captions.background")}
+				<div className={styles.sectionLabel}>{t("captions.background")}</div>
+				<div style={{ margin: "0 var(--sp-4) 10px" }}>
+					<ChoiceRow<CaptionPlate | "custom">
+						label={t("captions.background")}
+						disabled={disabled}
+						options={[
+							{ value: "none", label: t("textPlate.none") },
+							{ value: "dark", label: t("textPlate.dark") },
+							{ value: "light", label: t("textPlate.light") },
+							...(plate === "custom"
+								? [{ value: "custom" as const, label: t("textPlate.custom") }]
+								: []),
+						]}
+						value={plate}
+						onChange={(next) => {
+							if (next !== "custom") void set(captionPlatePatch(settings, next));
+						}}
+					/>
+				</div>
+				{settings.backgroundEnabled ? (
+					<div className={styles.sliderGrid}>
+						<SliderCell
+							label={t("captions.backgroundOpacity")}
+							value={Math.round(settings.backgroundOpacity * 100)}
+							min={CAPTION_PLATE_OPACITY_MIN * 100}
+							max={CAPTION_PLATE_OPACITY_MAX * 100}
+							defaultValue={Math.round(DEFAULT_CAPTION_SETTINGS.backgroundOpacity * 100)}
+							suffix="%"
 							disabled={disabled}
-							options={[
-								{ value: "none", label: t("textPlate.none") },
-								{ value: "dark", label: t("textPlate.dark") },
-								{ value: "light", label: t("textPlate.light") },
-								...(plate === "custom"
-									? [{ value: "custom" as const, label: t("textPlate.custom") }]
-									: []),
-							]}
-							value={plate}
-							onChange={(next) => {
-								if (next !== "custom") void set(captionPlatePatch(settings, next));
-							}}
+							onChange={(v) => setLive({ backgroundOpacity: v / 100 })}
+							onCommit={() => void commit()}
 						/>
 					</div>
-					{settings.backgroundEnabled ? (
-						<div className={styles.sliderGrid}>
-							<SliderCell
-								label={t("captions.backgroundOpacity")}
-								value={Math.round(settings.backgroundOpacity * 100)}
-								min={CAPTION_PLATE_OPACITY_MIN * 100}
-								max={CAPTION_PLATE_OPACITY_MAX * 100}
-								defaultValue={Math.round(DEFAULT_CAPTION_SETTINGS.backgroundOpacity * 100)}
-								suffix="%"
-								disabled={disabled}
-								onChange={(v) => setLive({ backgroundOpacity: v / 100 })}
-								onCommit={() => void commit()}
-							/>
-						</div>
-					) : null}
-				</details>
+				) : null}
 
 				{/* ── Placement ──────────────────────────────────────────── */}
 				{/* One control per axis, each naming the edge it measures from. The old pane
@@ -708,13 +602,94 @@ export function CaptionsPane({ onClose }: { onClose?: () => void } = {}) {
 					</div>
 				))}
 				{isManualTrack && (
-					<div className={styles.proofActions}>
-						<span>{t("captions.manualTrackHint")}</span>
-						<button type="button" onClick={resetCaptionTrack}>
-							{t("captions.resetAutoLayout")}
-						</button>
-					</div>
+					<button
+						type="button"
+						className={`${styles.btn} ${styles.btnSecondary}`}
+						style={{ margin: "0 var(--sp-4) 12px" }}
+						onClick={resetCaptionTrack}
+					>
+						{t("captions.resetAutoLayout")}
+					</button>
 				)}
+				{/* ── Language ───────────────────────────────────────────── */}
+				<div className={styles.sectionLabel}>{t("captions.language")}</div>
+				{/* Only once there is a translation to switch to: alone, "Original" would be a
+				    button that changes nothing. */}
+				{languageOptions.length > 0 ? (
+					<div className={`${styles.field} ${styles.fieldStack}`}>
+						<span className={styles.fieldLabel}>{t("captions.displayLanguage")}</span>
+						<ChoiceRow<string>
+							label={t("captions.displayLanguage")}
+							columns={2}
+							options={[
+								{ value: "", label: t("captions.original") },
+								...languageOptions.map((entry) => ({
+									value: entry.language,
+									label: entry.label,
+								})),
+							]}
+							value={settings.language ?? ""}
+							disabled={disabled}
+							onChange={(language) => void set({ language: language || null })}
+						/>
+					</div>
+				) : null}
+
+				<div
+					style={{
+						margin: "0 var(--sp-4) 12px",
+						display: "flex",
+						alignItems: "center",
+						gap: 8,
+					}}
+				>
+					<select
+						value={target}
+						disabled={disabled || translating}
+						onChange={(e) => setTarget(e.target.value)}
+						style={{ ...selectStyle, flex: 1, minWidth: 0 }}
+					>
+						{TRANSLATION_LANGUAGES.map((language) => (
+							<option key={language.code} value={language.code}>
+								{language.label}
+							</option>
+						))}
+					</select>
+					<button
+						type="button"
+						className={`${styles.btn} ${styles.btnSecondary}`}
+						style={{ flexShrink: 0 }}
+						disabled={disabled || translating || !hasTranscript}
+						onClick={() => void handleTranslate()}
+						title={t("captions.translateHint")}
+					>
+						{translating ? <Loader2 size={13} className="animate-spin" /> : <Languages size={13} />}
+						{translating ? t("captions.translating") : t("captions.translate")}
+					</button>
+				</div>
+				{settings.language ? (
+					<button
+						type="button"
+						className={`${styles.btn} ${styles.btnSecondary}`}
+						style={{ margin: "0 var(--sp-4) 12px" }}
+						disabled={disabled}
+						onClick={() => void deleteTranslation(settings.language as string)}
+					>
+						<Trash2 size={13} />
+						{t("captions.deleteTranslation")}
+					</button>
+				) : null}
+				{translateError ? (
+					<p
+						style={{
+							margin: "0 var(--sp-4) 12px",
+							font: "400 11.5px/1.5 var(--font-body)",
+							color: "var(--danger)",
+						}}
+					>
+						{translateError}
+					</p>
+				) : null}
 			</div>
 		</div>
 	);

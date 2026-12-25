@@ -191,7 +191,11 @@ it.each([
 	expect((screen.getByLabelText(label) as HTMLButtonElement).disabled).toBe(true);
 	const result = await screen.findByText("translated");
 	expect((result.closest(".snip-document") as HTMLElement).style.width).toBe("300px");
-	expect(screen.getByLabelText("复制译文")).toBeTruthy();
+	expect(screen.queryByLabelText("复制译文")).toBeNull();
+	expect(screen.queryByLabelText("关闭")).toBeNull();
+	const primary = screen.getByLabelText("复制翻译截图");
+	expect(primary.getAttribute("data-primary")).toBe("true");
+	expect(screen.getByRole("toolbar", { name: "文字操作" }).lastElementChild).toBe(primary);
 	fireEvent.click(screen.getByLabelText(label));
 	expect(snip).toHaveBeenCalledWith({ action, generation: 7, image });
 	await vi.waitFor(() => expect(snip).toHaveBeenCalledWith(close));
@@ -327,4 +331,12 @@ it.each([
 	expect(copy).toHaveBeenLastCalledWith("rgb(56, 189, 248)");
 	fireEvent.keyUp(window, { key: "c" });
 	expect(screen.queryByText("#38BDF8")).toBeNull();
+});
+
+it("leaves translation on Escape", async () => {
+	capture(true);
+	fireEvent.click(screen.getByTitle("翻译"));
+	await screen.findByText("translated");
+	fireEvent.keyDown(window, { key: "Escape" });
+	expect(screen.queryByText("translated")).toBeNull();
 });

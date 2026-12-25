@@ -3,6 +3,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
 	DEFAULT_TEXT_FONT_FAMILY,
+	hasBoldTextFontFile,
 	resolveTextFontFamily,
 	TEXT_FONT_FAMILIES,
 	textFontFile,
@@ -36,7 +37,7 @@ function fontNames(file: string): Map<number, string> {
 }
 
 describe("the text font files", () => {
-	it("ship a regular and a bold file per family, each named inside as the picker names it", () => {
+	it("match the picker family and each available weight", () => {
 		// DirectWrite, CoreText and fontdb all find these files by the family name INSIDE them,
 		// so a file whose name table disagrees with the list draws the fallback face again.
 		for (const family of TEXT_FONT_FAMILIES) {
@@ -44,8 +45,12 @@ describe("the text font files", () => {
 				["normal", "Regular"],
 				["bold", "Bold"],
 			] as const) {
+				if (weight === "bold" && !hasBoldTextFontFile(family)) {
+					expect(textFontFile(family, weight)).toBe(textFontFile(family, "normal"));
+					continue;
+				}
 				const names = fontNames(path.join(PUBLIC_DIR, textFontFile(family, weight)));
-				expect(names.get(1)).toBe(family);
+				expect(names.get(16) ?? names.get(1)).toBe(family);
 				expect(names.get(2)).toBe(style);
 			}
 		}
@@ -57,7 +62,7 @@ describe("the text font files", () => {
 		const offered = TEXT_FONT_FAMILIES.flatMap((family) =>
 			(["normal", "bold"] as const).map((weight) => path.basename(textFontFile(family, weight))),
 		);
-		expect(shipped.sort()).toEqual(offered.sort());
+		expect(shipped.sort()).toEqual([...new Set(offered)].sort());
 		for (const family of TEXT_FONT_FAMILIES) {
 			const licence = fs.readFileSync(
 				path.join(dir, `${family.replace(/ /g, "")}-OFL.txt`),
