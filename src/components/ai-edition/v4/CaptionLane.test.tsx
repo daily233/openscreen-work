@@ -9,20 +9,25 @@ import { CaptionLane } from "./CaptionLane";
 vi.mock("@/contexts/I18nContext", () => ({ useScopedT: () => (key: string) => key }));
 vi.mock("@/native", () => ({ nativeBridgeClient: { aiEdition: {} } }));
 vi.mock("@/native/client", () => ({ nativeBridgeClient: { aiEdition: {} } }));
+
+const originalSaveDocument = useProjectStore.getState().saveDocument;
+
 afterEach(() => {
 	cleanup();
 	vi.restoreAllMocks();
 	vi.unstubAllGlobals();
 	useProjectStore.getState().clear();
+	useProjectStore.setState({ saveDocument: originalSaveDocument });
 });
+
 function mount() {
 	vi.stubGlobal("PointerEvent", MouseEvent);
 	const base = withStoredCaptionTrack(createEmptyDocument({ title: "T", projectId: "p" }), {
 		lane: "recording",
 		items: [{ id: "a", startMs: 1000, endMs: 3000, text: "你好" }],
 	});
-	useProjectStore.setState({ document: base });
-	const save = vi.spyOn(useProjectStore.getState(), "saveDocument").mockResolvedValue(true);
+	const save = vi.fn().mockResolvedValue(true);
+	useProjectStore.setState({ document: base, saveDocument: save });
 	const selectCaption = vi.fn(useProjectStore.getState().setSelectedCaptionId),
 		seek = vi.fn(),
 		edit = vi.fn();
