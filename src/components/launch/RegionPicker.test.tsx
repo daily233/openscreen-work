@@ -125,11 +125,8 @@ it("keeps a frozen selection through translation, comparison and pinning", async
 	fireEvent.doubleClick(await view.findByText("你好"));
 	expect(snip).not.toHaveBeenCalledWith(expect.objectContaining({ action: "copy" }));
 	fireEvent.click(view.getByLabelText("仅显示译文 · 切换原文对比"));
-	expect(view.getByText("你好").closest(".snip-compare-panel")).toHaveAttribute(
-		"data-side",
-		"below",
-	);
-	expect(view.container.querySelector(".snip-compare-canvas")).toBeVisible();
+	expect(view.getByText("你好")).toHaveClass("snip-interleaved-trans");
+	expect(view.getByText("hello")).toHaveClass("snip-interleaved-orig");
 	fireEvent.click(view.getByLabelText("原文对比 · 切换仅显示译文"));
 	expect(view.queryByText("hello")).toBeNull();
 	expect(view.getByText("你好").parentElement).toHaveStyle({

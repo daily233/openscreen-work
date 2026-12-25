@@ -61,7 +61,7 @@
 	overflow: auto;
 	overscroll-behavior: contain;
 	scrollbar-width: thin;
-	background: var(--hud-glass, light-dark(#fffffff5, #111827f5));
+	background: var(--hud-menu, var(--hud-glass, light-dark(#fffffff5, #0f172af7)));
 	backdrop-filter: var(--hud-filter, blur(22px));
 	border: 1px solid var(--select-line);
 	border-radius: 13px;

@@ -502,13 +502,18 @@ export function registerSnips(config: Preferences, main: () => BrowserWindow | n
 		if (cmd.engine === "ai" && (!config.base || !config.model))
 			throw Error("请先在截屏设置中配置 AI 接口和模型");
 		const targetLang = target(cmd.targetLang ?? config.targetLang);
-		if ((cmd.engine && cmd.engine !== config.engine) || targetLang !== target(config.targetLang))
-			configure({ ...config, engine: cmd.engine ?? config.engine, targetLang });
-		const engine = engineFor(config);
+		const options = { ...config, engine: cmd.engine ?? config.engine, targetLang };
+		if (
+			!cmd.ephemeral &&
+			(options.engine !== config.engine || targetLang !== target(config.targetLang))
+		)
+			configure(options);
+		const settings = cmd.ephemeral ? options : config;
+		const engine = engineFor(settings);
 		const id = cmd.requestId;
 		const results = await translateBatch(
 			cmd.batch ?? [cmd.text ?? ""],
-			config,
+			settings,
 			(results) => {
 				if (id && !win.isDestroyed())
 					win.webContents.send("snip-progress", { id, results, engine });

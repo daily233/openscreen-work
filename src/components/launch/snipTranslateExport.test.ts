@@ -90,27 +90,36 @@ it.each([
 	expect(fills).toEqual([bg]);
 	expect(ctx.fillStyle).toBe(ink);
 });
-it.each([
-	[300, 100, 0, 208],
-	[220, 400, 448, 0],
-])("composes untouched and translated %i x %i images", (width, height, dx, dy) => {
-	const { ctx, options, out } = setup(width, height);
+it("interleaves sorted full-width native bands, wrapped strips and the tail", () => {
+	const { ctx, options, out } = setup(300, 100);
 	const { sourceCanvas, translation } = options;
-	translation.lines[0].box = { x: 0.1, y: 0.1, width: 0.5, height: 0.2 };
-	translation.results = ["translated"];
+	translation.lines = [0.6, 0.1].map((y) => ({
+		text: "line",
+		box: { x: 0, y, width: 1, height: 0.1 },
+	}));
+	translation.results = ["last", "a".repeat(300)];
 	renderTranslatedScreenshot({ ...options, comparison: true });
+	const first = Math.ceil((2 * 12 * 1.38 + 8) * 2);
+	const second = Math.ceil((12 * 1.38 + 8) * 2);
+	expect(out.width).toBe(600);
+	expect(out.height).toBe(200 + first + second);
 	expect(ctx.drawImage.mock.calls).toEqual([
-		[sourceCanvas, 0, 0],
-		[sourceCanvas, dx, dy],
+		[sourceCanvas, 0, 0, 600, 44, 0, 0, 600, 44],
+		[sourceCanvas, 0, 44, 600, 100, 0, 44 + first, 600, 100],
+		[sourceCanvas, 0, 144, 600, 56, 0, 144 + first + second, 600, 56],
 	]);
-	expect(out.width).toBe(sourceCanvas.width + dx);
-	expect(out.height).toBe(sourceCanvas.height + dy);
-	expect(ctx.roundRect).toHaveBeenCalledOnce();
-	const [x, y, , , radius] = ctx.roundRect.mock.calls[0];
-	expect(x * 2).toBeGreaterThanOrEqual(dx);
-	expect(y * 2).toBeGreaterThanOrEqual(dy);
-	expect(radius).toBe(3);
-	expect(ctx.fillText.mock.calls.map(([text]) => text)).toEqual(["translated"]);
+	expect(ctx.fillRect).toHaveBeenCalledWith(0, 44, 600, first);
+	expect(ctx.fillRect).toHaveBeenCalledWith(0, 144 + first, 600, second);
+	expect(ctx.fillText.mock.calls.map(([text]) => text)).toEqual([
+		"a".repeat(280),
+		"a".repeat(20),
+		"last",
+	]);
+	for (const [index, [, , y]] of ctx.fillText.mock.calls.entries()) {
+		const top = index === 2 ? 144 + first : 44;
+		expect(y).toBeGreaterThan(top);
+		expect(y).toBeLessThan(top + (index === 2 ? second : first));
+	}
 });
 it("samples distinct lines in one read and falls back when pixels are unavailable", () => {
 	const {
@@ -172,6 +181,12 @@ it.each([
 		comparison,
 		translation: { ...options.translation, lines: [line, line], results: ["一".repeat(400), "二"] },
 	});
+	if (comparison) {
+		expect(ctx.drawImage).toHaveBeenCalledOnce();
+		const strips = ctx.fillRect.mock.calls;
+		expect(strips[4][1]).toBe(strips[1][1] + strips[1][3]);
+		return;
+	}
 	const [first, second] = ctx.roundRect.mock.calls;
 	expect(second[1]).toBeGreaterThan(first[1] + first[3]);
 });

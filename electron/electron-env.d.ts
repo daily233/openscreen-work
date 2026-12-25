@@ -129,6 +129,16 @@ interface Window {
 			message?: string;
 			error?: string;
 		}>;
+		renameRecordedTake: (
+			videoPath: string,
+			newBaseName: string,
+		) => Promise<{
+			success: boolean;
+			path?: string;
+			audioPath?: string;
+			session?: import("../src/lib/recordingSession").RecordingSession;
+			message?: string;
+		}>;
 		storeRecordedSession: (
 			payload: import("../src/lib/recordingSession").StoreRecordedSessionInput,
 		) => Promise<{

@@ -237,6 +237,9 @@ function recordFrame(controls: HTMLElement | null) {
 	return {
 		button,
 		rect,
+		saving: button.hasAttribute("disabled")
+			? Array.from(button.children, (child) => child.cloneNode(true))
+			: undefined,
 		timer: button.querySelector("[data-hud-timer]")?.textContent ?? "",
 	};
 }
@@ -343,12 +346,12 @@ function glideRecord(
 	const top = cap.bottom - verticalBottomShift - targetHeight + to.rect.top - row.top;
 	const hero = document.createElement("div");
 	hero.setAttribute("aria-hidden", "true");
-	hero.className = "fixed pointer-events-none overflow-hidden rounded-full text-white";
+	hero.className = "fixed pointer-events-none overflow-hidden text-white";
 	Object.assign(hero.style, {
 		zIndex: "2147483647",
 		left: `calc(50% + ${left - window.innerWidth / 2}px)`,
 		top: `calc(100% + ${top - window.innerHeight}px)`,
-		borderRadius: "9999px",
+		borderRadius: "11px",
 	});
 	const dot = document.createElement("span");
 	dot.className = "absolute rounded-full bg-[#f43f5e]";
@@ -365,7 +368,17 @@ function glideRecord(
 		timer.style.top = "50%";
 		timer.style.translate = "0 -50%";
 	}
-	hero.append(dot, timer);
+	// Saving replaces the timer with a spinner. Fade its contents into the idle dot.
+	const saving = !taking && from.saving ? document.createElement("div") : null;
+	if (saving && from.saving) {
+		saving.className =
+			"absolute inset-y-0 left-0 flex items-center justify-center gap-2 text-[#f87171]";
+		saving.style.width = `${from.rect.width}px`;
+		saving.append(...from.saving);
+		hero.append(saving);
+	}
+	hero.append(dot);
+	if (timer.textContent) hero.append(timer);
 	document.body.append(hero);
 	to.button.style.visibility = "hidden";
 
@@ -378,17 +391,19 @@ function glideRecord(
 		const size = 12.5 - 2.5 * active;
 		const idleOffset = (36 - 12.5) / 2;
 		const ringT = Math.min(1, Math.max(0, active));
-		const haloAlpha = (0.18 * ringT).toFixed(3);
+		if (saving) {
+			saving.style.opacity = String(ringT);
+			dot.style.opacity = String(1 - ringT);
+		}
 		hero.style.width = `${width}px`;
 		hero.style.height = `${height}px`;
 		hero.style.transform = `translate(${dx * (1 - p)}px, ${dy * (1 - p)}px)`;
 		hero.style.backgroundColor = `rgba(248, 113, 113, ${(0.12 + 0.18 * active).toFixed(3)})`;
 		dot.style.backgroundColor = `rgb(${Math.round(248 - 4 * active)}, ${Math.round(113 - 50 * active)}, ${Math.round(113 - 19 * active)})`;
 		hero.style.boxShadow =
-			ringT <= 0.001
-				? "none"
-				: `0 0 0 ${(2 * ringT).toFixed(2)}px rgba(248, 113, 113, ${ringT.toFixed(3)}), ` +
-					`0 0 0 ${(4 * ringT).toFixed(2)}px rgba(248, 113, 113, ${haloAlpha})`;
+			`inset 0 0 0 ${1.5 + 0.3 * ringT}px rgba(244, 63, 94, ${0.58 + 0.34 * ringT}), ` +
+			`inset 0 ${1.5 - 0.5 * ringT}px 2px rgba(255, 255, 255, ${0.62 - 0.32 * ringT}), ` +
+			`0 ${2 * (1 - ringT)}px ${7 * (1 - ringT)}px ${3 * ringT}px rgba(244, 63, 94, 0.22)`;
 		dot.style.width = `${size}px`;
 		dot.style.height = `${size}px`;
 		dot.style.left = vertical
@@ -461,6 +476,7 @@ export function LaunchWindow() {
 		recordingAudioFormat,
 		setRecordingAudioFormat,
 		lastSavedTake,
+		renameLastSavedTake,
 		setPendingRegion,
 		clearLastSavedTake,
 		webcamDeviceName,
@@ -515,6 +531,11 @@ export function LaunchWindow() {
 	const portalOwnsSource = usePortalOwnsSource();
 	const takeUiStarted =
 		recording || saving || (starting && (hasSelectedSource || portalOwnsSource || Boolean(region)));
+
+	// Notice refs measure the new DOM before layout effects can start the spring.
+	const previousTake = useRef(takeUiStarted);
+	const takeUiStartedRef = useRef(takeUiStarted);
+	takeUiStartedRef.current = takeUiStarted;
 
 	const isVertical = trayLayout === "vertical";
 	const [sourceOpen, setSourceOpen] = useState(false);
@@ -753,7 +774,6 @@ export function LaunchWindow() {
 	const controlsRef = useRef<HTMLDivElement>(null);
 	const prevTrayLayoutRef = useRef(trayLayout);
 	const lastBarDimsRef = useRef<{ w: number; h: number } | null>(null);
-	const takeUiStartedRef = useRef(takeUiStarted);
 	const morphFreezeRef = useRef(false);
 	const idleBarRef = useRef({ width: 0, height: 0 });
 	const cancelOrientation = useRef<(() => void) | undefined>(undefined);
@@ -764,7 +784,8 @@ export function LaunchWindow() {
 
 	const captureBarDims = useCallback(() => {
 		const controls = controlsRef.current;
-		if (morphFreezeRef.current || !controls) return;
+		if (morphFreezeRef.current || previousTake.current !== takeUiStartedRef.current || !controls)
+			return;
 		const w = controls.offsetWidth;
 		const h = controls.offsetHeight;
 		if (w > 0 && h > 0) lastBarDimsRef.current = { w, h };
@@ -785,7 +806,6 @@ export function LaunchWindow() {
 		anchor.style.setProperty("--hud-bar-max-h", hudBarMaxHeightCss());
 	}, [below, isVertical, windowsHud]);
 
-	const previousTake = useRef(takeUiStarted);
 	const measureHudSize = useCallback(
 		(anchorViewport?: HudViewportRect, onResize?: () => void) => {
 			if (morphFreezeRef.current && !anchorViewport) return;
@@ -984,7 +1004,6 @@ export function LaunchWindow() {
 	const cancelGlide = useRef<(() => void) | undefined>(undefined);
 
 	useLayoutEffect(() => {
-		takeUiStartedRef.current = takeUiStarted;
 		if (prevTrayLayoutRef.current !== trayLayout) {
 			cancelSpring.current?.();
 			verticalRecLiftRef.current = 0;
@@ -2072,16 +2091,19 @@ export function LaunchWindow() {
 		});
 	}, [clearLastSavedTake]);
 
-	const revealSavedTake = useCallback(() => {
-		const savedPath = lastSavedTake?.path;
-		if (!savedPath) {
-			openRecordingsFolder();
-			return;
-		}
-		void window.electronAPI
-			?.revealInFolder?.(savedPath)
-			.catch((err) => console.warn("[hud] couldn't reveal the take:", err));
-	}, [lastSavedTake, openRecordingsFolder]);
+	const revealSavedTake = useCallback(
+		(renamedPath?: string) => {
+			const savedPath = renamedPath ?? lastSavedTake?.path;
+			if (!savedPath) {
+				openRecordingsFolder();
+				return;
+			}
+			void window.electronAPI
+				?.revealInFolder?.(savedPath)
+				.catch((err) => console.warn("[hud] couldn't reveal the take:", err));
+		},
+		[lastSavedTake, openRecordingsFolder],
+	);
 
 	// A new take makes the previous offer stale: leaving it up would let the user "open the
 	// studio" onto the take they just replaced.
@@ -2620,6 +2642,13 @@ export function LaunchWindow() {
 								{lastSavedTake && !recording && !saving && (
 									<HudTakeReadyNotice
 										title={t("takeReady.title")}
+										filePath={lastSavedTake.path}
+										audioFormat={recordingAudioFormat}
+										renamePlaceholder={t("takeReady.renamePlaceholder")}
+										renameLabel={t("takeReady.rename")}
+										renamedLabel={t("takeReady.renamed")}
+										renameFailedLabel={t("takeReady.renameFailed")}
+										onRename={renameLastSavedTake}
 										description={lastSavedTake.path ?? t("takeReady.savedToFolder")}
 										openStudioLabel={t("takeReady.openStudio")}
 										openFolderLabel={t("takeReady.openFolder")}

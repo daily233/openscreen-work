@@ -176,6 +176,10 @@
 		}
 	},
 	"takeReady": {
+		"renamePlaceholder": "Rename recording",
+		"rename": "Rename",
+		"renamed": "Renamed",
+		"renameFailed": "Could not rename",
 		"title": "Recording saved",
 		"savedToFolder": "Saved to the recordings folder",
 		"openStudio": "Open studio",
