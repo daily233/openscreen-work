@@ -1,18 +1,4 @@
-// Caption cues, derived from the transcript.
-//
-// Captions are a *view* over `document.transcripts` — nothing here is stored.
-// The transcript owns the words and their timings (source time, per asset); the
-// clips decide which of those survive and where they land on the ruler; the
-// caption settings decide how many words share a line. Change any of the three
-// and the cues follow on the next render, with no regeneration step and no
-// stale copy to reconcile.
-//
-// Two coordinate systems meet here:
-//   - transcript words / segments: SOURCE seconds, per asset.
-//   - cues:                        VIRTUAL (timeline) ms, what the preview uses.
-// The export path takes the same virtual cues and projects them back to source
-// through `projectRegionsToSourceTime`, exactly like annotations, so preview and
-// export cannot drift apart.
+// Source transcript seconds project through clips to editable timeline milliseconds.
 
 import type { AnnotationRegion } from "@/components/video-editor/types";
 import {
@@ -22,6 +8,7 @@ import {
 	splitMergedCaptionsByWordBounds,
 } from "@/lib/captioning/annotationsFromCaptions";
 import type { CaptionSegment } from "@/lib/captioning/transcribe";
+import { joinSegmentText } from "../document/transcript";
 import type { AxcutDocument, AxcutTranscript } from "../schema";
 import {
 	lanePlacements,
@@ -29,6 +16,11 @@ import {
 	type TranscriptPlacement,
 } from "../timeline/aggregated-transcript";
 import { removedRawSpans } from "../timeline/programme-time";
+import {
+	getStoredCaptionTrack,
+	normalizeCaptionItems,
+	stripCaptionPunctuation,
+} from "./captionTrack";
 import {
 	type CaptionAnchorV,
 	type CaptionSettings,
@@ -53,7 +45,11 @@ export const CAPTION_Z_INDEX_BASE = 100_000;
 function toCaptionSegments(transcript: AxcutTranscript): CaptionSegment[] {
 	return transcript.words
 		.filter((word) => word.text.trim().length > 0)
-		.map((word) => ({ startSec: word.startSec, endSec: word.endSec, text: word.text }));
+		.map((word) => ({
+			startSec: word.startSec,
+			endSec: word.endSec,
+			text: word.text,
+		}));
 }
 
 function segmentWordsAsCaptionSegments(
@@ -81,23 +77,119 @@ function textAsPseudoWords(startSec: number, endSec: number, text: string): Capt
 	return splitMergedCaptionsByWordBounds([{ startSec, endSec, text: trimmed }], 1, 1);
 }
 
-/**
- * One asset's caption lines in SOURCE seconds.
- *
- * Both languages go through the SAME final step — a stream of timed single words
- * fed to `groupTimedCaptionWordsIntoLines`. That is the whole point: line layout
- * (words per line, breaking on real pauses) must not depend on which language is
- * showing. Only where the words come from differs:
- *
- *   - original:   the transcript's own word timestamps.
- *   - translated: each translation unit's text spread across the unit's span,
- *                 falling back to the original words for units not translated
- *                 yet, so a partial translation still plays.
- *
- * Grouping into units before translating also matters upstream: a Whisper
- * transcript stores one segment per word, so translating per segment would have
- * translated word by word.
- */
+const cjk = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}ー]/u;
+export function visualCharUnits(text: string) {
+	let units = 0;
+	for (const ch of text)
+		units += cjk.test(ch) || /[\u3000-\u303f\uff01-\uff60\uffe0-\uffe6]/u.test(ch) ? 1 : 0.5;
+	return units;
+}
+function expandWord(word: CaptionSegment, limit: number) {
+	// Keep a Latin run intact unless it cannot fit even on an empty line.
+	const tokens: string[] = [];
+	let run = "";
+	function flushRun() {
+		if (!run) return;
+		const chars = Array.from(run);
+		const count = Math.max(1, Math.ceil(visualCharUnits(run) / limit));
+		const size = Math.ceil(chars.length / count);
+		for (let i = 0; i < chars.length; ) {
+			let end = Math.min(i + size, chars.length);
+			while (end > i + 1 && visualCharUnits(chars.slice(i, end).join("")) > limit) end--;
+			tokens.push(chars.slice(i, end).join(""));
+			i = end;
+		}
+		run = "";
+	}
+	for (const ch of word.text.trim()) {
+		if (/\s/u.test(ch)) {
+			flushRun();
+			continue;
+		}
+		if (/[，。！？、；：,.!?;:…）)》」』】”]/u.test(ch) && !(ch === "." && /\d$/u.test(run))) {
+			flushRun();
+			const previous = tokens.length - 1;
+			if (previous >= 0 && visualCharUnits(tokens[previous] + ch) <= limit) tokens[previous] += ch;
+			else tokens.push(ch);
+			continue;
+		}
+		if (cjk.test(ch)) {
+			flushRun();
+			tokens.push(ch);
+		} else run += ch;
+	}
+	flushRun();
+	const weight = tokens.reduce((sum, p) => sum + visualCharUnits(p), 0);
+	let used = 0;
+	const time = () => word.startSec + ((word.endSec - word.startSec) * used) / weight;
+	return tokens.map((text) => {
+		const startSec = time();
+		used += visualCharUnits(text);
+		return { text, startSec, endSec: time() };
+	});
+}
+
+function visualLines(stream: CaptionSegment[], settings: CaptionSettings) {
+	const limit = Math.max(1, settings.maxCharsPerLine);
+	const atoms: CaptionSegment[] = [];
+	for (const word of stream) {
+		for (const atom of expandWord(word, limit)) {
+			const prev = atoms[atoms.length - 1];
+			if (
+				prev &&
+				atom.startSec - prev.endSec < 0.24 &&
+				/^[，。！？、；：,.!?;:…）)》」』】”]+$/u.test(atom.text) &&
+				visualCharUnits(prev.text + atom.text) <= limit
+			) {
+				prev.text += atom.text;
+				prev.endSec = atom.endSec;
+			} else atoms.push(atom);
+		}
+	}
+	const lines: CaptionSegment[] = [];
+	const strong = /[。！？!?;；][」』）】”]*$/u,
+		soft = /[，、,:：]$/u;
+	const pause = (i: number) =>
+		!atoms[i + 1] || atoms[i + 1].startSec - atoms[i].endSec >= 0.24 - 1e-9;
+	const join = (i: number, j: number) => joinSegmentText(atoms.slice(i, j).map((a) => a.text));
+	for (let i = 0; i < atoms.length; ) {
+		let j = i + 1;
+		while (!pause(j - 1)) {
+			const tail = atoms[j - 1].text;
+			if (settings.splitByPunctuation && strong.test(tail)) break;
+			if (settings.splitByPunctuation && soft.test(tail)) {
+				let k = j;
+				while (
+					!pause(k) &&
+					!strong.test(atoms[k].text) &&
+					!soft.test(atoms[k].text) &&
+					k - j < 2 * limit
+				)
+					k++;
+				if (visualCharUnits(join(i, j)) >= limit * 0.55 || visualCharUnits(join(i, k + 1)) > limit)
+					break;
+			}
+			if (visualCharUnits(join(i, j + 1)) > limit) {
+				if (
+					j - i > 2 &&
+					(pause(j) || (settings.splitByPunctuation && strong.test(atoms[j].text))) &&
+					visualCharUnits(atoms[j].text) <= 2 &&
+					visualCharUnits(join(j - 1, j + 1)) <= limit
+				)
+					j--;
+				break;
+			}
+			j++;
+		}
+		lines.push({
+			text: join(i, j),
+			startSec: atoms[i].startSec,
+			endSec: atoms[j - 1].endSec,
+		});
+		i = j;
+	}
+	return lines;
+}
 export function captionLinesForAsset(
 	transcript: AxcutTranscript,
 	settings: CaptionSettings,
@@ -119,6 +211,8 @@ export function captionLinesForAsset(
 			: translatedWordStream(transcript, translations, settings.language);
 
 	if (stream.length === 0) return [];
+	if (stream.some((w) => cjk.test(w.text) || visualCharUnits(w.text) > settings.maxCharsPerLine))
+		return visualLines(stream, settings);
 	return polish(groupTimedCaptionWordsIntoLines(stream, minWords, maxWords));
 }
 
@@ -179,24 +273,50 @@ export function sourceSpanToTimelineSpans(
 		// carrying an added word plays its media in pieces, and the seconds after the
 		// insertion sit further along the ruler than their distance from the clip's start.
 		// Writing the short version here is what put every caption after an insertion early.
-		out.push({ startSec: placementRawSec(clip, s), endSec: placementRawSec(clip, e) });
+		out.push({
+			startSec: placementRawSec(clip, s),
+			endSec: placementRawSec(clip, e),
+		});
 	}
 	// Onto the ruler the viewer actually sees. Expanding BOTH ends does the whole job:
 	return out;
 }
 
-/**
- * Every caption cue for the document, in VIRTUAL (timeline) ms.
- *
- * Returns [] when the layer is off — the caller doesn't need to check twice, and
- * "hidden" costs nothing to render.
- */
+export function resolveEditableCaptionItems(
+	document: AxcutDocument | null | undefined,
+	settings: CaptionSettings,
+	translations: CaptionTranslations,
+) {
+	const track = getStoredCaptionTrack(document);
+	if (document && track && track.lane === resolveCaptionLane(document, settings))
+		return { items: track.items, isManual: true };
+	return {
+		items: deriveAutoCaptionCues(document, settings, translations),
+		isManual: false,
+	};
+}
 export function deriveCaptionCues(
 	document: AxcutDocument | null | undefined,
 	settings: CaptionSettings,
 	translations: CaptionTranslations,
 ): CaptionCue[] {
 	if (!document || !settings.enabled) return [];
+	const { items } = resolveEditableCaptionItems(document, settings, translations);
+	return renderCaptionItems(items, settings);
+}
+
+export function renderCaptionItems(items: CaptionCue[], settings: CaptionSettings): CaptionCue[] {
+	if (!settings.enabled) return [];
+	return settings.stripPunctuation
+		? items.map((i) => ({ ...i, text: stripCaptionPunctuation(i.text) })).filter((i) => i.text)
+		: items;
+}
+export function deriveAutoCaptionCues(
+	document: AxcutDocument | null | undefined,
+	settings: CaptionSettings,
+	translations: CaptionTranslations,
+): CaptionCue[] {
+	if (!document) return [];
 	// The lane the captions are read FROM — resolved, so a stored "voiceover" whose last
 	// pill has been deleted falls back here rather than exporting nothing (issue #560).
 	const placements = lanePlacements(
@@ -255,7 +375,7 @@ export function deriveCaptionCues(
 		const cur = cues[i];
 		if (prev.endMs > cur.startMs) prev.endMs = Math.max(prev.startMs + 1, cur.startMs);
 	}
-	return cues;
+	return normalizeCaptionItems(cues);
 }
 
 /** The cue playing at `timeMs`, or null. Ties go to the one that started later,

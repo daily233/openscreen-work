@@ -192,7 +192,6 @@
 		"aiClean": "未发现明显错别字",
 		"aiApplied": "已应用 {{count}} 处修改",
 		"aiError": "AI 校对失败",
-
 		"laneRecording": "录制",
 		"noTranscript": "暂无转录",
 		"title": "转录",
@@ -222,7 +221,16 @@
 		"noClipTranscript": "该片段没有转录 — 请打开素材卡片并重新生成。",
 		"editingHintDev": "双击单词即可修正，Backspace 将其从影片中剪掉，在两个单词之间输入即可添加新词。",
 		"noAudio": "此媒体没有音频轨道",
-		"blankedWord": "已清空"
+		"blankedWord": "已清空",
+		"splitCaption": "拆分字幕",
+		"mergeCaption": "与上一条合并",
+		"deleteCaption": "删除字幕",
+		"adjustTiming": "调整时间",
+		"startTime": "开始（秒）",
+		"endTime": "结束（秒）",
+		"addCaption": "添加字幕",
+		"newCaptionDefault": "新字幕",
+		"emptyCaptions": "暂无字幕，点击 + 添加。"
 	},
 	"exportFormat": {
 		"mp4": "MP4",
@@ -274,7 +282,13 @@
 			"minimal": "简约",
 			"light": "浅色"
 		},
-		"customize": "自定义"
+		"customize": "自定义",
+		"maxChars": "每行最多字符数",
+		"charsSuffix": " 字",
+		"splitByPunctuation": "按标点分行",
+		"stripPunctuation": "隐藏标点",
+		"manualTrackHint": "手动编辑的字幕会保留当前分行。",
+		"resetAutoLayout": "恢复自动分行"
 	},
 	"panes": {
 		"help": "帮助"

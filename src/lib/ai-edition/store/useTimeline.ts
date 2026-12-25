@@ -169,7 +169,12 @@ function patchShaderEffectPill(
 				? {
 						...r,
 						...(patch.values
-							? { values: storedShaderEffectValues(definition, { ...r.values, ...patch.values }) }
+							? {
+									values: storedShaderEffectValues(definition, {
+										...r.values,
+										...patch.values,
+									}),
+								}
 							: {}),
 						...(patch.target ? { target: patch.target } : {}),
 					}
@@ -328,7 +333,14 @@ export function useTimeline() {
 						return {
 							...a,
 							...(found.video
-								? { video: { codec: "unknown", fps: 0, ...a.video, ...found.video } }
+								? {
+										video: {
+											codec: "unknown",
+											fps: 0,
+											...a.video,
+											...found.video,
+										},
+									}
 								: {}),
 							...(found.camera && a.cameraTrack
 								? { cameraTrack: { ...a.cameraTrack, ...found.camera } }
@@ -542,7 +554,10 @@ export function useTimeline() {
 				document,
 				getEditorSettings(document).aspectRatio,
 			);
-			const ann: AnnotationRegion = { ...draft, ...fitTextBox(draft, frameAspect) };
+			const ann: AnnotationRegion = {
+				...draft,
+				...fitTextBox(draft, frameAspect),
+			};
 			const created = anchorRegionsWithDerivedMs([ann], document.timeline.clips, () =>
 				createId("ann"),
 			);
@@ -579,7 +594,14 @@ export function useTimeline() {
 					speedRegions: [
 						...prev,
 						...anchorRegionsWithDerivedMs(
-							[{ id: createId("speed"), startMs: timeMs, endMs, speed: 1.5 as const }],
+							[
+								{
+									id: createId("speed"),
+									startMs: timeMs,
+									endMs,
+									speed: 1.5 as const,
+								},
+							],
 							document.timeline.clips,
 							() => createId("speed"),
 						),
@@ -666,7 +688,12 @@ export function useTimeline() {
 	const updateTrim = useCallback(
 		async (
 			trimId: string,
-			next: { assetId: string; clipId?: string; startSec: number; endSec: number },
+			next: {
+				assetId: string;
+				clipId?: string;
+				startSec: number;
+				endSec: number;
+			},
 		) => {
 			if (!document) return;
 			const s = finiteSec(next.startSec);
@@ -977,7 +1004,9 @@ export function useTimeline() {
 	// caller can store a scale that `effectiveZoomScale` would then read differently.
 	const updateZoomCustomScale = useCallback(
 		(id: string, scale: number) =>
-			saveZoomPatch(id, { customScale: Math.min(MAX_ZOOM_SCALE, Math.max(MIN_ZOOM_SCALE, scale)) }),
+			saveZoomPatch(id, {
+				customScale: Math.min(MAX_ZOOM_SCALE, Math.max(MIN_ZOOM_SCALE, scale)),
+			}),
 		[saveZoomPatch],
 	);
 
@@ -1247,7 +1276,11 @@ export function useTimeline() {
 		async (kind: RegionKind, id: string) => {
 			if (!document) return;
 			// One shared mutator with the agent's removeTrim / removeModifier tools.
-			if (!(await saveDocument(removeRegionInDocument(document, kind, id), { history: true })))
+			if (
+				!(await saveDocument(removeRegionInDocument(document, kind, id), {
+					history: true,
+				}))
+			)
 				return;
 			if (selection?.id === id) setSelection(null);
 			setMultiSelection((prev) => prev.filter((h) => h.id !== id));
@@ -1274,18 +1307,27 @@ export function useTimeline() {
 			);
 			const legacy = (document.legacyEditor as Record<string, unknown>) ?? {};
 			const prevSpeed = dropPillsByIds(
-				(legacy.speedRegions as Array<{ id: string; startMs: number; endMs: number }>) ?? [],
+				(legacy.speedRegions as Array<{
+					id: string;
+					startMs: number;
+					endMs: number;
+				}>) ?? [],
 				speedIds,
 			);
 			const prevCameraFullscreen = dropPillsByIds(
-				(legacy.cameraFullscreenRegions as Array<{ id: string; startMs: number; endMs: number }>) ??
-					[],
+				(legacy.cameraFullscreenRegions as Array<{
+					id: string;
+					startMs: number;
+					endMs: number;
+				}>) ?? [],
 				cameraFullscreenIds,
 			);
 			let next: AxcutDocument = pruneUnusedShaderEffects({
 				...document,
 				zoomRanges: dropPillsByIds(document.zoomRanges, zoomIds) as AxcutDocument["zoomRanges"],
-				annotations: dropPillsByIds(document.annotations, annotationIds, { annotations: true }),
+				annotations: dropPillsByIds(document.annotations, annotationIds, {
+					annotations: true,
+				}),
 				...(shaderEffectIds.size > 0
 					? {
 							shaderEffectRanges: dropPillsByIds(
@@ -1307,7 +1349,11 @@ export function useTimeline() {
 				},
 				legacyEditor:
 					speedIds.size > 0 || cameraFullscreenIds.size > 0
-						? { ...legacy, speedRegions: prevSpeed, cameraFullscreenRegions: prevCameraFullscreen }
+						? {
+								...legacy,
+								speedRegions: prevSpeed,
+								cameraFullscreenRegions: prevCameraFullscreen,
+							}
 						: document.legacyEditor,
 			});
 			// Layout deletion closes a change; it must never punch a hole in the partition.
@@ -1347,6 +1393,7 @@ export function useTimeline() {
 	// it always operated on the clip, whatever the user had just clicked.
 	const selectRegion = useCallback(
 		(kind: RegionKind, id: string, opts?: { additive?: boolean }) => {
+			useProjectStore.getState().setSelectedCaptionId(null);
 			const handle = { kind, id };
 			setClipSelection(null);
 			setSelectedAudioTrackId(null);
@@ -1365,7 +1412,26 @@ export function useTimeline() {
 		[setSelectedAudioTrackId],
 	);
 
+	const selectedCaptionId = useProjectStore((state) => state.selectedCaptionId);
+	// A card in the inspector can select a caption without a timeline click.
+	useEffect(() => {
+		if (!selectedCaptionId) return;
+		setSelection(null);
+		setClipSelection(null);
+		setMultiSelection((prev) => (prev.length ? [] : prev));
+	}, [selectedCaptionId]);
+	const selectCaption = useCallback(
+		(id: string | null) => {
+			setSelection(null);
+			setMultiSelection([]);
+			setClipSelection(null);
+			setSelectedAudioTrackId(null);
+			useProjectStore.getState().setSelectedCaptionId(id);
+		},
+		[setSelectedAudioTrackId],
+	);
 	const clearSelection = useCallback(() => {
+		useProjectStore.getState().setSelectedCaptionId(null);
 		setSelection(null);
 		setMultiSelection([]);
 		setClipSelection(null);
@@ -1549,7 +1615,9 @@ export function useTimeline() {
 		async (clipId: string, toIndex: number) => {
 			if (!document) return;
 			if (!document.timeline.clips.some((c) => c.id === clipId)) return;
-			await saveDocument(moveClipInDocument(document, clipId, toIndex), { history: true });
+			await saveDocument(moveClipInDocument(document, clipId, toIndex), {
+				history: true,
+			});
 		},
 		[document, saveDocument],
 	);
@@ -1575,7 +1643,12 @@ export function useTimeline() {
 		async (clipId: string) => {
 			if (!document) return;
 			// One shared mutator with the agent's removeClip tool: reflow survivors + rederive pills.
-			if (!(await saveDocument(removeClipInDocument(document, clipId), { history: true }))) return;
+			if (
+				!(await saveDocument(removeClipInDocument(document, clipId), {
+					history: true,
+				}))
+			)
+				return;
 			if (clipSelection === clipId) setClipSelection(null);
 		},
 		[document, clipSelection, saveDocument],
@@ -1584,6 +1657,7 @@ export function useTimeline() {
 	// Mirror of selectRegion: picking a clip retires the pill selection.
 	const selectClip = useCallback(
 		(id: string) => {
+			useProjectStore.getState().setSelectedCaptionId(null);
 			setClipSelection(id);
 			setSelection(null);
 			setMultiSelection([]);
@@ -1595,6 +1669,7 @@ export function useTimeline() {
 	// Picking an audio track retires every other selection, same exclusivity rule.
 	const selectAudioTrack = useCallback(
 		(id: string) => {
+			useProjectStore.getState().setSelectedCaptionId(null);
 			setSelectedAudioTrackId(id);
 			setSelection(null);
 			setMultiSelection([]);
@@ -1604,7 +1679,12 @@ export function useTimeline() {
 	);
 
 	const speedRegions = hasDoc
-		? readSpeedRegions<{ id: string; startMs: number; endMs: number; speed: number }>(document)
+		? readSpeedRegions<{
+				id: string;
+				startMs: number;
+				endMs: number;
+				speed: number;
+			}>(document)
 		: [];
 
 	const cameraFullscreenRegions = useMemo(
@@ -1633,7 +1713,11 @@ export function useTimeline() {
 		async (
 			assetId: string,
 			timelineStartSec?: number,
-			options?: { kind?: "voiceover" | "music"; durationSec?: number; spanSec?: number },
+			options?: {
+				kind?: "voiceover" | "music";
+				durationSec?: number;
+				spanSec?: number;
+			},
 		): Promise<string | null> => {
 			const id = await storeAddAudioTrack(assetId, timelineStartSec ?? playheadSec(), options);
 			if (id) {
@@ -1739,7 +1823,9 @@ export function useTimeline() {
 		) => {
 			const doc = useProjectStore.getState().document;
 			if (!doc) return;
-			await saveDocument(patchAudioTrack(doc, trackId, patch), { history: true });
+			await saveDocument(patchAudioTrack(doc, trackId, patch), {
+				history: true,
+			});
 		},
 		[saveDocument],
 	);
@@ -1781,7 +1867,9 @@ export function useTimeline() {
 				() => createId("audio"),
 				"resize",
 			);
-			await saveDocument(filled === patched ? patched : filled, { history: true });
+			await saveDocument(filled === patched ? patched : filled, {
+				history: true,
+			});
 		},
 		[saveDocument],
 	);
@@ -1837,6 +1925,8 @@ export function useTimeline() {
 		setAudioTrackGain,
 		selectedAudioTrackId,
 		selectAudioTrack,
+		selectCaption,
+		selectedCaptionId,
 		selectRegion,
 		clearSelection,
 		applyClipEdit,

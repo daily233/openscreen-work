@@ -14,7 +14,13 @@ import { clamp } from "@/utils/math";
 import type { AxcutDocument } from "../schema";
 import { textForPlate } from "../textContrast";
 import { type TranscriptLane, voiceoverPlacements } from "../timeline/aggregated-transcript";
-import { CAPTION_WORDS_PER_LINE_MAX, CAPTION_WORDS_PER_LINE_MIN } from "./wordsPerLine";
+import {
+	CAPTION_CHARS_PER_LINE_DEFAULT,
+	CAPTION_CHARS_PER_LINE_MAX,
+	CAPTION_CHARS_PER_LINE_MIN,
+	CAPTION_WORDS_PER_LINE_MAX,
+	CAPTION_WORDS_PER_LINE_MIN,
+} from "./wordsPerLine";
 
 /**
  * Which frame edge the caption block is pinned to. The block grows AWAY from it:
@@ -102,6 +108,9 @@ export interface CaptionSettings {
 	minWordsPerLine: number;
 	/** Upper bound on words shown at once. */
 	maxWordsPerLine: number;
+	maxCharsPerLine: number;
+	splitByPunctuation: boolean;
+	stripPunctuation: boolean;
 }
 
 export const DEFAULT_CAPTION_SETTINGS: CaptionSettings = {
@@ -124,6 +133,9 @@ export const DEFAULT_CAPTION_SETTINGS: CaptionSettings = {
 	insetX: 10,
 	minWordsPerLine: 2,
 	maxWordsPerLine: 7,
+	maxCharsPerLine: CAPTION_CHARS_PER_LINE_DEFAULT,
+	splitByPunctuation: true,
+	stripPunctuation: false,
 };
 
 /** The font sizes the Captions pane offers, in px at a 1080-high frame. */
@@ -306,7 +318,10 @@ const CAPTION_LANDSCAPE_ASPECT = 1.5;
  * 90% for squarer and vertical frames. Centred, a 16:9 column runs 16%→84%, inside
  * BBC's 12.5/87.5 title-safe box.
  */
-export function captionSafeColumn(aspectValue: number): { x: number; width: number } {
+export function captionSafeColumn(aspectValue: number): {
+	x: number;
+	width: number;
+} {
 	return aspectValue >= CAPTION_LANDSCAPE_ASPECT ? { x: 16, width: 68 } : { x: 5, width: 90 };
 }
 
@@ -566,7 +581,12 @@ export function getCaptionSettings(
 	const raw = storedCaptions(doc);
 	const d = DEFAULT_CAPTION_SETTINGS;
 	const defaultInsetY = defaultCaptionInsetY(aspectValue);
-	if (!raw) return { ...d, insetY: defaultInsetY, insetX: defaultCaptionInsetX(aspectValue) };
+	if (!raw)
+		return {
+			...d,
+			insetY: defaultInsetY,
+			insetX: defaultCaptionInsetX(aspectValue),
+		};
 
 	const minWords = Math.round(
 		readNumber(
@@ -607,6 +627,16 @@ export function getCaptionSettings(
 	};
 
 	return {
+		maxCharsPerLine: Math.round(
+			readNumber(
+				raw.maxCharsPerLine,
+				d.maxCharsPerLine,
+				CAPTION_CHARS_PER_LINE_MIN,
+				CAPTION_CHARS_PER_LINE_MAX,
+			),
+		),
+		splitByPunctuation: readBoolean(raw.splitByPunctuation, d.splitByPunctuation),
+		stripPunctuation: readBoolean(raw.stripPunctuation, d.stripPunctuation),
 		enabled: readBoolean(raw.enabled, d.enabled),
 		// `null` is a meaningful value here ("show the original"), so an explicit
 		// null must survive; only a missing/garbage entry falls back to the default.
@@ -668,7 +698,18 @@ export function patchCaptionSettings(
 	// export wants a much larger inset than a landscape one. Reading without it here
 	// would freeze the landscape default into a 9:16 project — the exact failure the
 	// aspect-derived default exists to prevent.
-	const next: CaptionSettings = { ...getCaptionSettings(doc, aspectValue), ...patch };
+	const next: CaptionSettings = {
+		...getCaptionSettings(doc, aspectValue),
+		...patch,
+	};
+	next.maxCharsPerLine = Math.round(
+		readNumber(
+			next.maxCharsPerLine,
+			CAPTION_CHARS_PER_LINE_DEFAULT,
+			CAPTION_CHARS_PER_LINE_MIN,
+			CAPTION_CHARS_PER_LINE_MAX,
+		),
+	);
 	next.insetY = clamp(next.insetY, 0, CAPTION_INSET_Y_MAX);
 	next.insetX = clamp(next.insetX, 0, CAPTION_INSET_X_MAX);
 	next.backgroundOpacity = clamp(

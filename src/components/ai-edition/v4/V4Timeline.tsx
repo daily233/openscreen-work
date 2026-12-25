@@ -86,6 +86,7 @@ import { formatBinding } from "@/lib/shortcuts";
 import { nativeBridgeClient } from "@/native/client";
 import { TransportBar } from "../TransportBar";
 import type { VideoSource } from "../VirtualPreview";
+import { CaptionLane } from "./CaptionLane";
 import styles from "./EditorShellV4.module.css";
 import { LayoutLane } from "./LayoutLane";
 import { LayoutPicker } from "./LayoutPicker";
@@ -336,7 +337,10 @@ const PlayheadOverlay = memo(function PlayheadOverlay({
  * the box, and a Bézier stays within its control points, so no stretch of it can poke above
  * full scale or below the baseline.
  */
-function waveformPaths(heights: readonly number[]): { area: string; line: string } {
+function waveformPaths(heights: readonly number[]): {
+	area: string;
+	line: string;
+} {
 	const n = heights.length;
 	const y = (i: number) => 100 - (heights[Math.min(n - 1, Math.max(0, i))] ?? 0);
 	const r = (v: number) => Math.round(v * 100) / 100;
@@ -586,7 +590,9 @@ const AudioLanePill = memo(function AudioLanePill({
 									key={`loop-${i + 1}`}
 									data-testid="audio-loop-mark"
 									className={styles.laneLoopMark}
-									style={{ left: `${(((i + 1) * loopWindowSec) / spanSec) * 100}%` }}
+									style={{
+										left: `${(((i + 1) * loopWindowSec) / spanSec) * 100}%`,
+									}}
 								/>
 							),
 						)
@@ -626,7 +632,10 @@ function LayoutChangeMenu({ tl, onClose }: { tl: TimelineApi; onClose: () => voi
 	return (
 		<div>
 			<div style={{ marginBottom: 10, fontSize: 12 }}>
-				{t("layouts.fromUntil", { start: formatSec(time), end: formatSec(active?.end ?? time) })}
+				{t("layouts.fromUntil", {
+					start: formatSec(time),
+					end: formatSec(active?.end ?? time),
+				})}
 			</div>
 			<LayoutPicker
 				value={active?.member.preset ?? "picture-in-picture"}
@@ -648,6 +657,7 @@ export function V4Timeline({
 	videoSources = [],
 	playing,
 	onTogglePlay,
+	onEditCaption,
 	onEditClip,
 	onAddVoiceover,
 	onAnnotationRowCountChange,
@@ -661,6 +671,7 @@ export function V4Timeline({
 	onTogglePlay: () => void;
 	/** Opens the (now single, shell-level) EditClipModal for this clip —
 	 * trim in/out and crop both live there per-clip. */
+	onEditCaption?: (captionId: string) => void;
 	onEditClip: (clip: AxcutClip) => void;
 	/** Opens the voiceover recorder. Shell-level like the clip editor: the
 	 *  dialog owns the microphone and the shell owns the transport. */
@@ -1106,7 +1117,10 @@ export function V4Timeline({
 					// Grow the owned-id list to cover every fragment, keeping ids stable
 					// across frames; ids past the current fragment count are dropped.
 					while (trimOwned.length < ranges.length) trimOwned.push(createId("trim"));
-					const entries = ranges.map((rng, i) => ({ id: trimOwned[i], ...rng }));
+					const entries = ranges.map((rng, i) => ({
+						id: trimOwned[i],
+						...rng,
+					}));
 					const dropIds = trimOwned.slice(ranges.length);
 					await tl.setTrimEntries(entries, dropIds);
 				}
@@ -1143,7 +1157,14 @@ export function V4Timeline({
 							savedAnnotationRows,
 						)
 					: undefined;
-				const nextState = { id: pill.id, kind: pill.kind, start: ns, end: ne, drop, layers };
+				const nextState = {
+					id: pill.id,
+					kind: pill.kind,
+					start: ns,
+					end: ne,
+					drop,
+					layers,
+				};
 				activePillDragRef.current = nextState;
 				setActivePillDrag(nextState);
 			};
@@ -1653,7 +1674,12 @@ export function V4Timeline({
 
 	// `shortcut` is the user's live binding, shown as the tooltip's chip. The strings carry no key:
 	// these actions can be remapped, and a key written into a translation would then lie.
-	const tools: Array<{ id: ToolId; label: string; shortcut: string; icon: React.ReactNode }> = [
+	const tools: Array<{
+		id: ToolId;
+		label: string;
+		shortcut: string;
+		icon: React.ReactNode;
+	}> = [
 		{
 			id: "cut",
 			label: t("buttons.addTrim"),
@@ -1809,10 +1835,18 @@ export function V4Timeline({
 							? "none"
 							: "transform 150ms cubic-bezier(0.2, 0, 0, 1)",
 					...(seg.suppressLeftSeam
-						? { borderTopLeftRadius: 0, borderBottomLeftRadius: 0, borderLeftWidth: 0 }
+						? {
+								borderTopLeftRadius: 0,
+								borderBottomLeftRadius: 0,
+								borderLeftWidth: 0,
+							}
 						: {}),
 					...(seg.suppressRightSeam
-						? { borderTopRightRadius: 0, borderBottomRightRadius: 0, borderRightWidth: 0 }
+						? {
+								borderTopRightRadius: 0,
+								borderBottomRightRadius: 0,
+								borderRightWidth: 0,
+							}
 						: {}),
 				}}
 				onPointerDown={seg.interactive ? (e) => startPillDrag(e, p, "move") : undefined}
@@ -2128,7 +2162,13 @@ export function V4Timeline({
 											onClick={() => void runAutoZooms()}
 										>
 											<ZoomIn size={16} style={{ flexShrink: 0 }} />
-											<span style={{ display: "flex", flexDirection: "column", gap: 1 }}>
+											<span
+												style={{
+													display: "flex",
+													flexDirection: "column",
+													gap: 1,
+												}}
+											>
 												<span style={{ fontWeight: 600 }}>{t("toolbar.automaticZooms")}</span>
 												<span style={{ fontSize: 12, color: "var(--muted)" }}>
 													{t("toolbar.automaticZoomsHint")}
@@ -2152,7 +2192,13 @@ export function V4Timeline({
 											) : (
 												<Sparkles size={16} style={{ flexShrink: 0 }} />
 											)}
-											<span style={{ display: "flex", flexDirection: "column", gap: 1 }}>
+											<span
+												style={{
+													display: "flex",
+													flexDirection: "column",
+													gap: 1,
+												}}
+											>
 												<span style={{ fontWeight: 600 }}>{t("toolbar.smartZoomsAndCuts")}</span>
 												<span style={{ fontSize: 12, color: "var(--muted)" }}>{smartCutsHint}</span>
 											</span>
@@ -2210,7 +2256,11 @@ export function V4Timeline({
 											>
 												<div
 													className={styles.recMenu}
-													style={{ position: "relative", bottom: "auto", width: 244 }}
+													style={{
+														position: "relative",
+														bottom: "auto",
+														width: 244,
+													}}
 												>
 													<button
 														type="button"
@@ -2221,7 +2271,13 @@ export function V4Timeline({
 														}}
 													>
 														<Mic size={16} style={{ flexShrink: 0 }} />
-														<span style={{ display: "flex", flexDirection: "column", gap: 1 }}>
+														<span
+															style={{
+																display: "flex",
+																flexDirection: "column",
+																gap: 1,
+															}}
+														>
 															<span style={{ fontWeight: 600 }}>{t("audio.addVoiceover")}</span>
 															<span style={{ fontSize: 12, color: "var(--muted)" }}>
 																{t("audio.addVoiceoverHint")}
@@ -2240,7 +2296,13 @@ export function V4Timeline({
 														}}
 													>
 														<Music size={16} style={{ flexShrink: 0 }} />
-														<span style={{ display: "flex", flexDirection: "column", gap: 1 }}>
+														<span
+															style={{
+																display: "flex",
+																flexDirection: "column",
+																gap: 1,
+															}}
+														>
 															<span style={{ fontWeight: 600 }}>{ts("audioTrack.add")}</span>
 															<span style={{ fontSize: 12, color: "var(--muted)" }}>
 																{t("audio.importFileHint")}
@@ -2422,13 +2484,17 @@ export function V4Timeline({
 								<div className={styles.tlLane} data-track-kind="speed">
 									{renderPills(
 										speedPills,
-										t("hints.pressSpeed", { key: formatBinding(shortcuts.addSpeed, isMac) }),
+										t("hints.pressSpeed", {
+											key: formatBinding(shortcuts.addSpeed, isMac),
+										}),
 									)}
 								</div>
 								<div className={styles.tlLane} data-track-kind="trim">
 									{renderPills(
 										trimPills,
-										t("hints.pressTrim", { key: formatBinding(shortcuts.addTrim, isMac) }),
+										t("hints.pressTrim", {
+											key: formatBinding(shortcuts.addTrim, isMac),
+										}),
 									)}
 								</div>
 								<div className={styles.tlLane} data-track-kind="zoom">
@@ -2436,7 +2502,9 @@ export function V4Timeline({
 									<TooltipProvider>{renderZoomTrails()}</TooltipProvider>
 									{renderPills(
 										zoomPills,
-										t("hints.pressZoom", { key: formatBinding(shortcuts.addZoom, isMac) }),
+										t("hints.pressZoom", {
+											key: formatBinding(shortcuts.addZoom, isMac),
+										}),
 									)}
 								</div>
 								<LayoutLane tl={tl} total={total} canvasRef={canvasRef} pxPerSec={pxPerSec} />
@@ -2447,6 +2515,14 @@ export function V4Timeline({
 								{tl.shaderEffectRanges.length > 0 ? (
 									<div className={styles.tlLane}>{renderPills(shaderEffectPills, "")}</div>
 								) : null}
+								<CaptionLane
+									tl={tl}
+									total={total}
+									canvasRef={canvasRef}
+									pxPerSec={pxPerSec}
+									onSeek={setCurrentTime}
+									onEditCaption={onEditCaption}
+								/>
 								{/* Imported audio tracks (issue #350). Always shown, like every other
 								    lane — "Add audio" is a toolbar peer of the region tools now (and
 								    has a keyboard shortcut), so an empty lane advertises the shortcut
@@ -2466,7 +2542,10 @@ export function V4Timeline({
 									{tl.audioTracks.length === 0 ? (
 										<span
 											className={styles.laneEmpty}
-											style={{ left: `${nav.start * 100}%`, width: `${navSpan * 100}%` }}
+											style={{
+												left: `${nav.start * 100}%`,
+												width: `${navSpan * 100}%`,
+											}}
 										>
 											{t("hints.pressAudio", {
 												audioKey: formatBinding(shortcuts.addAudio, isMac),

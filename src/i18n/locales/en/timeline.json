@@ -131,5 +131,11 @@
 		"vertical-stack": "Top / bottom",
 		"camera-only": "Camera only",
 		"no-webcam": "Screen only"
+	},
+	"captions": {
+		"laneTitle": "Captions",
+		"resizeStart": "Resize caption start",
+		"resizeEnd": "Resize caption end",
+		"doubleClickHint": "Double-click to edit"
 	}
 }
