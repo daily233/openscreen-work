@@ -9,8 +9,16 @@
 // translation is stored beside the transcript, keyed by segment id, and picking
 // "Original" goes straight back to the SSOT text.
 
-import { Captions as CaptionsIcon, Languages, Loader2, Trash2, X } from "lucide-react";
-import { useMemo, useState } from "react";
+import {
+	Captions as CaptionsIcon,
+	Check,
+	ChevronDown,
+	Languages,
+	Loader2,
+	Trash2,
+	X,
+} from "lucide-react";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Tooltip, TooltipProvider } from "@/components/ui/tooltip";
 import { useScopedT } from "@/contexts/I18nContext";
 import type {
@@ -44,7 +52,12 @@ import {
 } from "@/lib/ai-edition/store/transcriptionStore";
 import { useCaptions } from "@/lib/ai-edition/store/useCaptions";
 import { firstTimelineBusyView } from "@/lib/ai-edition/transcription/status";
-import { TEXT_FONT_FAMILIES, TEXT_FONT_LABELS } from "@/lib/textFonts";
+import {
+	CJK_TEXT_FONT_FAMILIES,
+	LATIN_TEXT_FONT_FAMILIES,
+	TEXT_FONT_LABELS,
+	type TextFontFamily,
+} from "@/lib/textFonts";
 import { nativeBridgeClient } from "@/native";
 import styles from "./NewEditorShell.module.css";
 import { ChoiceRow, SliderCell, Toggle } from "./RightPanes";
@@ -53,22 +66,22 @@ import { useTranscriptionLabel } from "./TranscriptionStatus";
 import { transcriptionBusyLabel } from "./transcriptionBusyLabel";
 
 /** Offered as translation targets. Codes double as the storage key. */
-const TRANSLATION_LANGUAGES: ReadonlyArray<{ code: string; label: string }> = [
-	{ code: "en", label: "English" },
-	{ code: "fr", label: "Français" },
-	{ code: "es", label: "Español" },
-	{ code: "de", label: "Deutsch" },
-	{ code: "it", label: "Italiano" },
-	{ code: "pt", label: "Português" },
-	{ code: "nl", label: "Nederlands" },
-	{ code: "pl", label: "Polski" },
-	{ code: "tr", label: "Türkçe" },
-	{ code: "ru", label: "Русский" },
-	{ code: "ar", label: "العربية" },
-	{ code: "hi", label: "हिन्दी" },
-	{ code: "ja", label: "日本語" },
-	{ code: "ko", label: "한국어" },
-	{ code: "zh", label: "中文" },
+const TRANSLATION_LANGUAGES: ReadonlyArray<{ value: string; label: string }> = [
+	{ value: "en", label: "English" },
+	{ value: "fr", label: "Français" },
+	{ value: "es", label: "Español" },
+	{ value: "de", label: "Deutsch" },
+	{ value: "it", label: "Italiano" },
+	{ value: "pt", label: "Português" },
+	{ value: "nl", label: "Nederlands" },
+	{ value: "pl", label: "Polski" },
+	{ value: "tr", label: "Türkçe" },
+	{ value: "ru", label: "Русский" },
+	{ value: "ar", label: "العربية" },
+	{ value: "hi", label: "हिन्दी" },
+	{ value: "ja", label: "日本語" },
+	{ value: "ko", label: "한국어" },
+	{ value: "zh", label: "中文" },
 ];
 
 const CAPTION_ANCHORS = (["top", "bottom"] as const).flatMap((v) =>
@@ -155,7 +168,7 @@ export function CaptionsPane({ onClose }: { onClose?: () => void } = {}) {
 	const silentMedia = gate.state === "blocked" && gate.reason === "no-audio";
 	const engineError = gate.state === "blocked" && gate.reason === "failed" ? gate.message : null;
 
-	const [target, setTarget] = useState<string>(TRANSLATION_LANGUAGES[1].code);
+	const [target, setTarget] = useState<string>(TRANSLATION_LANGUAGES[1].value);
 	const [translating, setTranslating] = useState(false);
 	const [translateError, setTranslateError] = useState<string | null>(null);
 
@@ -174,7 +187,7 @@ export function CaptionsPane({ onClose }: { onClose?: () => void } = {}) {
 	const handleTranslate = async () => {
 		const doc = useProjectStore.getState().document;
 		if (!doc) return;
-		const label = TRANSLATION_LANGUAGES.find((l) => l.code === target)?.label ?? target;
+		const label = TRANSLATION_LANGUAGES.find((l) => l.value === target)?.label ?? target;
 		setTranslating(true);
 		setTranslateError(null);
 		try {
@@ -398,43 +411,27 @@ export function CaptionsPane({ onClose }: { onClose?: () => void } = {}) {
 
 				<div className={`${styles.field} ${styles.fieldStack}`}>
 					<span className={styles.fieldLabel}>{t("captions.style")}</span>
-					<select
-						aria-label={t("captions.style")}
-						style={{ ...selectStyle, width: "100%" }}
+					<EditorSelect<CaptionStyleId>
+						label={t("captions.style")}
 						disabled={disabled}
-						value={styleId ?? "custom"}
-						onChange={(event) => {
-							const id = CAPTION_STYLE_IDS.find((id) => id === event.target.value);
-							if (id) void set(CAPTION_STYLES[id]);
-						}}
-					>
-						{styleId === null && (
-							<option value="custom" disabled>
-								{t("captions.customize")}
-							</option>
-						)}
-						{CAPTION_STYLE_IDS.map((id) => (
-							<option key={id} value={id}>
-								{t(`captions.styles.${id}`)}
-							</option>
-						))}
-					</select>
+						value={styleId}
+						placeholder={t("captions.customize")}
+						options={CAPTION_STYLE_IDS.map((id) => ({
+							value: id,
+							label: t(`captions.styles.${id}`),
+						}))}
+						onChange={(id) => void set(CAPTION_STYLES[id])}
+					/>
 				</div>
 				<div className={`${styles.field} ${styles.fieldStack}`}>
 					<span className={styles.fieldLabel}>{t("captions.font")}</span>
-					<select
-						aria-label={t("captions.font")}
-						style={{ ...selectStyle, width: "100%" }}
+					<EditorSelect
+						label={t("captions.font")}
 						disabled={disabled}
 						value={settings.fontFamily}
-						onChange={(event) => void set({ fontFamily: event.target.value })}
-					>
-						{TEXT_FONT_FAMILIES.map((font) => (
-							<option key={font} value={font} style={{ fontFamily: font }}>
-								{TEXT_FONT_LABELS[font]}
-							</option>
-						))}
-					</select>
+						options={FONT_OPTIONS}
+						onChange={(fontFamily) => void set({ fontFamily })}
+					/>
 				</div>
 				<div className={styles.paneRow}>
 					<span className={styles.label}>{t("captions.bold")}</span>
@@ -643,18 +640,14 @@ export function CaptionsPane({ onClose }: { onClose?: () => void } = {}) {
 						gap: 8,
 					}}
 				>
-					<select
+					<EditorSelect
+						label={t("captions.language")}
 						value={target}
 						disabled={disabled || translating}
-						onChange={(e) => setTarget(e.target.value)}
-						style={{ ...selectStyle, flex: 1, minWidth: 0 }}
-					>
-						{TRANSLATION_LANGUAGES.map((language) => (
-							<option key={language.code} value={language.code}>
-								{language.label}
-							</option>
-						))}
-					</select>
+						onChange={setTarget}
+						options={TRANSLATION_LANGUAGES}
+						dropUp
+					/>
 					<button
 						type="button"
 						className={`${styles.btn} ${styles.btnSecondary}`}
@@ -697,14 +690,157 @@ export function CaptionsPane({ onClose }: { onClose?: () => void } = {}) {
 
 const CAPTION_STYLE_IDS = Object.keys(CAPTION_STYLES) as CaptionStyleId[];
 
-const selectStyle: React.CSSProperties = {
-	height: 32,
-	padding: "0 10px",
-	borderRadius: 8,
-	border: "1px solid var(--border)",
-	background: "var(--surface-2)",
-	color: "var(--fg)",
-	font: "500 12.5px var(--font-body)",
-	minWidth: 120,
-	cursor: "pointer",
-};
+function fontOption(fontFamily: TextFontFamily) {
+	return { value: fontFamily, label: TEXT_FONT_LABELS[fontFamily], fontFamily };
+}
+
+const FONT_OPTIONS = [
+	{ label: "中文字体", options: CJK_TEXT_FONT_FAMILIES.map(fontOption) },
+	{ label: "English / Latin", options: LATIN_TEXT_FONT_FAMILIES.map(fontOption) },
+];
+
+type SelectOption<T extends string> = { value: T; label: string; fontFamily?: string };
+type SelectGroup<T extends string> = { label: string; options: readonly SelectOption<T>[] };
+
+function EditorSelect<T extends string>({
+	label,
+	value,
+	options,
+	onChange,
+	disabled,
+	placeholder,
+	dropUp = false,
+}: {
+	label: string;
+	value: T | null;
+	options: readonly (SelectOption<T> | SelectGroup<T>)[];
+	onChange: (value: T) => void;
+	disabled: boolean;
+	placeholder?: string;
+	dropUp?: boolean;
+}) {
+	const root = useRef<HTMLDivElement>(null);
+	const menuId = useId();
+	const items = options.flatMap((item) => ("options" in item ? item.options : [item]));
+	const selected = items.findIndex((item) => item.value === value);
+	const [cursor, setCursor] = useState<number | null>(null);
+	const [up, setUp] = useState(dropUp);
+	const open = cursor !== null && !disabled;
+	const optionId = (key: string) => `${menuId}-${encodeURIComponent(key)}`;
+	const activeId = open ? optionId(items[cursor].value) : undefined;
+
+	useEffect(() => {
+		if (!open) return;
+		function dismiss(event: PointerEvent) {
+			if (event.target instanceof Node && !root.current?.contains(event.target)) setCursor(null);
+		}
+		document.addEventListener("pointerdown", dismiss, true);
+		return () => document.removeEventListener("pointerdown", dismiss, true);
+	}, [open]);
+
+	useLayoutEffect(() => {
+		if (activeId) document.getElementById(activeId)?.scrollIntoView?.({ block: "nearest" });
+	}, [activeId]);
+
+	function show(index: number) {
+		const rect = root.current?.getBoundingClientRect();
+		if (rect) {
+			const below = window.innerHeight - rect.bottom;
+			setUp(dropUp || (below < 244 && rect.top > below));
+		}
+		setCursor(index);
+	}
+
+	function choose(next: T) {
+		setCursor(null);
+		onChange(next);
+	}
+
+	function renderOption(item: SelectOption<T>) {
+		const id = optionId(item.value);
+		const checked = item.value === value;
+		return (
+			<button
+				type="button"
+				role="option"
+				tabIndex={-1}
+				key={item.value}
+				id={id}
+				aria-selected={checked}
+				data-highlighted={id === activeId}
+				className={
+					checked
+						? `${styles.editorSelectOption} ${styles.editorSelectOptionActive}`
+						: styles.editorSelectOption
+				}
+				style={{ fontFamily: item.fontFamily }}
+				onMouseDown={(event) => event.preventDefault()}
+				onClick={() => choose(item.value)}
+			>
+				<span>{item.label}</span>
+				{checked && <Check size={14} aria-hidden="true" />}
+			</button>
+		);
+	}
+
+	return (
+		<div className={styles.editorSelect} ref={root}>
+			<button
+				type="button"
+				role="combobox"
+				aria-label={label}
+				aria-expanded={open}
+				aria-haspopup="listbox"
+				aria-controls={open ? menuId : undefined}
+				aria-activedescendant={activeId}
+				disabled={disabled}
+				className={styles.editorSelectTrigger}
+				onBlur={() => setCursor(null)}
+				onClick={() => (open ? setCursor(null) : show(Math.max(0, selected)))}
+				onKeyDown={(event) => {
+					const { key } = event;
+					if (key === "ArrowDown" || key === "ArrowUp") {
+						event.preventDefault();
+						event.stopPropagation();
+						const step = key === "ArrowDown" ? 1 : -1;
+						const start = cursor ?? (selected < 0 && step < 0 ? 0 : selected);
+						const next = (start + step + items.length) % items.length;
+						if (open) setCursor(next);
+						else show(next);
+					} else if (key === "Enter" || key === " " || (open && key === "Escape")) {
+						event.preventDefault();
+						event.stopPropagation();
+						if (!open) show(Math.max(0, selected));
+						else if (key === "Escape") setCursor(null);
+						else choose(items[cursor].value);
+					}
+				}}
+			>
+				<span>{items[selected]?.label ?? placeholder}</span>
+				<ChevronDown className={styles.editorSelectChevron} size={14} aria-hidden="true" />
+			</button>
+			{open && (
+				<div
+					role="listbox"
+					id={menuId}
+					aria-label={label}
+					className={styles.editorSelectMenu}
+					data-drop-up={up}
+				>
+					{options.map((item) =>
+						"options" in item ? (
+							<div key={item.label} role="group" aria-label={item.label}>
+								<div className={styles.editorSelectGroupLabel} aria-hidden="true">
+									{item.label}
+								</div>
+								{item.options.map(renderOption)}
+							</div>
+						) : (
+							renderOption(item)
+						),
+					)}
+				</div>
+			)}
+		</div>
+	);
+}

@@ -35,12 +35,19 @@
 
 .snip-header {
 	-webkit-app-region: drag;
-	padding: 12px 16px 12px 22px;
+	display: grid;
+	grid-template-columns: 1fr auto 1fr;
+	padding: 12px 16px;
 	font-size: 14px;
 	font-weight: 600;
 }
 
-.snip-header::before {
+.snip-title {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+}
+.snip-title::before {
 	content: "";
 	width: 8px;
 	height: 8px;
@@ -54,23 +61,29 @@
 	align-self: center;
 	gap: 4px;
 	padding: 3px;
-	margin-bottom: 12px;
+	-webkit-app-region: no-drag;
 	border-radius: 9999px;
 	background: var(--hud-wash);
 	box-shadow: inset 0 0 0 1px var(--hud-line);
 }
 
-.snip-tabs button {
+.snip .snip-tabs button {
 	width: auto;
-	padding: 0 24px;
+	display: flex;
+	align-items: center;
+	gap: 5px;
+	padding: 0 14px;
 	background: transparent;
 	color: var(--hud-muted);
 }
 
-.snip-tabs button[aria-selected="true"] {
+.snip .snip-tabs button[aria-selected="true"] {
 	background: var(--hud-active);
 	color: var(--hud-accent);
-	box-shadow: inset 0 0 0 1px var(--hud-line);
+	box-shadow:
+		inset 0 0 0 1px #38bdf85c,
+		inset 0 1px 0 #ffffff42,
+		0 2px 6px rgba(0, 0, 0, 0.14);
 	font-weight: 600;
 }
 
@@ -83,7 +96,7 @@
 .snip-body {
 	flex: 1;
 	overflow-y: auto;
-	padding: 0 16px;
+	padding: 4px 16px 8px;
 	scrollbar-width: thin;
 	scrollbar-color: #475263 transparent;
 }
@@ -119,8 +132,7 @@
 	font-size: 12.5px;
 }
 
-.snip input,
-.snip select {
+.snip input {
 	min-width: 0;
 	padding: 8px 11px;
 	border: 1px solid var(--hud-line);
@@ -139,17 +151,10 @@
 	user-select: text;
 }
 
-.snip-value select {
-	width: 40%;
-	text-overflow: ellipsis;
+.snip-value .snip-model-select {
+	width: 42%;
 }
-
-.snip option {
-	background: Canvas;
-}
-
-.snip input:focus,
-.snip select:focus {
+.snip input:focus {
 	border-color: rgba(52, 211, 153, 0.55);
 	box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.14);
 }
@@ -180,14 +185,14 @@
 	opacity: 0.5;
 }
 
-.snip-header button {
+.snip-header > button {
 	margin-left: auto;
 	width: 30px;
 	height: 30px;
 	background: transparent;
 }
 
-.snip-header button:enabled:hover {
+.snip-header > button:enabled:hover {
 	background-color: rgba(255, 255, 255, 0.08);
 	color: var(--hud-rose);
 }
@@ -617,7 +622,6 @@
 	overflow: visible;
 }
 .snip-document,
-.snip-phrase > span,
 .snip-actions {
 	box-sizing: border-box;
 	color: var(--hud-ink);
@@ -650,21 +654,26 @@
 }
 
 .snip-phrase > span {
-	display: block;
 	position: absolute;
+	box-sizing: border-box;
 	width: max-content;
-	min-width: 100%;
 	max-width: var(--room);
-	padding: 2px 5px;
-	white-space: pre-wrap;
-	overflow-wrap: anywhere;
 	max-height: var(--height);
 	overflow-y: auto;
-	line-height: 1.35;
-	box-shadow: 0 1px 4px #0003;
-	border-radius: 5px;
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+	background: var(--phrase-bg, var(--hud-input));
+	color: var(--phrase-ink, var(--hud-ink));
+	min-width: 100%;
+	min-height: 100%;
+	padding: 0 3px;
+	border-radius: 3px;
+	box-shadow: none;
+	backdrop-filter: none;
+	line-height: 1.25;
+	display: flex;
+	align-items: center;
 }
-
 .snip-phrase[data-up="true"] > span {
 	bottom: 0;
 }
@@ -673,27 +682,23 @@
 	z-index: 5;
 }
 
-.snip-phrase > .snip-phrase-box {
-	display: flex;
-	flex-direction: column;
-	gap: 2px;
-	padding: 3px 6px;
+.snip-compare-panel {
+	position: absolute;
+	outline: 1px solid rgba(56, 189, 248, 0.7);
+	border-radius: 6px;
+	overflow: hidden;
+	box-shadow: 0 8px 28px rgba(0, 0, 0, 0.28);
 }
-
-.snip-phrase-source {
-	font-size: 0.78em;
-	line-height: 1.25;
-	color: var(--hud-muted);
-	border-bottom: 1px solid var(--hud-line);
-	padding-bottom: 2px;
-	margin-bottom: 1px;
+.snip-compare-canvas {
+	display: block;
+	width: 100%;
+	height: 100%;
 }
-
-.snip-phrase-target {
-	line-height: 1.3;
-	color: var(--hud-ink);
+.snip-compare-panel > div {
+	position: absolute;
+	inset: 0;
+	transform-origin: top left;
 }
-
 .snip-document {
 	resize: none;
 	overflow: auto;

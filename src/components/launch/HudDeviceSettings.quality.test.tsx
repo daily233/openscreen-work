@@ -215,6 +215,23 @@ it("keeps the update flow inline and displays progress from the updater", () => 
 	}
 });
 
+it("opens upward near the bottom, supports keyboard selection and dismisses outside", () => {
+	const devices = ["a", "b"].map((deviceId) => ({ deviceId, label: deviceId, groupId: "group" }));
+	const onSelectMic = vi.fn();
+	renderPanel({ micDevices: devices, onSelectMic });
+	const trigger = screen.getByRole("combobox", { name: labels.microphone });
+	vi.spyOn(trigger, "getBoundingClientRect").mockReturnValue(
+		new DOMRect(10, window.innerHeight - 50, 180, 32),
+	);
+	fireEvent.keyDown(trigger, { key: " " });
+	expect(screen.getByRole("listbox").dataset.dropUp).toBe("true");
+	fireEvent.keyDown(trigger, { key: "ArrowUp" });
+	fireEvent.keyDown(trigger, { key: "Enter" });
+	expect(onSelectMic).toHaveBeenCalledWith(devices[1]);
+	fireEvent.click(trigger);
+	fireEvent.pointerDown(document.body);
+	expect(screen.queryByRole("listbox")).toBeNull();
+});
 it("selects microphone and camera devices by ID", () => {
 	const onSelectMic = vi.fn();
 	const onSelectCamera = vi.fn();
@@ -228,9 +245,9 @@ it("selects microphone and camera devices by ID", () => {
 	});
 	for (const name of [labels.microphone, labels.camera]) {
 		const select = screen.getByRole("combobox", { name });
-		expect(select).toBeInstanceOf(HTMLSelectElement);
-		expect((select as HTMLSelectElement).value).toBe("a");
-		fireEvent.change(select, { target: { value: "b" } });
+		expect(select.textContent).toBe("a");
+		fireEvent.click(select);
+		fireEvent.click(screen.getByRole("option", { name: "b" }));
 	}
 	expect(onSelectMic).toHaveBeenCalledWith(devices[1]);
 	expect(onSelectCamera).toHaveBeenCalledWith(devices[1]);

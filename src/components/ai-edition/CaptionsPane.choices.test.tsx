@@ -56,35 +56,71 @@ describe("caption choices", () => {
 	it("applies presets and shows custom settings after a font change", () => {
 		show();
 		const style = screen.getByRole("combobox", { name: "Style" });
-		expect(
-			within(style)
-				.getAllByRole("option")
-				.map((option) => option.textContent),
-		).toEqual(["Classic", "Bold", "Minimal", "Light"]);
-		fireEvent.change(style, { target: { value: "bold" } });
+		fireEvent.click(style);
+		expect(screen.getAllByRole("option").map((option) => option.textContent)).toEqual([
+			"Classic",
+			"Bold",
+			"Minimal",
+			"Light",
+		]);
+		fireEvent.click(screen.getByRole("option", { name: "Bold" }));
 		expect(stored().fontFamily).toBe("Oswald");
+		expect(style).toHaveTextContent("Bold");
 		const font = screen.getByRole("combobox", { name: "Font" });
-		const families = within(font)
-			.getAllByRole("option")
-			.map((option) => option.getAttribute("value"));
-		expect(families).toHaveLength(11);
-		expect(families).toEqual(
-			expect.arrayContaining([
-				"Poppins",
-				"ZCOOL QingKe HuangYou",
-				"Smiley Sans",
-				"ZCOOL KuaiLe",
-				"ZCOOL XiaoWei",
-				"Ma Shan Zheng",
-			]),
-		);
-		expect(within(font).getByRole("option", { name: "得意黑 (Smiley Sans)" })).toHaveStyle({
-			fontFamily: "Smiley Sans",
+		fireEvent.click(font);
+		expect(screen.getByRole("option", { name: "Oswald" })).toHaveAttribute("aria-selected", "true");
+		fireEvent.click(screen.getByRole("option", { name: "霞鹜漫黑 · 综艺粗体" }));
+		expect(stored().fontFamily).toBe("LXGW Marker Gothic");
+		expect(style).toHaveTextContent("Customize");
+		expect(font).toHaveAttribute("aria-expanded", "false");
+	});
+
+	it("previews each family in its language group", () => {
+		show();
+		fireEvent.click(screen.getByRole("combobox", { name: "Font" }));
+		const chinese = within(screen.getByRole("group", { name: "中文字体" })).getAllByRole("option");
+		const previews = [
+			["LXGW Marker Gothic", "霞鹜漫黑 · 综艺粗体"],
+			["Smiley Sans", "得意黑 · 动感斜黑"],
+			["ZCOOL KuaiLe", "站酷快乐体 · 综艺圆体"],
+			["ZCOOL QingKe HuangYou", "站酷庆科黄油体 · 现代黑"],
+			["ZCOOL XiaoWei", "站酷小薇体 · 精致衬线"],
+			["Zhi Mang Xing", "志莽行书 · 综艺花字"],
+			["Long Cang", "龙藏体 · 活力手写"],
+			["Ma Shan Zheng", "马善政楷书 · 毛笔书法"],
+			["Liu Jian Mao Cao", "流江毛草 · 夸张狂草"],
+		];
+		expect(chinese).toHaveLength(9);
+		previews.forEach(([fontFamily, label], i) => {
+			expect(chinese[i]).toHaveAccessibleName(label);
+			expect(chinese[i]).toHaveStyle({ fontFamily });
 		});
-		fireEvent.change(font, { target: { value: "Smiley Sans" } });
-		expect(stored().fontFamily).toBe("Smiley Sans");
-		expect(style).toHaveValue("custom");
-		expect(within(style).getByRole("option", { name: "Customize" })).toBeDisabled();
+		const latin = within(screen.getByRole("group", { name: "English / Latin" })).getAllByRole(
+			"option",
+		);
+		expect(latin).toHaveLength(6);
+		["Inter", "Poppins", "Lora", "Oswald", "Caveat", "IBM Plex Mono"].forEach((fontFamily, i) => {
+			expect(latin[i]).toHaveAccessibleName(fontFamily);
+			expect(latin[i]).toHaveStyle({ fontFamily });
+		});
+	});
+
+	it("navigates translation targets and dismisses without committing", () => {
+		show();
+		const target = screen.getByRole("combobox", { name: "Language" });
+		fireEvent.keyDown(target, { key: "Enter" });
+		expect(screen.getByRole("listbox")).toHaveAttribute("data-drop-up", "true");
+		fireEvent.keyDown(target, { key: "ArrowDown" });
+		fireEvent.keyDown(target, { key: "Escape" });
+		expect(target).toHaveTextContent("Français");
+		expect(screen.queryByRole("listbox")).toBeNull();
+		fireEvent.click(target);
+		fireEvent.keyDown(target, { key: "ArrowUp" });
+		fireEvent.keyDown(target, { key: "Enter" });
+		expect(target).toHaveTextContent("English");
+		fireEvent.click(target);
+		fireEvent.pointerDown(document.body);
+		expect(target).toHaveAttribute("aria-expanded", "false");
 	});
 
 	it("puts language after line controls and omits explanatory notes", () => {

@@ -1,4 +1,4 @@
-import { Eye, EyeOff, X } from "lucide-react";
+import { Eye, EyeOff, Keyboard, Languages, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
 	defaults,
@@ -7,6 +7,7 @@ import {
 	type SnipCommand,
 	type SnipState,
 } from "../electron/snipCore";
+import { GlassSelect } from "./components/launch/GlassSelect";
 import { useHudTheme } from "./lib/hudTheme";
 import "./snip.css";
 import { PinWindow } from "./components/launch/PinWindow";
@@ -170,29 +171,29 @@ export function SnipWindow() {
 		<div className="snip-shell">
 			<main className="snip">
 				<header className="snip-header">
-					设置
+					<span className="snip-title">设置</span>
+					<div className="snip-tabs" role="tablist" aria-label="设置">
+						<button
+							type="button"
+							role="tab"
+							aria-selected={tab === "shortcuts"}
+							onClick={() => setTab("shortcuts")}
+						>
+							<Keyboard size={13} /> 快捷键
+						</button>
+						<button
+							type="button"
+							role="tab"
+							aria-selected={tab === "translate"}
+							onClick={() => setTab("translate")}
+						>
+							<Languages size={13} /> 翻译设置
+						</button>
+					</div>
 					<button type="button" aria-label="关闭" title="关闭" onClick={close}>
 						<X size={16} />
 					</button>
 				</header>
-				<div className="snip-tabs" role="tablist" aria-label="设置">
-					<button
-						type="button"
-						role="tab"
-						aria-selected={tab === "shortcuts"}
-						onClick={() => setTab("shortcuts")}
-					>
-						快捷键
-					</button>
-					<button
-						type="button"
-						role="tab"
-						aria-selected={tab === "translate"}
-						onClick={() => setTab("translate")}
-					>
-						翻译设置
-					</button>
-				</div>
 				<div className="snip-body" role="tabpanel" key={tab}>
 					{tab === "shortcuts" ? (
 						<>
@@ -227,16 +228,17 @@ export function SnipWindow() {
 								<h2>翻译与 AI 接口</h2>
 								<div className="snip-field">
 									<label htmlFor="engine">翻译引擎</label>
-									<select
+									<GlassSelect
 										id="engine"
-										aria-label="翻译引擎"
+										ariaLabel="翻译引擎"
 										value={config.engine ?? (config.base && config.model ? "ai" : "fast")}
-										onChange={(e) => setConfig({ ...config, engine: e.target.value as Engine })}
-									>
-										<option value="google">Google 翻译</option>
-										<option value="fast">极速翻译（自动回退）</option>
-										<option value="ai">AI 精翻</option>
-									</select>
+										options={[
+											{ value: "google", label: "Google 翻译" },
+											{ value: "fast", label: "极速翻译（自动回退）" },
+											{ value: "ai", label: "AI 精翻" },
+										]}
+										onChange={(v) => setConfig({ ...config, engine: v as Engine })}
+									/>
 								</div>
 								{field("base")}
 								{field("key")}

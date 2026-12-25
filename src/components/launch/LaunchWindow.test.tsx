@@ -2194,10 +2194,14 @@ describe("LaunchWindow device settings", () => {
 		fireEvent.click(await screen.findByTestId("launch-device-settings-button"));
 		const panel = await screen.findByTestId("hud-device-settings");
 
-		fireEvent.change(within(panel).getByRole("combobox", { name: "Input device" }), {
-			target: { value: "mic-b" },
-		});
-
+		const picker = within(panel).getByRole("combobox", { name: "Input device" });
+		fireEvent.click(picker);
+		fireEvent.keyDown(picker, { key: "Escape" });
+		expect(screen.queryByRole("listbox")).toBeNull();
+		expect(picker).toHaveFocus();
+		expect(panel).toBeInTheDocument();
+		fireEvent.click(picker);
+		fireEvent.click(screen.getByRole("option", { name: "Mic B" }));
 		// Selection is a preference, not an activation — that separation is the
 		// whole reason the picker moved out of the mic button.
 		expect(recorderState.value.setMicrophoneDeviceId).toHaveBeenCalledWith("mic-b");
