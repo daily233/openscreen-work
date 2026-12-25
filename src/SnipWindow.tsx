@@ -1,5 +1,5 @@
 import { Eye, EyeOff, X } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
 	defaults,
 	type Engine,
@@ -10,6 +10,12 @@ import {
 import { useHudTheme } from "./lib/hudTheme";
 import "./snip.css";
 import { PinWindow } from "./components/launch/PinWindow";
+import {
+	formatPinGesture,
+	gestureFromKeyEvent,
+	gestureFromMouseEvent,
+	normalizePinGesture,
+} from "./components/launch/pinGestures";
 import { ModelField } from "./ModelField";
 
 const send = (command: SnipCommand) => window.electronAPI.snip(command);
@@ -24,7 +30,83 @@ const fields = {
 	key: ["API Key", "可选"],
 	token: ["GitHub Token", "私有仓库只读 Token（直连）"],
 } as const;
+
+const gestures = [
+	["pinOpacityGesture", "调整透明度"],
+	["pinCloseGesture", "关闭贴图"],
+	["pinResetGesture", "重置贴图"],
+] as const;
+
+function GestureField({
+	id,
+	label,
+	value,
+	change,
+}: {
+	id: (typeof gestures)[number][0];
+	label: string;
+	value: string;
+	change: (gesture: string) => void;
+}) {
+	const opacity = id === "pinOpacityGesture";
+	const input = useRef<HTMLInputElement>(null);
+	useEffect(() => {
+		const element = input.current;
+		if (!opacity || !element) return;
+		// React's passive wheel listener cannot prevent scrolling during recording.
+		function recordWheel(event: WheelEvent) {
+			const gesture = gestureFromMouseEvent("wheel", event);
+			if (!gesture) return;
+			event.preventDefault();
+			change(gesture);
+		}
+		element.addEventListener("wheel", recordWheel, { passive: false });
+		return () => element.removeEventListener("wheel", recordWheel);
+	}, [opacity, change]);
+	return (
+		<div className="snip-field">
+			<label htmlFor={id}>{label}</label>
+			<div className="snip-value">
+				<input
+					id={id}
+					ref={input}
+					type="text"
+					value={formatPinGesture(value)}
+					onChange={(e) => change(normalizePinGesture(e.target.value))}
+					onKeyDown={(e) => {
+						if (e.key === "Tab") return;
+						if (e.key === "Escape") {
+							e.stopPropagation();
+							e.currentTarget.blur();
+							return;
+						}
+						e.preventDefault();
+						const gesture = gestureFromKeyEvent(e);
+						if (gesture === "backspace" || gesture === "delete") change("none");
+						else if (gesture) change(gesture);
+					}}
+					onMouseDown={(e) => {
+						if (opacity || e.button !== 1) return;
+						e.preventDefault();
+						const gesture = gestureFromMouseEvent("middle", e);
+						if (gesture) change(gesture);
+					}}
+					onDoubleClick={(e) => {
+						if (opacity || e.button !== 0) return;
+						const gesture = gestureFromMouseEvent("dblclick", e);
+						if (gesture) change(gesture);
+					}}
+				/>
+				<button type="button" className="snip-disable" onClick={() => change("none")}>
+					禁用
+				</button>
+			</div>
+		</div>
+	);
+}
+
 export function SnipWindow() {
+	const [tab, setTab] = useState<"shortcuts" | "translate">("shortcuts");
 	useHudTheme();
 	const [state, setState] = useState<SnipState>();
 	const [config, setConfig] = useState<Preferences>();
@@ -88,110 +170,88 @@ export function SnipWindow() {
 		<div className="snip-shell">
 			<main className="snip">
 				<header className="snip-header">
-					截屏设置
+					设置
 					<button type="button" aria-label="关闭" title="关闭" onClick={close}>
 						<X size={16} />
 					</button>
 				</header>
-				<div className="snip-body">
-					<section className="snip-card">
-						<h2>快捷键</h2>
-						{field("shortcut")}
-						{field("pinShortcut")}
-						{field("pinGroupShortcut")}
-						{field("pinToggleShortcut")}
-						{field("guideShortcut")}
-						{field("eyedropperShortcut")}
-					</section>
-					<section className="snip-card">
-						<h2>贴图快捷操作（键鼠）</h2>
-						<div className="snip-field">
-							<label htmlFor="pinOpacityGesture">调整透明度</label>
-							<select
-								id="pinOpacityGesture"
-								value={config.pinOpacityGesture ?? defaults.pinOpacityGesture}
-								onChange={(e) =>
-									setConfig({
-										...config,
-										pinOpacityGesture: e.target.value as Preferences["pinOpacityGesture"],
-									})
-								}
-							>
-								<option value="ctrl+wheel">Ctrl + 滚轮</option>
-								<option value="alt+wheel">Alt + 滚轮</option>
-								<option value="shift+wheel">Shift + 滚轮</option>
-								<option value="none">禁用</option>
-							</select>
-						</div>
-						<div className="snip-field">
-							<label htmlFor="pinCloseGesture">关闭贴图</label>
-							<select
-								id="pinCloseGesture"
-								value={config.pinCloseGesture ?? defaults.pinCloseGesture}
-								onChange={(e) =>
-									setConfig({
-										...config,
-										pinCloseGesture: e.target.value as Preferences["pinCloseGesture"],
-									})
-								}
-							>
-								<option value="dblclick">双击左键</option>
-								<option value="middle">中键单击</option>
-								<option value="ctrl+dblclick">Ctrl + 双击</option>
-								<option value="shift+dblclick">Shift + 双击</option>
-								<option value="ctrl+w">Ctrl + W</option>
-								<option value="none">禁用</option>
-							</select>
-						</div>
-						<div className="snip-field">
-							<label htmlFor="pinResetGesture">重置贴图</label>
-							<select
-								id="pinResetGesture"
-								value={config.pinResetGesture ?? defaults.pinResetGesture}
-								onChange={(e) =>
-									setConfig({
-										...config,
-										pinResetGesture: e.target.value as Preferences["pinResetGesture"],
-									})
-								}
-							>
-								<option value="middle">中键单击</option>
-								<option value="ctrl+0">Ctrl + 0</option>
-								<option value="shift+dblclick">Shift + 双击</option>
-								<option value="ctrl+dblclick">Ctrl + 双击</option>
-								<option value="dblclick">双击左键</option>
-								<option value="none">禁用</option>
-							</select>
-						</div>
-						<p>滚轮缩放贴图。关闭和重置使用同一操作时，优先重置。</p>
-					</section>
-					<section className="snip-card">
-						<h2>翻译与 AI 接口</h2>
-						<div className="snip-field">
-							<label htmlFor="engine">翻译引擎</label>
-							<select
-								id="engine"
-								aria-label="翻译引擎"
-								value={config.engine ?? (config.base && config.model ? "ai" : "fast")}
-								onChange={(e) => setConfig({ ...config, engine: e.target.value as Engine })}
-							>
-								<option value="google">Google 翻译</option>
-								<option value="fast">极速翻译（自动回退）</option>
-								<option value="ai">AI 精翻</option>
-							</select>
-						</div>
-						{field("base")}
-						{field("key")}
-						<ModelField config={config} change={(model) => setConfig({ ...config, model })} />
-						<p>
-							OCR 在 Windows 本机运行。支持 Google 翻译、极速翻译（自动回退）以及自定义 AI
-							精翻接口。
-						</p>
-					</section>
-					<section className="snip-card">
-						<h2>更新与同步</h2>
-						{field("token")}
-					</section>
+				<div className="snip-tabs" role="tablist" aria-label="设置">
+					<button
+						type="button"
+						role="tab"
+						aria-selected={tab === "shortcuts"}
+						onClick={() => setTab("shortcuts")}
+					>
+						快捷键
+					</button>
+					<button
+						type="button"
+						role="tab"
+						aria-selected={tab === "translate"}
+						onClick={() => setTab("translate")}
+					>
+						翻译设置
+					</button>
+				</div>
+				<div className="snip-body" role="tabpanel" key={tab}>
+					{tab === "shortcuts" ? (
+						<>
+							<section className="snip-card">
+								<h2>全局与截屏快捷键</h2>
+								{field("shortcut")}
+								{field("pinShortcut")}
+								{field("pinGroupShortcut")}
+								{field("pinToggleShortcut")}
+								{field("guideShortcut")}
+								{field("eyedropperShortcut")}
+							</section>
+							<section className="snip-card">
+								<h2>贴图快捷操作（自由组合键鼠）</h2>
+								{gestures.map(([id, label]) => (
+									<GestureField
+										key={id}
+										id={id}
+										label={label}
+										value={config[id] ?? defaults[id]}
+										change={(gesture) => setConfig({ ...config, [id]: gesture })}
+									/>
+								))}
+								<p>
+									按住组合键滚动滚轮设置透明度。关闭和重置可录入按键、双击左键或单击中键。操作相同时优先重置。
+								</p>
+							</section>
+						</>
+					) : (
+						<>
+							<section className="snip-card">
+								<h2>翻译与 AI 接口</h2>
+								<div className="snip-field">
+									<label htmlFor="engine">翻译引擎</label>
+									<select
+										id="engine"
+										aria-label="翻译引擎"
+										value={config.engine ?? (config.base && config.model ? "ai" : "fast")}
+										onChange={(e) => setConfig({ ...config, engine: e.target.value as Engine })}
+									>
+										<option value="google">Google 翻译</option>
+										<option value="fast">极速翻译（自动回退）</option>
+										<option value="ai">AI 精翻</option>
+									</select>
+								</div>
+								{field("base")}
+								{field("key")}
+								<ModelField config={config} change={(model) => setConfig({ ...config, model })} />
+								<p>
+									OCR 在 Windows 本机运行。支持 Google 翻译、极速翻译（自动回退）以及自定义 AI
+									精翻接口。
+								</p>
+							</section>
+							<section className="snip-card">
+								<h2>更新与同步</h2>
+								{field("token")}
+							</section>
+						</>
+					)}
 				</div>
 				<footer className="snip-footer">
 					{status && <p role="status">{status}</p>}

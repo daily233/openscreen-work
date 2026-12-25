@@ -34,7 +34,7 @@ describe("right-rail panes are localized", () => {
 		renderIn("zh-CN", <VideoEffectsPane />);
 		expect(screen.getByRole("heading", { name: "画面合成" })).toBeInTheDocument();
 		expect(screen.getByText("背景")).toBeInTheDocument();
-		expect(screen.getByRole("button", { name: "帮助" })).toBeInTheDocument();
+		expect(screen.queryByRole("button", { name: "帮助" })).not.toBeInTheDocument();
 	});
 
 	it("renders the background picker in Simplified Chinese", () => {

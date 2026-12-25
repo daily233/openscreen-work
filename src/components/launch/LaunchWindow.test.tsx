@@ -2194,7 +2194,9 @@ describe("LaunchWindow device settings", () => {
 		fireEvent.click(await screen.findByTestId("launch-device-settings-button"));
 		const panel = await screen.findByTestId("hud-device-settings");
 
-		fireEvent.click(within(panel).getByRole("menuitemradio", { name: /Mic B/ }));
+		fireEvent.change(within(panel).getByRole("combobox", { name: "Input device" }), {
+			target: { value: "mic-b" },
+		});
 
 		// Selection is a preference, not an activation — that separation is the
 		// whole reason the picker moved out of the mic button.

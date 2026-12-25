@@ -770,6 +770,7 @@ export function LaunchWindow() {
 		if (w > 0 && h > 0) lastBarDimsRef.current = { w, h };
 	}, []);
 
+	// biome-ignore lint/correctness/useExhaustiveDependencies: Changing orientation changes the measured bar height before paint.
 	useLayoutEffect(() => {
 		const anchor = hudAnchorRef.current;
 		if (!anchor) return;
@@ -1557,6 +1558,7 @@ export function LaunchWindow() {
 			portalOwnsSource,
 			openSourceSelector,
 			recording,
+			region,
 			restoreSelectedSource,
 			saving,
 			startWhenDevicesReady,
@@ -2219,8 +2221,7 @@ export function LaunchWindow() {
 		() => ({
 			title: t("deviceSettings.title"),
 			folder: tEditor("rec.recordingsFolder"),
-			screenshot:
-				locale === "zh-CN" ? "截屏设置" : locale === "zh-TW" ? "截圖設定" : "Screenshot Settings",
+			screenshot: locale === "zh-CN" ? "设置" : locale === "ja-JP" ? "設定" : "Settings",
 			updateStatus: {
 				checking: locale === "zh-CN" ? "正在检查…" : locale === "zh-TW" ? "正在檢查…" : "Checking…",
 				downloading: tCommon("actions.downloadUpdate"),

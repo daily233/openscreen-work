@@ -8,13 +8,9 @@ export function hasBoxes(lines: OcrLine[]) {
 	return lines.length > 0 && lines.every(({ box }) => box && box.width > 0 && box.height > 0);
 }
 
-export function inPlace(rect: Rect, translation: Translation, comparison: boolean) {
+export function inPlace(rect: Rect, translation: Translation, _comparison?: boolean) {
 	return (
-		!comparison &&
-		!!translation.results &&
-		hasBoxes(translation.lines) &&
-		rect.width >= 220 &&
-		rect.height >= 64
+		!!translation.results && hasBoxes(translation.lines) && rect.width >= 220 && rect.height >= 64
 	);
 }
 
@@ -94,27 +90,37 @@ export function renderTranslatedScreenshot({
 	if (inPlace(rect, translation, comparison) && results) {
 		let width = rect.width,
 			height = rect.height;
-		const pills: { x: number; y: number; w: number; h: number; size: number; rows: string[] }[] =
-			[];
-		for (const [i, { box }] of lines.entries()) {
+		const maxW = Math.max(rect.width, 280) - 12;
+		type Section = { size: number; color: string; lineHeight: number; rows: string[] };
+		const pills: { x: number; y: number; w: number; h: number; sections: Section[] }[] = [];
+		for (const [i, { text, box }] of lines.entries()) {
 			if (!box || !results[i]) continue;
 			const x = box.x * rect.width;
 			let y = box.y * rect.height;
 			const size = Math.min(24, Math.max(13, box.height * rect.height * 0.8));
-			ctx.font = font(size);
-			const rows = wrapCanvasText(ctx, results[i], Math.max(rect.width, 280) - 12);
-			const w = Math.max(
-				box.width * rect.width,
-				...rows.map((row) => ctx.measureText(row).width + 12),
-			);
-			const h = rows.length * size * 1.4 + 4;
+			let w = box.width * rect.width;
+			let h = 4;
+			const sections: Section[] = [];
+			const addSection = (value: string, size: number, color: string, lineHeight: number) => {
+				ctx.font = font(size);
+				const rows = wrapCanvasText(ctx, value, maxW);
+				for (const row of rows) w = Math.max(w, ctx.measureText(row).width + 12);
+				h += rows.length * lineHeight;
+				sections.push({ size, color, lineHeight, rows });
+			};
+			if (comparison) {
+				const origSize = Math.max(11, Math.round(size * 0.78));
+				addSection(text, origSize, muted, origSize * 1.25);
+				h += 2;
+			}
+			addSection(results[i], size, ink, size * 1.4);
 			// A wrapped line must not be painted over by the following translation.
 			for (const prior of pills) {
 				if (x < prior.x + prior.w && x + w > prior.x && y < prior.y + prior.h && y + h > prior.y)
 					y = prior.y + prior.h + 2;
 			}
 			const next = pills.findIndex((pill) => pill.y > y);
-			pills.splice(next < 0 ? pills.length : next, 0, { x, y, w, h, size, rows });
+			pills.splice(next < 0 ? pills.length : next, 0, { x, y, w, h, sections });
 			width = Math.max(width, x + w);
 			height = Math.max(height, y + h);
 		}
@@ -124,14 +130,18 @@ export function renderTranslatedScreenshot({
 		);
 		ctx.drawImage(sourceCanvas, 0, 0);
 		ctx.scale(sx, sy);
-		for (const { x, y, w, h, size, rows } of pills) {
+		for (const { x, y, w, h, sections } of pills) {
 			ctx.fillStyle = paper;
 			ctx.beginPath();
 			ctx.roundRect(x, y, w, h, 5);
 			ctx.fill();
-			ctx.fillStyle = ink;
-			ctx.font = font(size);
-			rows.forEach((row, i) => ctx.fillText(row, x + 6, y + 2 + (i + 0.5) * size * 1.4));
+			let top = y + 2;
+			for (const { size, color, lineHeight, rows } of sections) {
+				ctx.fillStyle = color;
+				ctx.font = font(size);
+				rows.forEach((row, i) => ctx.fillText(row, x + 6, top + (i + 0.5) * lineHeight));
+				top += rows.length * lineHeight + 2;
+			}
 		}
 	} else {
 		const dpr = Math.max(1, sx);

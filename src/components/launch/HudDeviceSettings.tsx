@@ -1,4 +1,4 @@
-import { Check, FolderOpen, RefreshCw, Scissors, X } from "lucide-react";
+import { Check, FolderOpen, RefreshCw, SlidersHorizontal, X } from "lucide-react";
 import { memo, useEffect, useRef, useState } from "react";
 import type { HudUpdateStatus } from "../../../electron/background-update";
 import { useAudioLevelMeter } from "../../hooks/useAudioLevelMeter";
@@ -319,22 +319,21 @@ export const HudDeviceSettings = memo(function HudDeviceSettings({
 							{micDevices.length === 0 ? (
 								<div className={styles.hudModalEmpty}>{labels.noMicrophones}</div>
 							) : (
-								micDevices.map((device) => {
-									const isActive = device.deviceId === activeMicId;
-									return (
-										<button
-											key={device.deviceId}
-											type="button"
-											role="menuitemradio"
-											aria-checked={isActive}
-											onClick={() => onSelectMic(device)}
-											className={`${styles.languageMenuItem} ${isActive ? styles.languageMenuItemActive : ""}`}
-										>
-											<span className="truncate">{device.label}</span>
-											{isActive ? <Check size={14} /> : null}
-										</button>
-									);
-								})
+								<select
+									aria-label={labels.microphone}
+									className={styles.deviceSelect}
+									value={activeMicId ?? micDevices[0]?.deviceId ?? ""}
+									onChange={(event) => {
+										const device = micDevices.find((item) => item.deviceId === event.target.value);
+										if (device) onSelectMic(device);
+									}}
+								>
+									{micDevices.map((device) => (
+										<option key={device.deviceId} value={device.deviceId}>
+											{device.label}
+										</option>
+									))}
+								</select>
 							)}
 							<div className={styles.hudModalMeterRow}>
 								<span className={styles.hudModalMeterLabel}>{labels.micLevel}</span>
@@ -500,22 +499,21 @@ export const HudDeviceSettings = memo(function HudDeviceSettings({
 				) : cameraDevices.length === 0 ? (
 					<div className={styles.hudModalEmpty}>{labels.noCameras}</div>
 				) : (
-					cameraDevices.map((device) => {
-						const isActive = device.deviceId === activeCameraId;
-						return (
-							<button
-								key={device.deviceId}
-								type="button"
-								role="menuitemradio"
-								aria-checked={isActive}
-								onClick={() => onSelectCamera(device)}
-								className={`${styles.languageMenuItem} ${isActive ? styles.languageMenuItemActive : ""}`}
-							>
-								<span className="truncate">{device.label}</span>
-								{isActive ? <Check size={14} /> : null}
-							</button>
-						);
-					})
+					<select
+						aria-label={labels.camera}
+						className={styles.deviceSelect}
+						value={activeCameraId ?? cameraDevices[0]?.deviceId ?? ""}
+						onChange={(event) => {
+							const device = cameraDevices.find((item) => item.deviceId === event.target.value);
+							if (device) onSelectCamera(device);
+						}}
+					>
+						{cameraDevices.map((device) => (
+							<option key={device.deviceId} value={device.deviceId}>
+								{device.label}
+							</option>
+						))}
+					</select>
 				)}
 				{hasCamera ? (
 					<>
@@ -572,9 +570,8 @@ export const HudDeviceSettings = memo(function HudDeviceSettings({
 						void window.electronAPI.snip({ action: "settings" });
 					}}
 				>
-					<Scissors size={14} />
-					{labels.screenshot ?? "Screenshot Settings"}
-					<kbd className="text-[10px]">F1 / F3</kbd>
+					<SlidersHorizontal size={14} />
+					{labels.screenshot ?? "Settings"}
 				</button>
 				<button
 					type="button"

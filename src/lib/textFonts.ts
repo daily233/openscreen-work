@@ -1,18 +1,47 @@
 // The font families text can be drawn in: captions and annotations alike.
 //
-// Each family ships as two files in `public/fonts`, `<Family without spaces>-Regular.ttf` and
-// `-Bold.ttf` (the only two weights a control can produce). The compositor registers them
-// privately when it starts (`OPENSCREEN_FONTS_DIR`, set by compositorViewService.ts) and never
-// looks at the fonts installed on the machine, so a family that is not listed here cannot be
-// drawn. Offering one anyway is a control that changes nothing: the picker used to list 17
-// families from Google Fonts, and on a machine without them every choice rendered in the same
-// fallback face.
+// The compositor registers these files privately from public/fonts. Single-weight
+// families reuse their regular file for measurement and allow synthetic bold.
 
 import { getAssetPath } from "./assetPath";
 
-export const TEXT_FONT_FAMILIES = ["Inter", "Lora", "Oswald", "Caveat", "IBM Plex Mono"] as const;
-
+export const TEXT_FONT_FAMILIES = [
+	"Inter",
+	"Poppins",
+	"Lora",
+	"Oswald",
+	"Caveat",
+	"IBM Plex Mono",
+	"ZCOOL QingKe HuangYou",
+	"Smiley Sans",
+	"ZCOOL KuaiLe",
+	"ZCOOL XiaoWei",
+	"Ma Shan Zheng",
+] as const;
 export type TextFontFamily = (typeof TEXT_FONT_FAMILIES)[number];
+export const SINGLE_WEIGHT_FONT_FAMILIES: ReadonlySet<TextFontFamily> = new Set<TextFontFamily>([
+	"ZCOOL QingKe HuangYou",
+	"Smiley Sans",
+	"ZCOOL KuaiLe",
+	"ZCOOL XiaoWei",
+	"Ma Shan Zheng",
+]);
+export const TEXT_FONT_LABELS: Record<TextFontFamily, string> = {
+	Inter: "Inter",
+	Poppins: "Poppins",
+	Lora: "Lora",
+	Oswald: "Oswald",
+	Caveat: "Caveat",
+	"IBM Plex Mono": "IBM Plex Mono",
+	"ZCOOL QingKe HuangYou": "站酷庆科黄油体 (ZCOOL HuangYou)",
+	"Smiley Sans": "得意黑 (Smiley Sans)",
+	"ZCOOL KuaiLe": "站酷快乐体 (ZCOOL KuaiLe)",
+	"ZCOOL XiaoWei": "站酷小薇体 (ZCOOL XiaoWei)",
+	"Ma Shan Zheng": "马善政楷书 (Ma Shan Zheng)",
+};
+export function hasBoldTextFontFile(family: TextFontFamily): boolean {
+	return !SINGLE_WEIGHT_FONT_FAMILIES.has(family);
+}
 
 export const DEFAULT_TEXT_FONT_FAMILY: TextFontFamily = "Inter";
 
@@ -29,7 +58,7 @@ export function resolveTextFontFamily(value: unknown): TextFontFamily {
 
 /** Where a family's weight ships, relative to the asset base (`public/` in dev). */
 export function textFontFile(family: TextFontFamily, weight: "normal" | "bold"): string {
-	return `fonts/${family.replace(/ /g, "")}-${weight === "bold" ? "Bold" : "Regular"}.ttf`;
+	return `fonts/${family.replace(/ /g, "")}-${weight === "bold" && hasBoldTextFontFile(family) ? "Bold" : "Regular"}.ttf`;
 }
 
 /**
@@ -46,6 +75,7 @@ export function registerTextFontFaces(): void {
 	try {
 		for (const family of TEXT_FONT_FAMILIES) {
 			for (const weight of ["normal", "bold"] as const) {
+				if (weight === "bold" && !hasBoldTextFontFile(family)) continue;
 				const url = getAssetPath(textFontFile(family, weight));
 				const face = new FontFace(family, `url("${url}")`, { weight });
 				document.fonts.add(face);

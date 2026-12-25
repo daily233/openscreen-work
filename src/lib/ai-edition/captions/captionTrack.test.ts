@@ -25,19 +25,30 @@ const items = [
 	{ id: "b", startMs: 1500, endMs: 2200, text: "明天呢？" },
 ];
 const doc = { legacyEditor: { keep: 1 } } as unknown as AxcutDocument;
-function lines(text: string, splitByPunctuation = true) {
+function lines(text: string, splitByPunctuation = true, maxCharsPerLine = 6) {
 	const transcript = { words: [{ startSec: 0, endSec: 4, text }] } as AxcutTranscript;
-	return captionLinesForAsset(transcript, { ...settings, splitByPunctuation }, {});
+	return captionLinesForAsset(transcript, { ...settings, splitByPunctuation, maxCharsPerLine }, {});
 }
 it("splits whole CJK tokens at clauses and interpolates character times", () => {
 	const result = lines("你好，今天天气好。再见！");
 	expect(result.map((i) => i.text)).toEqual(["你好，", "今天天气好。", "再见！"]);
-	expect(result[0].endSec).toBeCloseTo(1);
+	expect(result[0].endSec).toBeCloseTo(8 / 9);
 	expect(lines("你好！再见。", false)).toHaveLength(1);
 	expect(lines("你好！再见。")).toHaveLength(2);
-	expect(lines("一二三四五六七").map((i) => i.text)).toEqual(["一二三四五", "六七"]);
+	expect(lines("一二三四五六七").map((i) => i.text)).toEqual(["一二三四", "五六七"]);
 	expect(visualCharUnits("中Ａ 3")).toBe(3);
 	expect(lines("abcdefghijklmnopqrstuvw").every((i) => visualCharUnits(i.text) <= 6)).toBe(true);
+});
+it("balances nineteen characters across two lines", () => {
+	expect(
+		lines("一二三四五六七八九十一二三四五六七八九", true, 16).map((line) => line.text),
+	).toEqual(["一二三四五六七八九十", "一二三四五六七八九"]);
+});
+it("does not spend speech time on punctuation", () => {
+	expect(lines("甲！乙丙丁")).toEqual([
+		{ text: "甲！", startSec: 0, endSec: 1 },
+		{ text: "乙丙丁", startSec: 1, endSec: 4 },
+	]);
 });
 it("round trips settings and keeps punctuation in editable items", () => {
 	const next = patchCaptionSettings(doc, {
@@ -69,12 +80,30 @@ it("edits, deletes, splits proportionally and rejoins without changing the origi
 	expect(mergeCaptionItems(split, "a", split[1].id)).toEqual(items);
 	expect(items[0].text).toBe("今天很好");
 });
-it("fits moves, trims and insertions between neighbours", () => {
-	expect(moveOrResizeCaptionItem(items, "a", "move", 1200, 2200, 3000)[0]).toMatchObject({
-		startMs: 500,
-		endMs: 1500,
-	});
-	expect(moveOrResizeCaptionItem(items, "b", "start", 0, 2200, 3000)[1].startMs).toBe(1100);
+it("trims either neighbour on moves and edge drags", () => {
+	expect(moveOrResizeCaptionItem(items, "a", "move", 800, 1800, 3000)).toEqual([
+		{ ...items[0], startMs: 800, endMs: 1800 },
+		{ ...items[1], startMs: 1800 },
+	]);
+	expect(moveOrResizeCaptionItem(items, "b", "move", 800, 1500, 3000)).toEqual([
+		{ ...items[0], endMs: 800 },
+		{ ...items[1], startMs: 800, endMs: 1500 },
+	]);
+	expect(moveOrResizeCaptionItem(items, "a", "end", 100, 1700, 3000)[1].startMs).toBe(1700);
+	expect(moveOrResizeCaptionItem(items, "b", "start", 900, 2200, 3000)[0].endMs).toBe(900);
+});
+it("drops covered captions and keeps only the longer surviving side", () => {
+	expect(moveOrResizeCaptionItem(items, "a", "move", 1200, 2200, 3000)).toEqual([
+		{ ...items[0], startMs: 1200, endMs: 2200 },
+	]);
+	expect(moveOrResizeCaptionItem(items, "b", "move", 200, 900, 3000)).toEqual([
+		{ ...items[1], startMs: 200, endMs: 900 },
+		{ ...items[0], startMs: 900 },
+	]);
+	expect(moveOrResizeCaptionItem(items, "a", "move", 1170, 2170, 3000)).toHaveLength(1);
+});
+it("respects minimum duration and inserts in gaps", () => {
+	expect(moveOrResizeCaptionItem(items, "a", "move", 0, 100, 99)).toBe(items);
 	expect(moveOrResizeCaptionItem(items, "a", "end", 100, 10, 3000)[0].endMs).toBe(200);
 	expect(insertCaptionItem(items, 1200, 2000, "中间", 3000)[1]).toMatchObject({
 		startMs: 1200,

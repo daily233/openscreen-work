@@ -191,7 +191,11 @@ it.each([
 	expect((screen.getByLabelText(label) as HTMLButtonElement).disabled).toBe(true);
 	const result = await screen.findByText("translated");
 	expect((result.closest(".snip-document") as HTMLElement).style.width).toBe("300px");
-	expect(screen.getByLabelText("复制译文")).toBeTruthy();
+	expect(screen.queryByLabelText("复制译文")).toBeNull();
+	expect(screen.queryByLabelText("关闭")).toBeNull();
+	const primary = screen.getByLabelText("复制翻译截图");
+	expect(primary.getAttribute("data-primary")).toBe("true");
+	expect(screen.getByRole("toolbar", { name: "文字操作" }).lastElementChild).toBe(primary);
 	fireEvent.click(screen.getByLabelText(label));
 	expect(snip).toHaveBeenCalledWith({ action, generation: 7, image });
 	await vi.waitFor(() => expect(snip).toHaveBeenCalledWith(close));
@@ -237,7 +241,7 @@ it("uses the detached controls for a short pin and keeps it open after export", 
 	expect(cancel).not.toHaveBeenCalled();
 });
 
-it("gives a boxed translation room outside the selection and floats comparison text", async () => {
+it("gives a boxed translation room outside the selection and compares in place", async () => {
 	const { publish } = capture(false, false, true, true);
 	await act(async () =>
 		publish({
@@ -254,7 +258,33 @@ it("gives a boxed translation room outside the selection and floats comparison t
 		"280px",
 	);
 	fireEvent.click(screen.getByRole("switch", { name: "仅显示译文 · 切换原文对比" }));
-	expect(screen.getByText("source").closest(".snip-document")).toBeTruthy();
+	const source = screen.getByText("source");
+	expect(source.closest(".snip-document")).toBeNull();
+	expect(
+		source.matches(
+			'.snip-translated[data-comparison="true"] .snip-phrase[data-compare="true"] > .snip-phrase-box > .snip-phrase-source',
+		),
+	).toBe(true);
+	expect(source.nextElementSibling).toBe(screen.getByText("translated"));
+	expect(source.nextElementSibling?.className).toBe("snip-phrase-target");
+});
+
+it("floats comparison text for a tiny boxed selection", async () => {
+	const { publish } = capture(false, false, true, true);
+	await act(async () =>
+		publish({
+			type: "selection",
+			toolbar: true,
+			settled: true,
+			rect: { x: 10, y: 10, width: 90, height: 28 },
+		}),
+	);
+	fireEvent.click(screen.getByTitle("翻译"));
+	await screen.findByText("translated");
+	fireEvent.click(screen.getByRole("switch", { name: "仅显示译文 · 切换原文对比" }));
+	const card = screen.getByText("source").closest<HTMLElement>(".snip-document");
+	expect(card?.style.width).toBe("300px");
+	expect(screen.getByText("translated").closest(".snip-document")).toBe(card);
 });
 
 it("offers compact OCR actions and translation choices", async () => {
@@ -327,4 +357,12 @@ it.each([
 	expect(copy).toHaveBeenLastCalledWith("rgb(56, 189, 248)");
 	fireEvent.keyUp(window, { key: "c" });
 	expect(screen.queryByText("#38BDF8")).toBeNull();
+});
+
+it("leaves translation on Escape", async () => {
+	capture(true);
+	fireEvent.click(screen.getByTitle("翻译"));
+	await screen.findByText("translated");
+	fireEvent.keyDown(window, { key: "Escape" });
+	expect(screen.queryByText("translated")).toBeNull();
 });

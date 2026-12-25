@@ -325,6 +325,42 @@ describe("WhisperServerManager", () => {
 		});
 	});
 
+	async function transcribeWithoutVad(segments: unknown[]) {
+		vi.stubGlobal(
+			"fetch",
+			vi.fn(async () => Response.json({ segments, backend: "whispercpp-cpu" })),
+		);
+		try {
+			const mgr = new WhisperServerManager();
+			Object.assign(mgr, { process: {}, port: 9999 });
+			return (await mgr.transcribe({ samples: new Float32Array(16000 * 11) })).wordSegments;
+		} finally {
+			vi.unstubAllGlobals();
+		}
+	}
+	it("preserves a four-second pause between CJK segments without VAD", async () => {
+		const words = await transcribeWithoutVad([
+			{ text: "你好", start: 0, end: 5, words: [{ word: "你好", start: 0, end: 5 }] },
+			{
+				text: "再见",
+				start: 9,
+				end: 11,
+				words: [{ word: "再见", start: 5, anchor: 9.3, end: 11 }],
+			},
+		]);
+		expect(words).toMatchObject([{ endSec: 5 }, { startSec: 9, endSec: 11 }]);
+	});
+	it("limits the intro before a string-valued first anchor without VAD", async () => {
+		const words = await transcribeWithoutVad([
+			{
+				text: "你好",
+				start: 0,
+				end: 5,
+				words: [{ word: "你好", start: 0, anchor: "3.2", end: 5 }],
+			},
+		]);
+		expect(words).toMatchObject([{ startSec: 2.75, endSec: 5 }]);
+	});
 	it("returns word timestamps absolute (no parent-segment offset composition)", async () => {
 		const fakeJson = {
 			task: "transcribe",

@@ -169,12 +169,9 @@ describe("inspector icon choices", () => {
 		}
 	});
 
-	it("names the pane's help button in the shared tooltip", () => {
+	it("omits the pane help button", () => {
 		mount(<LayoutPane />);
-		const help = screen.getByRole("button", { name: "Help" });
-		expect(help).not.toHaveAttribute("title");
-		act(() => help.focus());
-		expect(help).toHaveAccessibleDescription("Help");
+		expect(screen.queryByRole("button", { name: "Help" })).not.toBeInTheDocument();
 	});
 });
 

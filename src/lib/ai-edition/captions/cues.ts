@@ -84,6 +84,11 @@ export function visualCharUnits(text: string) {
 		units += cjk.test(ch) || /[\u3000-\u303f\uff01-\uff60\uffe0-\uffe6]/u.test(ch) ? 1 : 0.5;
 	return units;
 }
+
+function speakingCharUnits(text: string) {
+	return visualCharUnits(text.replace(/[，。！？、；：,.!?;:…）)》」』】”]+/gu, ""));
+}
+
 function expandWord(word: CaptionSegment, limit: number) {
 	// Keep a Latin run intact unless it cannot fit even on an empty line.
 	const tokens: string[] = [];
@@ -119,12 +124,14 @@ function expandWord(word: CaptionSegment, limit: number) {
 		} else run += ch;
 	}
 	flushRun();
-	const weight = tokens.reduce((sum, p) => sum + visualCharUnits(p), 0);
+	const spoken = tokens.reduce((sum, p) => sum + speakingCharUnits(p), 0);
+	const units = spoken ? speakingCharUnits : visualCharUnits;
+	const weight = spoken || tokens.reduce((sum, p) => sum + visualCharUnits(p), 0);
 	let used = 0;
 	const time = () => word.startSec + ((word.endSec - word.startSec) * used) / weight;
 	return tokens.map((text) => {
 		const startSec = time();
-		used += visualCharUnits(text);
+		used += units(text);
 		return { text, startSec, endSec: time() };
 	});
 }
@@ -149,44 +156,78 @@ function visualLines(stream: CaptionSegment[], settings: CaptionSettings) {
 	const lines: CaptionSegment[] = [];
 	const strong = /[。！？!?;；][」』）】”]*$/u,
 		soft = /[，、,:：]$/u;
-	const pause = (i: number) =>
-		!atoms[i + 1] || atoms[i + 1].startSec - atoms[i].endSec >= 0.24 - 1e-9;
 	const join = (i: number, j: number) => joinSegmentText(atoms.slice(i, j).map((a) => a.text));
-	for (let i = 0; i < atoms.length; ) {
-		let j = i + 1;
-		while (!pause(j - 1)) {
-			const tail = atoms[j - 1].text;
-			if (settings.splitByPunctuation && strong.test(tail)) break;
-			if (settings.splitByPunctuation && soft.test(tail)) {
+	// Index the joined widths once so balancing long uninterrupted speech does
+	// not repeatedly scan the entire remaining transcript. A standalone mark can
+	// inherit its neighbour's script, so rejoin slices starting on punctuation.
+	const starts: number[] = [];
+	const ends: number[] = [];
+	let total = 0;
+	let previousEnd = 0;
+	joinSegmentText(
+		atoms.map((atom) => atom.text),
+		(index, start, end) => {
+			total += (start - previousEnd) * 0.5;
+			starts.push(total);
+			total += visualCharUnits(atoms[index].text);
+			ends.push(total);
+			previousEnd = end;
+		},
+	);
+	const width = (i: number, j: number) => {
+		if (i === j) return 0;
+		return /^[\p{P}]+$/u.test(atoms[i].text)
+			? visualCharUnits(join(i, j))
+			: ends[j - 1] - starts[i];
+	};
+	function cutLine(i: number, runEnd: number) {
+		const remaining = width(i, runEnd);
+		if (remaining <= limit) return runEnd;
+		const linesNeeded = Math.ceil(remaining / limit);
+		const target = remaining / linesNeeded;
+		let maxJ = i + 1;
+		while (maxJ < runEnd && width(i, maxJ + 1) <= limit) maxJ++;
+		let minJ = i + 1;
+		while (minJ < maxJ && width(minJ, runEnd) > (linesNeeded - 1) * limit) minJ++;
+
+		let balanced = minJ;
+		let preferred = 0;
+		let leadIn = 0;
+		for (let j = i + 1; j <= maxJ; j++) {
+			const units = width(i, j);
+			const closer = (best: number) =>
+				!best || Math.abs(units - target) <= Math.abs(width(i, best) - target);
+			if (j >= minJ && closer(balanced)) balanced = j;
+			if (!settings.splitByPunctuation || !soft.test(atoms[j - 1].text)) continue;
+			if (units < Math.min(2.5, target * 0.45)) {
+				// A short lead-in can stand alone if the following clause already needs wrapping.
 				let k = j;
-				while (
-					!pause(k) &&
-					!strong.test(atoms[k].text) &&
-					!soft.test(atoms[k].text) &&
-					k - j < 2 * limit
-				)
-					k++;
-				if (visualCharUnits(join(i, j)) >= limit * 0.55 || visualCharUnits(join(i, k + 1)) > limit)
-					break;
+				while (k < runEnd && width(j, k) <= limit && !soft.test(atoms[k].text)) k++;
+				if (width(j, Math.min(k + 1, runEnd)) <= limit) continue;
 			}
-			if (visualCharUnits(join(i, j + 1)) > limit) {
-				if (
-					j - i > 2 &&
-					(pause(j) || (settings.splitByPunctuation && strong.test(atoms[j].text))) &&
-					visualCharUnits(atoms[j].text) <= 2 &&
-					visualCharUnits(join(j - 1, j + 1)) <= limit
-				)
-					j--;
-				break;
-			}
-			j++;
+			if (j >= minJ) {
+				if (closer(preferred)) preferred = j;
+			} else if (closer(leadIn)) leadIn = j;
 		}
-		lines.push({
-			text: join(i, j),
-			startSec: atoms[i].startSec,
-			endSec: atoms[j - 1].endSec,
-		});
-		i = j;
+		return preferred || leadIn || balanced;
+	}
+
+	for (let i = 0; i < atoms.length; ) {
+		let runEnd = i + 1;
+		while (runEnd < atoms.length) {
+			const prev = atoms[runEnd - 1];
+			if (
+				atoms[runEnd].startSec - prev.endSec >= 0.24 - 1e-9 ||
+				(settings.splitByPunctuation && strong.test(prev.text))
+			)
+				break;
+			runEnd++;
+		}
+		while (i < runEnd) {
+			const j = cutLine(i, runEnd);
+			lines.push({ text: join(i, j), startSec: atoms[i].startSec, endSec: atoms[j - 1].endSec });
+			i = j;
+		}
 	}
 	return lines;
 }

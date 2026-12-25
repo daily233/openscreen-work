@@ -1,6 +1,4 @@
 // @vitest-environment jsdom
-// The caption pane's fixed choices are rows of buttons and its character limit is a slider: one
-// click each, no list to open. The translation target stays a list — fifteen languages.
 
 import "@testing-library/jest-dom";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
@@ -55,17 +53,54 @@ describe("caption choices", () => {
 		expect(stored().language).toBe("fr");
 	});
 
-	it("shows each font as a specimen of itself and writes the one clicked", () => {
+	it("applies presets and shows custom settings after a font change", () => {
 		show();
-		const lora = within(screen.getByRole("group", { name: "Font", hidden: true })).getByRole(
-			"button",
-			{ name: "Lora", hidden: true },
+		const style = screen.getByRole("combobox", { name: "Style" });
+		expect(
+			within(style)
+				.getAllByRole("option")
+				.map((option) => option.textContent),
+		).toEqual(["Classic", "Bold", "Minimal", "Light"]);
+		fireEvent.change(style, { target: { value: "bold" } });
+		expect(stored().fontFamily).toBe("Oswald");
+		const font = screen.getByRole("combobox", { name: "Font" });
+		const families = within(font)
+			.getAllByRole("option")
+			.map((option) => option.getAttribute("value"));
+		expect(families).toHaveLength(11);
+		expect(families).toEqual(
+			expect.arrayContaining([
+				"Poppins",
+				"ZCOOL QingKe HuangYou",
+				"Smiley Sans",
+				"ZCOOL KuaiLe",
+				"ZCOOL XiaoWei",
+				"Ma Shan Zheng",
+			]),
 		);
-		expect(lora.querySelector("span")).toHaveStyle({ fontFamily: "Lora" });
-		fireEvent.click(lora);
-		expect(stored().fontFamily).toBe("Lora");
+		expect(within(font).getByRole("option", { name: "得意黑 (Smiley Sans)" })).toHaveStyle({
+			fontFamily: "Smiley Sans",
+		});
+		fireEvent.change(font, { target: { value: "Smiley Sans" } });
+		expect(stored().fontFamily).toBe("Smiley Sans");
+		expect(style).toHaveValue("custom");
+		expect(within(style).getByRole("option", { name: "Customize" })).toBeDisabled();
 	});
 
+	it("puts language after line controls and omits explanatory notes", () => {
+		show({ captionTrack: { lane: "recording", items: [] } });
+		const language = screen.getByText("Language");
+		for (const text of ["Line length", "Reset auto-layout"]) {
+			expect(
+				screen.getByText(text).compareDocumentPosition(language) & Node.DOCUMENT_POSITION_FOLLOWING,
+			).toBeTruthy();
+		}
+		expect(
+			screen.queryByText(
+				/derived live from|Captions come from|Translations are stored|Manual captions keep/i,
+			),
+		).not.toBeInTheDocument();
+	});
 	it("changes the visual budget and punctuation and restores automatic layout", () => {
 		show({ captionTrack: { lane: "recording", items: [] } });
 		fireEvent.change(screen.getByRole("slider", { name: "Max chars per line" }), {

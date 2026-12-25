@@ -148,26 +148,36 @@ export function moveOrResizeCaptionItem(
 	maxMs: number,
 ) {
 	const sorted = normalizeCaptionItems(items);
-	const index = sorted.findIndex((i) => i.id === id);
-	const item = sorted[index];
-	if (!item || ![nextStartMs, nextEndMs, maxMs].every(Number.isFinite)) return items;
-	const lo = sorted[index - 1]?.endMs ?? 0,
-		hi = Math.min(maxMs, sorted[index + 1]?.startMs ?? maxMs);
-	if (hi - lo < 100) return items;
-	const duration = clamp(item.endMs - item.startMs, 100, hi - lo);
-	const startMs = clamp(
-		Math.round(mode === "end" ? item.startMs : nextStartMs),
-		lo,
-		mode === "start"
-			? clamp(item.endMs, lo + 100, hi) - 100
-			: hi - (mode === "move" ? duration : 100),
-	);
-	const endMs =
-		mode === "move"
-			? startMs + duration
-			: clamp(Math.round(mode === "start" ? item.endMs : nextEndMs), startMs + 100, hi);
+	const item = sorted.find((i) => i.id === id);
+	if (!item || maxMs < 100 || ![nextStartMs, nextEndMs, maxMs].every(Number.isFinite)) return items;
+	let startMs: number, endMs: number;
+	if (mode === "move") {
+		const duration = clamp(item.endMs - item.startMs, 100, maxMs);
+		startMs = clamp(Math.round(nextStartMs), 0, maxMs - duration);
+		endMs = startMs + duration;
+	} else if (mode === "start") {
+		endMs = clamp(item.endMs, 100, maxMs);
+		startMs = clamp(Math.round(nextStartMs), 0, endMs - 100);
+	} else {
+		startMs = clamp(item.startMs, 0, maxMs - 100);
+		endMs = clamp(Math.round(nextEndMs), startMs + 100, maxMs);
+	}
 	if (startMs === item.startMs && endMs === item.endMs) return items;
-	return sorted.map((i) => (i === item ? { ...i, startMs, endMs } : i));
+	const result: Items = [];
+	for (const other of sorted) {
+		if (other.id === id) continue;
+		if (other.endMs <= startMs || other.startMs >= endMs) {
+			result.push(other);
+			continue;
+		}
+		// Keep only the longer surviving side so a caption never duplicates its text.
+		const leftLen = startMs - other.startMs;
+		const rightLen = other.endMs - endMs;
+		if (leftLen >= rightLen && leftLen >= 50) result.push({ ...other, endMs: startMs });
+		else if (rightLen >= 50) result.push({ ...other, startMs: endMs });
+	}
+	result.push({ ...item, startMs, endMs });
+	return normalizeCaptionItems(result.sort((a, b) => a.startMs - b.startMs));
 }
 
 export function insertCaptionItem(

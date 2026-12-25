@@ -86,11 +86,11 @@ function renderPane(words?: AxcutWord[], busyAssetIds: string[] = []) {
 afterEach(cleanup);
 
 describe("telling the user the gestures exist", () => {
-	it("shows the editing hint line and the ? help when a transcript is on screen", () => {
+	it("shows the editing hint line without a Help button when a transcript is on screen", () => {
 		// The gestures are invisible until tried — the pane must name them itself.
 		const view = renderPane();
 		expect(view.getByText(/Double-click a word to correct it/)).toBeInTheDocument();
-		expect(view.getByRole("button", { name: "Help" })).toBeInTheDocument();
+		expect(view.queryByRole("button", { name: "Help" })).not.toBeInTheDocument();
 	});
 });
 

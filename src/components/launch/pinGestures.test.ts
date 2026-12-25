@@ -1,5 +1,13 @@
 import { expect, it } from "vitest";
-import { matchesOpacityWheel, matchesPinClickGesture, matchesPinKeyGesture } from "./pinGestures";
+import {
+	formatPinGesture,
+	gestureFromKeyEvent,
+	gestureFromMouseEvent,
+	matchesOpacityWheel,
+	matchesPinClickGesture,
+	matchesPinKeyGesture,
+	normalizePinGesture,
+} from "./pinGestures";
 
 const plain = { ctrlKey: false, metaKey: false, altKey: false, shiftKey: false };
 const ctrl = { ...plain, ctrlKey: true };
@@ -37,4 +45,33 @@ it("requires Ctrl alone with W or 0", () => {
 	}
 	expect(matchesPinKeyGesture({ ...ctrl, key: "0" }, "none")).toBe(false);
 	expect(matchesPinKeyGesture({ ...ctrl, key: "w" }, "ctrl+0")).toBe(false);
+});
+
+it("normalizes and displays custom gestures", () => {
+	expect(normalizePinGesture(" Shift + Option + Control + Esc ")).toBe("ctrl+alt+shift+escape");
+	expect(normalizePinGesture(" ")).toBe("space");
+	expect(normalizePinGesture("")).toBe("none");
+	expect(formatPinGesture("ctrl+shift+wheel")).toBe("Ctrl + Shift + 滚轮");
+	expect(formatPinGesture("alt+middle")).toBe("Alt + 中键单击");
+	expect(formatPinGesture("ctrl+alt+dblclick")).toBe("Ctrl + Alt + 双击左键");
+	expect(formatPinGesture("ctrl+w")).toBe("Ctrl + W");
+	expect(formatPinGesture("none")).toBe("禁用");
+});
+
+it("matches the complete modifier set and reserves plain wheel for zoom", () => {
+	const ctrlShift = { ...ctrl, shiftKey: true };
+	expect(gestureFromMouseEvent("wheel", plain)).toBe("");
+	expect(matchesOpacityWheel(plain, "wheel")).toBe(false);
+	expect(matchesOpacityWheel(ctrlShift, "ctrl+shift+wheel")).toBe(true);
+	expect(matchesPinClickGesture("middle", alt, "alt+middle")).toBe(true);
+	expect(matchesPinClickGesture("dblclick", { ...ctrl, altKey: true }, "ctrl+alt+dblclick")).toBe(
+		true,
+	);
+	expect(matchesPinClickGesture("middle", { ...alt, metaKey: true }, "alt+middle")).toBe(false);
+	expect(matchesPinKeyGesture({ ...alt, key: "Q" }, "alt+q")).toBe(true);
+	expect(matchesPinKeyGesture({ ...ctrlShift, key: "0" }, "ctrl+shift+0")).toBe(true);
+	expect(matchesPinKeyGesture({ ...plain, key: "r" }, "r")).toBe(true);
+	expect(matchesPinKeyGesture({ ...plain, key: " " }, "space")).toBe(true);
+	for (const key of ["Control", "Alt", "Shift", "Meta", "wheel", "middle", "dblclick", "none"])
+		expect(gestureFromKeyEvent({ ...plain, key })).toBe("");
 });

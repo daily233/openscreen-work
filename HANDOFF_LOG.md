@@ -20,6 +20,21 @@ Cross-agent change & handoff log for `daily233/openscreen-work` (Windows x64 for
 
 ---
 
+## [2026-12-25] v2.5.22 — Caption timing sync, overwrite drag, commercial-free CJK fonts & HUD/Snip UI polish
+- **Agent / PR / Commit**: Codex (`gpt-6.3-astra`, `medium`) · orchestrated by Antigravity · PR #39
+- **Summary & Why**:
+  - Clamped Whisper per-segment first-word start timestamps against `seg.start` and DTW `w.anchor` in `electron/stt/whisperServer.ts` so CJK subtitles no longer bleed backward across pauses/interludes when VAD is skipped or BGM plays.
+  - Replaced greedy line packing with balanced punctuation-aware splitting and speaking-only duration weighting in `src/lib/ai-edition/captions/cues.ts`, and upgraded `moveOrResizeCaptionItem` / `CaptionLane.tsx` to overwrite-trim overlapped neighbors when dragging.
+  - Bundled 6 new SIL OFL 1.1 commercial-free fonts (`ZCOOL QingKe HuangYou`, `Smiley Sans`, `ZCOOL KuaiLe`, `ZCOOL XiaoWei`, `Ma Shan Zheng`, `Poppins`), switched CaptionsPane style & font to dropdowns, unfolded customize/text sections, moved translation to bottom, removed small-print hints and inspector Help buttons.
+  - Switched HUD device settings microphone/camera to dropdowns, renamed `截屏设置` -> `设置` without scissors or `F1/F3`, reorganized `SnipWindow` with top tabs (`快捷键` / `翻译设置`) and free-combo pin gesture capture, replaced mosaic/blur text buttons with icons, highlighted switchable tool pairs, replaced translation toolbar `X` / left `复制` with right-aligned primary `复制翻译截图`, and upgraded translation comparison to in-place top/bottom bilingual pills (live + exported screenshot).
+- **New Invariants / Do Not Regress**:
+  - `SINGLE_WEIGHT_FONT_FAMILIES` fallback in `textFontFile()` & `registerTextFontFaces()`; DirectWrite/test family checks use `nameId 16 ?? nameId 1`; `crates/compositor/src/text_fonts.rs` `SHIPPED_FAMILIES` stays synced with all 11 families (17 TTF + 11 OFL files).
+  - Plain wheel on Pin remains reserved for zoom; opacity wheel always requires at least one modifier (`ctrl`/`alt`/`shift` in any combo).
+- **Verification & Release**:
+  - Local Biome check (27/27 clean) + full GitHub Actions 6/6 CI + Windows x64 full NSIS installer (new fonts in `extraResources/fonts`).
+
+---
+
 ## [2026-12-25] v2.5.21 — CJK captions, subtitle cards and timeline editing
 - Codex implemented visual-width wrapping, punctuation controls, editable cards and a draggable caption lane. Preview and export use the same cues.
 - Manual edits live in `legacyEditor.captionTrack` for the active lane. Adding a caption preserves visibility. Reset, transcript corrections and re-transcription restore automatic layout. No schema bump.

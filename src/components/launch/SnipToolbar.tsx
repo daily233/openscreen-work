@@ -309,7 +309,6 @@ export function SnipToolbar(p: {
 	useLayoutEffect(() => {
 		onHeight?.(height);
 	}, [height, onHeight]);
-	const obscuring = p.tool === "mosaic" || p.tool === "blur";
 
 	const min = editingText ? 10 : 1;
 	const max = editingText ? 72 : 12;
@@ -356,14 +355,6 @@ export function SnipToolbar(p: {
 							label={p.comparison ? "原文对比 · 切换仅显示译文" : "仅显示译文 · 切换原文对比"}
 							click={p.toggle}
 						/>
-						<IconButton tint="blue" icon={Copy} label="复制" click={p.copyText} />
-						<IconButton
-							tint="purple"
-							icon={ImageIcon}
-							label="复制翻译截图"
-							disabled={!p.translationReady}
-							click={() => p.run("copy")}
-						/>
 						<IconButton
 							tint="green"
 							icon={Download}
@@ -379,6 +370,13 @@ export function SnipToolbar(p: {
 								click={() => p.run("pin")}
 							/>
 						)}
+						<IconButton
+							primary
+							icon={ImageIcon}
+							label="复制翻译截图"
+							disabled={!p.translationReady}
+							click={() => p.run("copy")}
+						/>
 					</>
 				) : !p.crop ? (
 					<>
@@ -457,39 +455,21 @@ export function SnipToolbar(p: {
 							/>{" "}
 						</>
 					)}
-					{obscuring && (
-						<>
-							<button
-								type="button"
-								className="snip-variant"
-								aria-pressed={p.tool === "mosaic"}
-								onClick={() => p.select("mosaic")}
-							>
-								马赛克
-							</button>
-							<button
-								type="button"
-								className="snip-variant"
-								aria-pressed={p.tool === "blur"}
-								onClick={() => p.select("blur")}
-							>
-								高斯模糊
-							</button>
-						</>
+					{group && (
+						<div className="snip-variant-group" role="group" aria-label="切换工具">
+							{tools.map(([id, title, icon]) =>
+								group.includes(id) ? (
+									<IconButton
+										key={id}
+										label={title}
+										icon={icon}
+										active={p.tool === id}
+										click={() => choose(id)}
+									/>
+								) : null,
+							)}
+						</div>
 					)}
-					{group &&
-						!obscuring &&
-						tools.map(([id, title, icon]) =>
-							group.includes(id) ? (
-								<IconButton
-									key={id}
-									label={title}
-									icon={icon}
-									active={p.tool === id}
-									click={() => choose(id)}
-								/>
-							) : null,
-						)}
 					{editingText && (
 						<>
 							<Choice
