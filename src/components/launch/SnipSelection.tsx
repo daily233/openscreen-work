@@ -183,13 +183,17 @@ function TranslatedText({
 		return hasBoxes(lines) ? <LiveText lines={lines} rect={rect} /> : null;
 	if (results && inPlace(rect, translation, comparison)) {
 		return (
-			<div className="snip-reader snip-live snip-translated">
+			<div
+				className="snip-reader snip-live snip-translated"
+				data-comparison={comparison || undefined}
+			>
 				{lines.map(
-					({ box }, i) =>
+					({ text, box }, i) =>
 						box &&
 						results[i] && (
 							<div
 								className="snip-phrase"
+								data-compare={comparison || undefined}
 								data-up={box.y > 0.5}
 								key={i}
 								style={
@@ -211,7 +215,14 @@ function TranslatedText({
 									} as CSSProperties
 								}
 							>
-								<span>{results[i]}</span>
+								{comparison ? (
+									<span className="snip-phrase-box">
+										<span className="snip-phrase-source">{text}</span>
+										<span className="snip-phrase-target">{results[i]}</span>
+									</span>
+								) : (
+									<span>{results[i]}</span>
+								)}
 							</div>
 						),
 				)}

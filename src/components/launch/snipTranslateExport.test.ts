@@ -66,7 +66,32 @@ it.each([
 	expect(ctx.fillText).toHaveBeenCalledTimes(2);
 	expect(ctx.drawImage).toHaveBeenCalledOnce();
 });
-it("pairs each original with its translation in comparison mode", () => {
+it("stacks wrapped originals above translations in the same screenshot pill", () => {
+	const { ctx, options } = setup(220, 64);
+	const original = "a".repeat(300);
+	renderTranslatedScreenshot({
+		...options,
+		comparison: true,
+		translation: {
+			...options.translation,
+			lines: [{ ...options.translation.lines[0], text: original }],
+			results: ["translated"],
+		},
+	});
+	expect(ctx.drawImage).toHaveBeenCalledWith(options.sourceCanvas, 0, 0);
+	expect(ctx.roundRect).toHaveBeenCalledOnce();
+	const [x, y, width, height] = ctx.roundRect.mock.calls[0];
+	expect(width).toBe(280);
+	const [first, second, target] = ctx.fillText.mock.calls;
+	expect(first[0] + second[0]).toBe(original);
+	expect(target[0]).toBe("translated");
+	expect(target[1]).toBe(x + 6);
+	expect(first[2]).toBeGreaterThan(y);
+	expect(second[2]).toBeGreaterThan(first[2]);
+	expect(target[2]).toBeGreaterThan(second[2]);
+	expect(target[2]).toBeLessThan(y + height);
+});
+it("pairs unboxed originals with translations on the stacked card", () => {
 	const { ctx, options } = setup(500, 200);
 	renderTranslatedScreenshot({
 		...options,
@@ -79,6 +104,8 @@ it("pairs each original with its translation in comparison mode", () => {
 		},
 	});
 	expect(ctx.fillText.mock.calls.map(([text]) => text)).toEqual(["one", "一", "two", "二"]);
+	expect(ctx.roundRect).not.toHaveBeenCalled();
+	expect(ctx.drawImage).toHaveBeenCalledWith(options.sourceCanvas, 25, 20, 450, 180);
 	expect(ctx.fillStyle).toBe("#f1f5f9");
 });
 it("uses the whole result when line results are unavailable", () => {
@@ -91,11 +118,15 @@ it("uses the whole result when line results are unavailable", () => {
 	expect(ctx.fillText.mock.calls[0][0]).toBe(options.translation.result);
 });
 
-it("moves later overlapping pills below the wrapped text", () => {
+it.each([
+	false,
+	true,
+])("moves overlapping pills below wrapped text with comparison %s", (comparison) => {
 	const { ctx, options } = setup(300, 100);
 	const line = options.translation.lines[0];
 	renderTranslatedScreenshot({
 		...options,
+		comparison,
 		translation: { ...options.translation, lines: [line, line], results: ["一".repeat(400), "二"] },
 	});
 	const [first, second] = ctx.roundRect.mock.calls;

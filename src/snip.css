@@ -617,7 +617,7 @@
 	overflow: visible;
 }
 .snip-document,
-.snip-phrase span,
+.snip-phrase > span,
 .snip-actions {
 	box-sizing: border-box;
 	color: var(--hud-ink);
@@ -649,7 +649,7 @@
 	transform-origin: left center;
 }
 
-.snip-phrase span {
+.snip-phrase > span {
 	display: block;
 	position: absolute;
 	width: max-content;
@@ -665,12 +665,33 @@
 	border-radius: 5px;
 }
 
-.snip-phrase[data-up="true"] span {
+.snip-phrase[data-up="true"] > span {
 	bottom: 0;
 }
 
 .snip-phrase:hover {
-	z-index: 1;
+	z-index: 5;
+}
+
+.snip-phrase > .snip-phrase-box {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	padding: 3px 6px;
+}
+
+.snip-phrase-source {
+	font-size: 0.78em;
+	line-height: 1.25;
+	color: var(--hud-muted);
+	border-bottom: 1px solid var(--hud-line);
+	padding-bottom: 2px;
+	margin-bottom: 1px;
+}
+
+.snip-phrase-target {
+	line-height: 1.3;
+	color: var(--hud-ink);
 }
 
 .snip-document {
