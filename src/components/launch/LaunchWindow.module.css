@@ -50,7 +50,7 @@
 	padding: 0;
 	overflow: hidden;
 	position: relative;
-	border-radius: 9999px;
+	border-radius: 16px;
 	border: none;
 	background: var(--hud-glass);
 	color: var(--hud-ink);
@@ -97,7 +97,7 @@
 	box-shadow:
 		inset 0 0 0 1px #38bdf85c,
 		inset 0 1px 0 #ffffff42;
-	border-radius: 9999px;
+	border-radius: var(--segment-radius, 10px);
 }
 
 .segments {
@@ -106,16 +106,17 @@
 	grid-auto-columns: minmax(0, 1fr);
 	gap: 3px;
 	padding: 3px;
-	border-radius: 9999px;
+	border-radius: 12px;
 	background: var(--hud-wash);
 	font-variant-numeric: tabular-nums;
 }
 
 .segments button {
+	--segment-radius: 9px;
 	min-width: 0;
 	justify-content: center;
 	gap: 4px;
-	border-radius: 9999px;
+	border-radius: var(--segment-radius);
 	padding: 6px 3px;
 	white-space: nowrap;
 }
@@ -202,7 +203,7 @@ button:hover .recordDot {
 	font-variant-numeric: tabular-nums;
 	border-radius: 15px;
 	border: none;
-	background: var(--hud-glass);
+	background: var(--hud-menu, var(--hud-glass));
 	color: var(--hud-ink);
 	backdrop-filter: var(--hud-filter);
 	box-shadow: var(--hud-shadow);

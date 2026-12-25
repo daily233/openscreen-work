@@ -217,9 +217,9 @@ it("selects OCR text in place and keeps its boxes when translating", async () =>
 	expect(output.parentElement?.style.top).toBe("20%");
 	expect(snip.mock.calls.filter(([cmd]) => cmd.action === "read")).toHaveLength(1);
 	fireEvent.click(screen.getByLabelText("仅显示译文 · 切换原文对比"));
-	expect(screen.getByText("hello world").closest(".snip-document")).toBeTruthy();
+	expect(screen.getByText("hello world").closest(".snip-interleaved")).toBeTruthy();
 	expect(document.querySelector(".snip-compare-panel")).toBeNull();
-	expect(screen.getByText("你好世界")).toBeTruthy();
+	expect(screen.getByText("你好世界").classList.contains("snip-interleaved-trans")).toBe(true);
 	expect(screen.queryByLabelText("复制译文")).toBeNull();
 	expect(screen.queryByLabelText("关闭")).toBeNull();
 	const primary = screen.getByLabelText("复制翻译截图");

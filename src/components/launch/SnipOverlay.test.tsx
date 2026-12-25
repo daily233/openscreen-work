@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { afterEach, expect, it, vi } from "vitest";
 import type { PinControl, SnipCommand, SnipOverlayEvent } from "../../../electron/snipCore";
 import { SnipOverlay } from "./SnipOverlay";
-import { computeComparisonPanelLayout, SnipSelection } from "./SnipSelection";
+import { SnipSelection } from "./SnipSelection";
 
 afterEach(() => {
 	cleanup();
@@ -11,7 +11,13 @@ afterEach(() => {
 	vi.unstubAllGlobals();
 });
 
-function capture(selected = false, nativeBackdrop = false, begin = true, boxed = false) {
+function capture(
+	selected = false,
+	nativeBackdrop = false,
+	begin = true,
+	boxed = false,
+	bilingual = false,
+) {
 	const drawImage = vi.fn();
 	vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({
 		getImageData: (_x: number, _y: number, w: number, h: number) => ({
@@ -25,7 +31,7 @@ function capture(selected = false, nativeBackdrop = false, begin = true, boxed =
 		fillText: vi.fn(),
 		measureText: () => ({ width: 40 }),
 	} as unknown as CanvasRenderingContext2D);
-	const snip = vi.fn(async ({ action }: SnipCommand) => {
+	const snip = vi.fn(async ({ action, ephemeral, text }: SnipCommand) => {
 		if (action === "pixel-sample")
 			return {
 				patch: {
@@ -38,6 +44,14 @@ function capture(selected = false, nativeBackdrop = false, begin = true, boxed =
 		if (action === "selection-source")
 			return { frame: { width: 1, height: 1, bitmap: new Uint8Array(4) } };
 		if (action === "copy" || action === "save" || action === "pin") return { done: true };
+		if (ephemeral)
+			return { text: text === "window" ? "窗口" : text === "窗口" ? "windows" : "打开" };
+		if (action === "read" && bilingual)
+			return {
+				text: "open window",
+				lines: [{ text: "open window", box: { x: 0.9, y: 0.1, width: 0.1, height: 0.5 } }],
+			};
+		if (action === "submit" && bilingual) return { text: "显示窗口" };
 		if (action === "read" && boxed)
 			return {
 				text: "source",
@@ -244,8 +258,8 @@ it("uses the detached controls for a short pin and keeps it open after export", 
 	expect(cancel).not.toHaveBeenCalled();
 });
 
-it("gives a boxed translation room outside the selection and compares beside the original", async () => {
-	const { publish } = capture(false, false, true, true);
+it("keeps comparison inside the selection and highlights only partner words", async () => {
+	const { publish, snip } = capture(false, false, true, true, true);
 	await act(async () =>
 		publish({
 			type: "selection",
@@ -255,7 +269,7 @@ it("gives a boxed translation room outside the selection and compares beside the
 		}),
 	);
 	fireEvent.click(screen.getByTitle("翻译"));
-	const result = await screen.findByText("translated");
+	const result = await screen.findByText("显示窗口");
 	expect(result.closest(".snip-translated")).toBeTruthy();
 	expect((result.closest(".snip-phrase") as HTMLElement).style.getPropertyValue("--room")).toBe(
 		"280px",
@@ -265,27 +279,59 @@ it("gives a boxed translation room outside the selection and compares beside the
 	expect(phrase?.style.getPropertyValue("--phrase-ink")).toBe("#f8fafc");
 	const original = phrase?.closest(".snip-translated")?.parentElement;
 	fireEvent.click(screen.getByRole("switch", { name: "仅显示译文 · 切换原文对比" }));
-	const panel = screen.getByText("translated").closest<HTMLElement>(".snip-compare-panel");
-	expect(panel?.dataset.side).toBe("below");
-	expect(panel?.style.top).toBe("82px");
-	expect(panel?.querySelector(".snip-compare-canvas")).toBeTruthy();
-	expect(panel?.querySelector(".snip-translated")).toBeTruthy();
-	expect(original?.querySelector(".snip-phrase")).toBeNull();
-	expect(screen.getByRole("toolbar").parentElement?.style.transform).toContain("156px");
-});
-
-it("fits comparisons within bounds and switches axes when necessary", () => {
-	const bounds = { x: 0, y: 0, width: 800, height: 600 };
-	expect(computeComparisonPanelLayout(bounds, bounds)).toBeNull();
-	expect(
-		computeComparisonPanelLayout({ x: 500, y: 100, width: 250, height: 400 }, bounds)?.side,
-	).toBe("left");
-	expect(
-		computeComparisonPanelLayout({ x: 20, y: 40, width: 480, height: 520 }, bounds),
-	).toMatchObject({ side: "right", x: 508, width: 284 });
-	expect(
-		computeComparisonPanelLayout({ x: 100, y: 420, width: 400, height: 140 }, bounds)?.side,
-	).toBe("above");
+	const reader = original?.querySelector(".snip-interleaved");
+	expect(reader).toBeTruthy();
+	expect(original?.style.width).toBe("220px");
+	expect(original?.style.height).toBe("64px");
+	expect(document.querySelector(".snip-compare-panel")).toBeNull();
+	expect(screen.getByRole("toolbar").parentElement?.style.transform).toContain("84px");
+	const orig = screen.getByText("open window");
+	const trans = screen.getByText("显示窗口");
+	expect(reader?.querySelector(".snip-interleaved-orig")).toBe(orig);
+	expect(reader?.querySelector(".snip-interleaved-trans")).toBe(trans);
+	function select(node: HTMLElement, start: number, end: number) {
+		const selection = window.getSelection();
+		selection?.removeAllRanges();
+		const range = document.createRange();
+		range.setStart(node.childNodes[0], start);
+		range.setEnd(node.childNodes[0], end);
+		selection?.addRange(range);
+		fireEvent.mouseUp(node);
+	}
+	function clear() {
+		window.getSelection()?.removeAllRanges();
+		fireEvent(document, new Event("selectionchange"));
+		expect(reader?.querySelector("mark")).toBeNull();
+	}
+	select(orig, 5, 11);
+	expect(await screen.findByText("窗口", { selector: "mark.snip-word-match" })).toBe(
+		trans.querySelector("mark"),
+	);
+	expect(snip).toHaveBeenCalledWith(
+		expect.objectContaining({
+			action: "submit",
+			text: "window",
+			batch: ["window"],
+			targetLang: "zh-CN",
+			ephemeral: true,
+			generation: 7,
+		}),
+	);
+	clear();
+	select(trans, 2, 4);
+	expect(await screen.findByText("window", { selector: "mark" })).toBe(orig.querySelector("mark"));
+	expect(snip).toHaveBeenCalledWith(
+		expect.objectContaining({ text: "窗口", targetLang: "en", ephemeral: true }),
+	);
+	clear();
+	select(orig, 0, 4);
+	await screen.findByText("open → 打开");
+	expect(reader?.querySelector("mark")).toBeNull();
+	clear();
+	select(orig, 5, 11);
+	expect(trans.querySelector("mark")?.textContent).toBe("窗口");
+	expect(snip.mock.calls.filter(([cmd]) => cmd.ephemeral)).toHaveLength(3);
+	clear();
 });
 
 it("floats comparison text for a tiny boxed selection", async () => {

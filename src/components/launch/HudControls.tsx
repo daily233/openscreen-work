@@ -24,6 +24,7 @@ import {
 } from "react";
 import { moveMenuFocus } from "@/lib/menuKeyboard";
 import { getPlatform } from "@/utils/platformUtils";
+import type { RecordingAudioFormat } from "../../lib/recordingAudioFormat";
 import { formatTimePadded } from "../../utils/timeUtils";
 import { Button } from "../ui/button";
 import { Tooltip } from "../ui/tooltip";
@@ -140,11 +141,11 @@ function HudTooltip({ content, children }: { content: string; children: ReactEle
 const hudFocusClasses =
 	"focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#10b981]/70";
 
-const hudIconBtnClasses = `flex size-[34px] shrink-0 whitespace-nowrap items-center justify-center rounded-full border-0 bg-transparent cursor-pointer transition-[background-color,color,transform] duration-150 active:scale-95 ${hudDisabledClasses} ${hudFocusClasses} ${styles.electronNoDrag}`;
+const hudIconBtnClasses = `flex size-[34px] shrink-0 whitespace-nowrap items-center justify-center rounded-[10px] border-0 bg-transparent cursor-pointer transition-[background-color,color,transform] duration-150 active:scale-95 ${hudDisabledClasses} ${hudFocusClasses} ${styles.electronNoDrag}`;
 
-const transportBtnClasses = `grid size-8 shrink-0 cursor-pointer place-items-center rounded-full border-0 bg-[var(--hud-wash)] transition-[background-color,color,transform] duration-150 active:scale-95 hover:bg-[var(--hud-hover)] ${hudDisabledClasses} ${hudFocusClasses}`;
+const transportBtnClasses = `grid size-8 shrink-0 cursor-pointer place-items-center rounded-[10px] border-0 bg-[var(--hud-wash)] transition-[background-color,color,transform] duration-150 active:scale-95 hover:bg-[var(--hud-hover)] ${hudDisabledClasses} ${hudFocusClasses}`;
 
-const windowBtnClasses = `flex size-8 shrink-0 whitespace-nowrap items-center justify-center rounded-full border-0 bg-transparent cursor-pointer transition-[background-color,color,transform] duration-150 active:scale-95 ${hudDisabledClasses} ${hudFocusClasses}`;
+const windowBtnClasses = `flex size-8 shrink-0 whitespace-nowrap items-center justify-center rounded-[10px] border-0 bg-transparent cursor-pointer transition-[background-color,color,transform] duration-150 active:scale-95 ${hudDisabledClasses} ${hudFocusClasses}`;
 
 export const HudDivider = memo(function HudDivider({ vertical }: { vertical: boolean }) {
 	return (
@@ -431,7 +432,7 @@ export const HudCursorButton = memo(function HudCursorButton({
 				aria-label={name}
 				aria-pressed={editableOverlay}
 				aria-disabled={locked || undefined}
-				className={`flex size-[34px] shrink-0 whitespace-nowrap items-center justify-center rounded-full border-0 cursor-pointer transition-[background-color,color,transform,opacity] duration-150 active:scale-95 aria-disabled:cursor-not-allowed aria-disabled:opacity-50 aria-disabled:active:scale-100 ${hudFocusClasses} ${styles.electronNoDrag}`}
+				className={`flex size-[34px] shrink-0 whitespace-nowrap items-center justify-center rounded-[10px] border-0 cursor-pointer transition-[background-color,color,transform,opacity] duration-150 active:scale-95 aria-disabled:cursor-not-allowed aria-disabled:opacity-50 aria-disabled:active:scale-100 ${hudFocusClasses} ${styles.electronNoDrag}`}
 				onClick={locked ? undefined : onClick}
 			>
 				<CursorIcon off={!editableOverlay} />
@@ -479,7 +480,7 @@ export const HudRecordButton = memo(function HudRecordButton({
 				data-idle={!busy || undefined}
 				data-busy={busy}
 				disabled={saving}
-				className={`relative inline-flex shrink-0 items-center whitespace-nowrap rounded-full border-0 group cursor-pointer disabled:cursor-not-allowed ${styles.recordButton} ${shape} ${styles.electronNoDrag} ${paused ? "text-amber-400" : "text-[#f87171]"}`}
+				className={`relative inline-flex shrink-0 items-center whitespace-nowrap rounded-[11px] border-0 group cursor-pointer disabled:cursor-not-allowed ${styles.recordButton} ${shape} ${styles.electronNoDrag} ${paused ? "text-amber-400" : "text-[#f87171]"}`}
 				onClick={starting && !recording ? undefined : onClick}
 				aria-label={label}
 			>
@@ -735,7 +736,7 @@ export const HudLanguageButton = memo(function HudLanguageButton({
 				aria-haspopup="menu"
 				disabled={disabled}
 				onClick={onClick}
-				className={`flex h-[34px] shrink-0 whitespace-nowrap items-center rounded-full border-0 bg-[var(--hud-wash)] transition-colors duration-150 ${
+				className={`flex h-[34px] shrink-0 whitespace-nowrap items-center rounded-[10px] border-0 bg-[var(--hud-wash)] transition-colors duration-150 ${
 					vertical ? "w-[34px] justify-center px-0" : "gap-1.5 px-2.5"
 				} ${hudDisabledClasses} ${hudFocusClasses} ${styles.electronNoDrag}`}
 			>
@@ -793,12 +794,30 @@ export const HudWindowControls = memo(function HudWindowControls({
 	);
 });
 
+function splitTakePath(path: string) {
+	const start = Math.max(path.lastIndexOf("/"), path.lastIndexOf("\\")) + 1;
+	const dot = path.lastIndexOf(".");
+	const end = dot > start ? dot : path.length;
+	return {
+		directory: path.slice(0, start),
+		base: path.slice(start, end),
+		extension: path.slice(end),
+	};
+}
+
 // The take is stored; the next step belongs to the user. Three actions rather than the two a
 // HudNotice offers, because "open the studio" and "open the folder" are both plausible answers
 // and neither is the default one.
 export const HudTakeReadyNotice = memo(function HudTakeReadyNotice({
 	title,
 	description,
+	filePath,
+	audioFormat,
+	renamePlaceholder,
+	renameLabel,
+	renamedLabel,
+	renameFailedLabel,
+	onRename,
 	openStudioLabel,
 	openFolderLabel,
 	doneLabel,
@@ -808,13 +827,75 @@ export const HudTakeReadyNotice = memo(function HudTakeReadyNotice({
 }: {
 	title: string;
 	description: string;
+	filePath?: string | null;
+	audioFormat?: RecordingAudioFormat;
+	renamePlaceholder?: string;
+	renameLabel?: string;
+	renamedLabel?: string;
+	renameFailedLabel?: string;
+	onRename?: (
+		newBaseName: string,
+	) => Promise<{ success: boolean; path?: string; message?: string }>;
 	openStudioLabel: string;
 	openFolderLabel: string;
 	doneLabel: string;
 	onOpenStudio: () => void;
-	onOpenFolder: () => void;
+	onOpenFolder: (path?: string) => void;
 	onDone: () => void;
 }) {
+	const [savedPath, setSavedPath] = useState(filePath ?? "");
+	const { directory, base, extension } = splitTakePath(savedPath);
+	const [draft, setDraft] = useState(base);
+	const [renaming, setRenaming] = useState(false);
+	const [status, setStatus] = useState<{
+		success: boolean;
+		message?: string;
+		path?: string;
+	} | null>(null);
+	useEffect(() => {
+		const path = filePath ?? "";
+		setSavedPath(path);
+		setDraft(splitTakePath(path).base);
+		setStatus((previous) => (previous?.path === path ? previous : null));
+	}, [filePath]);
+
+	const name = draft.trim();
+	const changed = name !== base;
+	async function commitRename() {
+		if (!filePath || !onRename || !changed) return savedPath;
+		if (renaming) return;
+		if (!name) {
+			setStatus({ success: false });
+			return;
+		}
+		setRenaming(true);
+		try {
+			const result = await onRename(name);
+			if (!result.success) {
+				setStatus(result);
+				return;
+			}
+			const path = result.path ?? directory + name + extension;
+			setSavedPath(path);
+			setDraft(splitTakePath(path).base);
+			setStatus({ success: true, path });
+			return path;
+		} catch (error) {
+			setStatus({ success: false, message: error instanceof Error ? error.message : undefined });
+		} finally {
+			setRenaming(false);
+		}
+	}
+
+	async function runAction(action: (path?: string) => void) {
+		if (!filePath || !onRename) {
+			action();
+			return;
+		}
+		const path = changed ? await commitRename() : savedPath;
+		if (path) action(path);
+	}
+
 	return (
 		<div
 			data-hud-interactive="true"
@@ -823,14 +904,60 @@ export const HudTakeReadyNotice = memo(function HudTakeReadyNotice({
 		>
 			<div className="text-[14px] font-semibold">{title}</div>
 			<div className="mt-1 truncate text-[12.5px] leading-relaxed text-[color:var(--hud-muted)]">
-				{description}
+				{filePath && onRename ? savedPath : description}
 			</div>
+			{filePath && onRename && (
+				<>
+					<div className="mt-2 flex items-center gap-1 rounded-[10px] border border-[var(--hud-line)] bg-[var(--hud-input)] p-1 focus-within:border-[var(--hud-accent)]">
+						<input
+							type="text"
+							aria-label={renamePlaceholder}
+							placeholder={renamePlaceholder}
+							value={draft}
+							disabled={renaming}
+							onChange={(event) => {
+								setDraft(event.target.value);
+								setStatus(null);
+							}}
+							onKeyDown={(event) => {
+								if (event.key === "Enter" && !event.nativeEvent.isComposing) {
+									event.preventDefault();
+									void commitRename();
+								}
+							}}
+							className="min-w-0 flex-1 bg-transparent px-1.5 text-[13px] text-inherit outline-none"
+						/>
+						<span className="whitespace-nowrap rounded-md bg-[var(--hud-wash)] px-1.5 py-1 text-xs text-[color:var(--hud-muted)]">
+							{extension}
+							{audioFormat === "mp3" || audioFormat === "wav" ? ` + .${audioFormat}` : ""}
+						</span>
+						<button
+							type="button"
+							aria-label={renameLabel}
+							disabled={renaming || !changed || !name}
+							onClick={() => void commitRename()}
+							className={`grid size-7 shrink-0 place-items-center rounded-lg text-[color:var(--hud-accent)] hover:bg-[var(--hud-hover)] disabled:opacity-40 ${hudFocusClasses}`}
+						>
+							<Check size={16} aria-hidden="true" />
+						</button>
+					</div>
+					{status && (
+						<div
+							role="status"
+							className={`mt-1 break-words text-xs ${status.success ? "text-[color:var(--hud-green)]" : "text-[color:var(--hud-rose)]"}`}
+						>
+							{status.success ? renamedLabel : status.message || renameFailedLabel}
+						</div>
+					)}
+				</>
+			)}
 			<div className="mt-3 flex items-center justify-end gap-2">
 				<Button
 					type="button"
 					variant="ghost"
 					size="sm"
-					onClick={onDone}
+					disabled={renaming}
+					onClick={() => void runAction(() => onDone())}
 					className={`h-8 rounded-[9px] text-[13px] text-inherit hover:bg-[var(--hud-hover)] ${hudFocusClasses}`}
 				>
 					{doneLabel}
@@ -839,7 +966,8 @@ export const HudTakeReadyNotice = memo(function HudTakeReadyNotice({
 					type="button"
 					variant="ghost"
 					size="sm"
-					onClick={onOpenFolder}
+					disabled={renaming}
+					onClick={() => void runAction(onOpenFolder)}
 					className={`h-8 rounded-[9px] text-[13px] text-inherit hover:bg-[var(--hud-hover)] ${hudFocusClasses}`}
 				>
 					{openFolderLabel}
@@ -847,7 +975,8 @@ export const HudTakeReadyNotice = memo(function HudTakeReadyNotice({
 				<Button
 					type="button"
 					size="sm"
-					onClick={onOpenStudio}
+					disabled={renaming}
+					onClick={() => void runAction(() => onOpenStudio())}
 					className={`h-8 rounded-[9px] bg-[image:var(--hud-primary)] text-[13px] font-semibold text-white hover:brightness-110 ${hudFocusClasses}`}
 				>
 					{openStudioLabel}

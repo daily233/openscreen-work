@@ -176,6 +176,10 @@
 		}
 	},
 	"takeReady": {
+		"renamePlaceholder": "输入新文件名",
+		"rename": "重命名",
+		"renamed": "已重命名",
+		"renameFailed": "重命名失败",
 		"title": "录制已保存",
 		"savedToFolder": "已保存到录屏文件夹",
 		"openStudio": "打开工作室",

@@ -70,6 +70,10 @@ export function hasBoxes(lines: OcrLine[]) {
 	return lines.length > 0 && lines.every(({ box }) => box && box.width > 0 && box.height > 0);
 }
 
+export function orderedLines(lines: OcrLine[]) {
+	return lines.flatMap(({ box }, i) => (box ? [{ box, i }] : [])).sort((a, b) => a.box.y - b.box.y);
+}
+
 export function inPlace(rect: Rect, translation: Translation, _comparison?: boolean) {
 	return (
 		!!translation.results && hasBoxes(translation.lines) && rect.width >= 220 && rect.height >= 64
@@ -153,68 +157,108 @@ export function renderTranslatedScreenshot({
 		let width = rect.width,
 			height = rect.height;
 		const palettes = sampleLineStyles(sourceCanvas, rect, lines, theme);
-		const pills: {
-			x: number;
-			y: number;
-			w: number;
-			h: number;
-			size: number;
-			rows: string[];
-			palette: LinePalette;
-		}[] = [];
-		for (const [i, { box }] of lines.entries()) {
-			if (!box || !results[i]) continue;
-			const x = box.x * rect.width;
-			let y = box.y * rect.height;
-			const size = Math.min(24, Math.max(13, box.height * rect.height * 0.8));
-			ctx.font = font(size);
-			const rows = wrapCanvasText(ctx, results[i], Math.max(rect.width, 280) - 6);
-			let w = box.width * rect.width;
-			for (const row of rows) w = Math.max(w, ctx.measureText(row).width + 6);
-			const h = Math.max(box.height * rect.height, rows.length * size * 1.25);
-			// A wrapped line must not be painted over by the following translation.
-			for (const prior of pills) {
-				if (x < prior.x + prior.w && x + w > prior.x && y < prior.y + prior.h && y + h > prior.y)
-					y = prior.y + prior.h + 2;
-			}
-			const next = pills.findIndex((pill) => pill.y > y);
-			pills.splice(next < 0 ? pills.length : next, 0, {
-				x,
-				y,
-				w,
-				h,
-				size,
-				rows,
-				palette: palettes[i],
+		if (comparison) {
+			const { width: w, height: h } = sourceCanvas;
+			const strips = orderedLines(lines).map(({ box, i }) => {
+				const size = Math.min(20, Math.max(12, box.height * rect.height * 0.78));
+				ctx.font = font(size);
+				const rows = wrapCanvasText(ctx, results[i] ?? "", rect.width - 20);
+				return {
+					bottom: Math.min(h, Math.round((box.y + box.height) * h) + Math.round(2 * sy)),
+					rows,
+					size,
+					palette: palettes[i],
+					height: Math.ceil((rows.length * size * 1.38 + 8) * sy),
+				};
 			});
-			width = Math.max(width, x + w);
-			height = Math.max(height, y + h);
-		}
-		const vertical = rect.width >= rect.height * 0.9;
-		const dx = comparison && !vertical ? sourceCanvas.width + 8 : 0;
-		const dy = comparison && vertical ? sourceCanvas.height + 8 : 0;
-		prepare(
-			dx + sourceCanvas.width + (width - rect.width) * sx,
-			dy + sourceCanvas.height + (height - rect.height) * sy,
-		);
-		if (comparison) ctx.drawImage(sourceCanvas, 0, 0);
-		ctx.drawImage(sourceCanvas, dx, dy);
-		ctx.scale(sx, sy);
-		for (const pill of pills) {
-			const { w, h, rows, size, palette } = pill;
-			const x = pill.x + dx / sx,
-				y = pill.y + dy / sy;
-			ctx.fillStyle = palette.bg;
-			ctx.beginPath();
-			ctx.roundRect(x, y, w, h, 3);
-			ctx.fill();
-			ctx.fillStyle = palette.ink;
-			ctx.font = font(size);
-			const lineHeight = size * 1.25;
-			const center = y + h / 2;
-			rows.forEach((row, i) =>
-				ctx.fillText(row, x + 3, center + (i - (rows.length - 1) / 2) * lineHeight),
+			prepare(
+				w,
+				strips.reduce((total, strip) => total + strip.height, h),
 			);
+			let sliceTop = 0,
+				destY = 0;
+			const drawBand = (bottom: number) => {
+				const length = bottom - sliceTop;
+				if (length <= 0) return;
+				ctx.drawImage(sourceCanvas, 0, sliceTop, w, length, 0, destY, w, length);
+				sliceTop = bottom;
+				destY += length;
+			};
+			for (const { bottom, rows, size, palette, height } of strips) {
+				drawBand(bottom);
+				ctx.fillStyle = palette.bg;
+				ctx.fillRect(0, destY, w, height);
+				ctx.fillStyle = "rgba(14, 165, 233, 0.09)";
+				ctx.fillRect(0, destY, w, height);
+				ctx.fillStyle = "#0ea5e9";
+				ctx.fillRect(0, destY, 3 * sx, height);
+				ctx.fillStyle = palette.ink;
+				ctx.font = font(size * sy);
+				rows.forEach((row, index) =>
+					ctx.fillText(row, 10 * sx, destY + (4 + (index + 0.5) * size * 1.38) * sy, w - 20 * sx),
+				);
+				destY += height;
+			}
+			drawBand(h);
+		} else {
+			const pills: {
+				x: number;
+				y: number;
+				w: number;
+				h: number;
+				size: number;
+				rows: string[];
+				palette: LinePalette;
+			}[] = [];
+			for (const [i, { box }] of lines.entries()) {
+				if (!box || !results[i]) continue;
+				const x = box.x * rect.width;
+				let y = box.y * rect.height;
+				const size = Math.min(24, Math.max(13, box.height * rect.height * 0.8));
+				ctx.font = font(size);
+				const rows = wrapCanvasText(ctx, results[i], Math.max(rect.width, 280) - 6);
+				let w = box.width * rect.width;
+				for (const row of rows) w = Math.max(w, ctx.measureText(row).width + 6);
+				const h = Math.max(box.height * rect.height, rows.length * size * 1.25);
+				// A wrapped line must not be painted over by the following translation.
+				for (const prior of pills) {
+					if (x < prior.x + prior.w && x + w > prior.x && y < prior.y + prior.h && y + h > prior.y)
+						y = prior.y + prior.h + 2;
+				}
+				const next = pills.findIndex((pill) => pill.y > y);
+				pills.splice(next < 0 ? pills.length : next, 0, {
+					x,
+					y,
+					w,
+					h,
+					size,
+					rows,
+					palette: palettes[i],
+				});
+				width = Math.max(width, x + w);
+				height = Math.max(height, y + h);
+			}
+			prepare(
+				sourceCanvas.width + (width - rect.width) * sx,
+				sourceCanvas.height + (height - rect.height) * sy,
+			);
+			ctx.drawImage(sourceCanvas, 0, 0);
+			ctx.scale(sx, sy);
+			for (const pill of pills) {
+				const { w, h, rows, size, palette } = pill;
+				const { x, y } = pill;
+				ctx.fillStyle = palette.bg;
+				ctx.beginPath();
+				ctx.roundRect(x, y, w, h, 3);
+				ctx.fill();
+				ctx.fillStyle = palette.ink;
+				ctx.font = font(size);
+				const lineHeight = size * 1.25;
+				const center = y + h / 2;
+				rows.forEach((row, i) =>
+					ctx.fillText(row, x + 3, center + (i - (rows.length - 1) / 2) * lineHeight),
+				);
+			}
 		}
 	} else {
 		const dpr = Math.max(1, sx);

@@ -20,6 +20,23 @@ Cross-agent change & handoff log for `daily233/openscreen-work` (Windows x64 for
 
 ---
 
+## [2026-12-26] v2.5.24 — Obsidian glass polish, squircle HUD corners, stop-animation fix, atomic take rename & fixed-frame Plan B word-level translation
+- **Agent / PR / Commit**: Codex (`gpt-6.3-astra`, `medium`) · orchestrated by Antigravity · PR #41
+- **Summary & Why**:
+  - Enriched Obsidian Glass (`glass-dark`) opacity/specular edge/shadow and added dedicated high-opacity frosted `--hud-menu` token across all dropdowns, popovers, modals, and notices so menus are never overly transparent on transparent Windows Electron windows.
+  - Replaced overly round `9999px` capsule pills on both recording HUD and snip HUD with crisp chamfered squircle corners (`16px` / `14px` / `10px`).
+  - Fixed the 1-frame snap bug on Stop recording: synced `takeUiStartedRef` during render and guarded `captureBarDims()` so mounting `HudTakeReadyNotice` on Stop no longer overwrites `lastBarDimsRef` before `useLayoutEffect` starts `animateCapsuleSpring`.
+  - Added inline take rename on `HudTakeReadyNotice` backed by `electron/media/renameTake.ts` + `rename-recorded-take` IPC: awaits in-flight audio sidecar export, atomically renames video + `.mp3`/`.wav` + webcam + cursor/session sidecars together, updates Studio session paths, and auto-commits pending edits before opening Studio/Folder/Done.
+  - Replaced Plan A side-by-side comparison (which shrank on large selections) with fixed-frame Plan B interleaved comparison inside the exact original selection rect (scrollable when tall, full-width sliced interleaved PNG export) plus bidirectional word-level highlighting (`snipWordMatch.ts` + `ephemeral: true` word lookup + glossary chip fallback).
+- **New Invariants / Do Not Regress**:
+  - `pendingTakeAudioExports` tracks detached ffmpeg `.mp3`/`.wav` exports per video path so renaming right after stopping never races with ffmpeg or orphans audio copies.
+  - `SnipCommand.ephemeral` skips `configure()` in `electron/snips.ts` so reverse word lookups never overwrite persisted `targetLang`.
+  - All 3 `launch.json` locales (`zh-CN`, `en`, `ja-JP`) retain exact key parity (164 keys).
+- **Verification & Release**:
+  - Local Biome check (all TS/TSX/JSON clean) + isolated unit tests (13 rename + 24 word-match + 20 export) + full GitHub Actions 6/6 CI + Windows x64 **4.4 MB hot-update** (`app.asar` only).
+
+---
+
 ## [2026-12-25] v2.5.23 — Plan A color-blended translation, custom themed dropdowns, header glass tabs & 4 variety-show CJK fonts
 - **Agent / PR / Commit**: Codex (`gpt-6.3-astra`, `medium`) · orchestrated by Antigravity · PR #40
 - **Summary & Why**:

@@ -59,6 +59,14 @@ const recorderState = vi.hoisted(() => ({
 		recording: false,
 		paused: false,
 		saving: false,
+		lastSavedTake: null as { path: string } | null,
+		clearLastSavedTake: vi.fn(),
+		recordingAudioFormat: "mp3",
+		renameLastSavedTake: vi.fn(
+			async (_name: string): Promise<{ success: boolean; path?: string; message?: string }> => ({
+				success: true,
+			}),
+		),
 		elapsedSeconds: 0,
 		toggleRecording: vi.fn(),
 		togglePaused: vi.fn(),
@@ -316,6 +324,7 @@ function stubElectronAPI(getSelectedSource: Window["electronAPI"]["getSelectedSo
 		setRecordingPrefs: vi.fn(async (prefs) => prefs),
 		openNotes: vi.fn(),
 		switchToEditor: vi.fn(async () => undefined),
+		revealInFolder: vi.fn(async () => undefined),
 		onSelectedSourceChanged: vi.fn((callback) => {
 			selectedSourceChangedListeners.push(callback);
 			return () => {
@@ -375,6 +384,9 @@ function resetLaunchMocks() {
 	recorderState.value.dismissSoftwareEncoderFallbackNotice.mockClear();
 	recorderState.value.recording = false;
 	recorderState.value.saving = false;
+	recorderState.value.lastSavedTake = null;
+	recorderState.value.clearLastSavedTake.mockClear();
+	recorderState.value.renameLastSavedTake.mockReset();
 	recorderState.value.canPauseRecording = false;
 	recorderState.value.microphoneEnabled = false;
 	recorderState.value.setMicrophoneEnabled.mockClear();
@@ -1048,6 +1060,89 @@ describe("LaunchWindow record button", () => {
 		fireEvent.click(recordButton);
 
 		expect(recorderState.value.toggleRecording).toHaveBeenCalledTimes(1);
+	});
+
+	it("starts the return spring at the saving width when the ready notice mounts", async () => {
+		const state = recorderState.value;
+		state.recording = true;
+		const view = renderLaunchWindow();
+		const button = await screen.findByTestId("launch-record-button");
+		const bar = button.closest("[data-tray-layout]") as HTMLElement;
+		const row = bar.firstElementChild as HTMLElement;
+		vi.stubGlobal("matchMedia", () => ({ matches: false }));
+		vi.spyOn(row, "offsetWidth", "get").mockImplementation(() => (state.saving ? 240 : 540));
+		vi.spyOn(row, "offsetHeight", "get").mockReturnValue(50);
+		vi.spyOn(row, "getBoundingClientRect").mockImplementation(
+			() => new DOMRect(0, 0, row.offsetWidth, 50),
+		);
+		vi.spyOn(bar, "getBoundingClientRect").mockImplementation(() => row.getBoundingClientRect());
+		vi.spyOn(button, "getBoundingClientRect").mockImplementation(() =>
+			state.saving ? new DOMRect(40, 8, 96, 34) : new DOMRect(200, 7, 36, 36),
+		);
+		state.recording = false;
+		state.saving = true;
+		view.rerender(
+			<TooltipProvider>
+				<LaunchWindow />
+			</TooltipProvider>,
+		);
+		expect(button).toBeDisabled();
+		state.saving = false;
+		state.lastSavedTake = { path: "C:\\rec\\demo.mp4" };
+		view.rerender(
+			<TooltipProvider>
+				<LaunchWindow />
+			</TooltipProvider>,
+		);
+		expect(screen.getByTestId("hud-take-ready")).toBeInTheDocument();
+		expect(row.offsetWidth).toBe(540);
+		expect(bar.style.width).toBe("240px");
+		expect(button.style.visibility).toBe("hidden");
+		await waitFor(() => expect(bar.style.width).toBe(""), { timeout: 2500 });
+		expect(button.style.visibility).toBe("");
+	});
+
+	it("renames the take and MP3 from the notice and awaits edits before opening Studio", async () => {
+		const state = recorderState.value;
+		state.lastSavedTake = { path: "C:\\rec\\demo.mp4" };
+		renderLaunchWindow();
+		const notice = within(await screen.findByTestId("hud-take-ready"));
+		const input = notice.getByRole("textbox");
+		expect(input).toHaveValue("demo");
+		expect(notice.getByText(".mp4 + .mp3")).toBeInTheDocument();
+		const rename = notice.getByRole("button", { name: "takeReady.rename" });
+		expect(rename).toBeDisabled();
+		fireEvent.change(input, { target: { value: "First" } });
+		fireEvent.keyDown(input, { key: "Enter" });
+		expect(state.renameLastSavedTake).toHaveBeenCalledWith("First");
+		await notice.findByText("takeReady.renamed");
+		fireEvent.change(input, { target: { value: "Second" } });
+		fireEvent.click(rename);
+		expect(state.renameLastSavedTake).toHaveBeenCalledWith("Second");
+		await notice.findByText("takeReady.renamed");
+		fireEvent.change(input, { target: { value: " Final " } });
+		fireEvent.click(notice.getByRole("button", { name: "takeReady.openStudio" }));
+		expect(state.renameLastSavedTake).toHaveBeenLastCalledWith("Final");
+		expect(window.electronAPI.switchToEditor).not.toHaveBeenCalled();
+		await waitFor(() => expect(window.electronAPI.switchToEditor).toHaveBeenCalledTimes(1));
+	});
+
+	it("keeps a failed rename open and reveals the new path after retry", async () => {
+		const state = recorderState.value;
+		state.lastSavedTake = { path: "/rec/demo.one.mp4" };
+		state.renameLastSavedTake
+			.mockResolvedValueOnce({ success: false, message: "Name taken" })
+			.mockResolvedValueOnce({ success: true, path: "/rec/Final.mp4" });
+		renderLaunchWindow();
+		const notice = within(await screen.findByTestId("hud-take-ready"));
+		fireEvent.change(notice.getByDisplayValue("demo.one"), { target: { value: "Final" } });
+		fireEvent.click(notice.getByRole("button", { name: "takeReady.done" }));
+		await notice.findByText("Name taken");
+		expect(state.clearLastSavedTake).not.toHaveBeenCalled();
+		fireEvent.click(notice.getByRole("button", { name: "takeReady.openFolder" }));
+		await waitFor(() =>
+			expect(window.electronAPI.revealInFolder).toHaveBeenCalledWith("/rec/Final.mp4"),
+		);
 	});
 
 	it("can start again after stop when devices were already ready", async () => {

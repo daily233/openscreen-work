@@ -176,6 +176,10 @@
 		}
 	},
 	"takeReady": {
+		"renamePlaceholder": "新しいファイル名",
+		"rename": "名前を変更",
+		"renamed": "変更しました",
+		"renameFailed": "名前を変更できませんでした",
 		"title": "Recording saved",
 		"savedToFolder": "Saved to the recordings folder",
 		"openStudio": "Open studio",

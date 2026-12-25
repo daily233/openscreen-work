@@ -255,6 +255,8 @@ contextBridge.exposeInMainWorld("electronAPI", {
 	storeRecordedVideo: (videoData: ArrayBuffer, fileName: string) => {
 		return ipcRenderer.invoke("store-recorded-video", videoData, fileName);
 	},
+	renameRecordedTake: (videoPath: string, newBaseName: string) =>
+		ipcRenderer.invoke("rename-recorded-take", videoPath, newBaseName),
 	storeRecordedSession: (payload: StoreRecordedSessionInput) => {
 		return ipcRenderer.invoke("store-recorded-session", payload);
 	},

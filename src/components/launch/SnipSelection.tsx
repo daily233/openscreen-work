@@ -33,10 +33,18 @@ import type { Tool, Transform } from "./snipDrawing";
 import {
 	hasBoxes,
 	inPlace,
+	type LinePalette,
+	orderedLines,
 	renderTranslatedScreenshot,
 	sampleLineStyles,
 	type Translation,
 } from "./snipTranslateExport";
+import {
+	findMatchingRanges,
+	normalizeSelectedTerm,
+	splitTextByRanges,
+	type TextRange,
+} from "./snipWordMatch";
 import { type SharedInk, useSnipInk } from "./useSnipInk";
 export function cleanSnipError(error: unknown): string {
 	return String(error).replace(/^(?:\s*Error(?::| invoking remote method 'snip':)\s*)+/, "");
@@ -75,60 +83,163 @@ export function toolCursor(tool: Tool | null, width: number, color: string, crop
 }
 
 const toolbarSpace = 62;
-export function computeComparisonPanelLayout(rect: Rect, bounds: Rect, external = false) {
-	const gap = 8,
-		margin = 8;
-	const left = rect.x - bounds.x,
-		right = bounds.x + bounds.width - rect.x - rect.width;
-	const above = rect.y - bounds.y,
-		below = bounds.y + bounds.height - rect.y - rect.height;
-	const reserve = external ? 0 : toolbarSpace;
-	const reserveAbove = above >= reserve && below < reserve ? reserve : 0;
-	const reserveBelow = reserveAbove ? 0 : reserve;
-	// Use the opposite side for the toolbar whenever it already fits there.
-	const freeY =
-		Math.max(above, below) - margin - gap - (Math.min(above, below) < reserve ? reserve : 0);
-	const freeX = Math.max(left, right) - margin - gap;
-	let vertical = rect.width >= rect.height * 0.9;
-	if (vertical && freeY < Math.min(rect.height * 0.5, 100) && freeX > freeY * 1.25)
-		vertical = false;
-	else if (!vertical && freeX < Math.min(rect.width * 0.5, 160) && freeY > freeX * 1.25)
-		vertical = true;
-	const maxWidth = vertical ? bounds.width - margin * 2 : freeX;
-	const maxHeight = vertical ? freeY : bounds.height - margin * 2 - reserve;
-	const scale = Math.min(1, maxWidth / rect.width, maxHeight / rect.height);
-	if (scale <= 0) return null;
-	const width = rect.width * scale,
-		height = rect.height * scale;
-	const side = vertical ? (below >= above ? "below" : "above") : right >= left ? "right" : "left";
-	const x = vertical
-		? clamp(
-				rect.x + (rect.width - width) / 2,
-				bounds.x + margin,
-				bounds.x + bounds.width - margin - width,
-			)
-		: right >= left
-			? rect.x + rect.width + gap
-			: rect.x - gap - width;
-	const y = vertical
-		? below >= above
-			? rect.y + rect.height + gap
-			: rect.y - gap - height
-		: clamp(
-				rect.y + (rect.height - height) / 2,
-				bounds.y + margin + reserveAbove,
-				bounds.y + bounds.height - margin - height - reserveBelow,
-			);
-	return { side, x, y, width, height, scale } as const;
-}
+type LookupOptions = { engine: Engine; language: TargetLang; generation?: number };
+type Side = "orig" | "trans";
+type WordMatch = {
+	line: number;
+	targetSide: Side;
+	ranges: TextRange[];
+	glossary?: { term: string; meaning: string };
+};
 
-function ComparisonCanvas({ source }: { source: HTMLCanvasElement }) {
-	const ref = useRef<HTMLCanvasElement>(null);
-	useLayoutEffect(() => {
-		ref.current?.getContext("2d")?.drawImage(source, 0, 0);
-	}, [source]);
+function InterleavedComparison({
+	lines,
+	results,
+	rect,
+	palettes,
+	language,
+	engine,
+	generation,
+}: LookupOptions & {
+	lines: OcrLine[];
+	results: string[];
+	rect: Rect;
+	palettes: LinePalette[];
+}) {
+	const reader = useRef<HTMLDivElement>(null);
+	const cacheRef = useRef(new Map<string, string[]>());
+	const [wordMatch, setWordMatch] = useState<WordMatch | null>(null);
+	useEffect(() => {
+		const node = reader.current;
+		if (!node) return;
+		let timer: number | undefined;
+		let active = "";
+		function update() {
+			const selection = window.getSelection();
+			const range = selection?.rangeCount ? selection.getRangeAt(0) : null;
+			const start = range?.startContainer;
+			const source = (
+				start instanceof Element ? start : start?.parentElement
+			)?.closest<HTMLElement>("[data-line][data-side]");
+			const side = source?.dataset.side;
+			const term =
+				selection && !selection.isCollapsed ? normalizeSelectedTerm(selection.toString()) : "";
+			if (
+				!term ||
+				!source ||
+				!node?.contains(source) ||
+				!range ||
+				!source.contains(range.endContainer) ||
+				(side !== "orig" && side !== "trans")
+			) {
+				active = "";
+				window.clearTimeout(timer);
+				setWordMatch(null);
+				return;
+			}
+			const line = Number(source.dataset.line);
+			const targetSide = side === "orig" ? "trans" : "orig";
+			const partner = side === "orig" ? results[line] : lines[line].text;
+			const targetLang = side === "orig" ? language : language === "en" ? "zh-CN" : "en";
+			const key = JSON.stringify([engine, targetLang, term]);
+			const id = line + side + key;
+			if (active === id) return;
+			active = id;
+			window.clearTimeout(timer);
+			function show(candidates: string[]) {
+				const ranges = findMatchingRanges(partner, [term, ...candidates]);
+				const meaning = candidates.find((value) => value.toLowerCase() !== term.toLowerCase());
+				if (ranges.length) setWordMatch({ line, targetSide, ranges });
+				else if (meaning) setWordMatch({ line, targetSide, ranges, glossary: { term, meaning } });
+				else setWordMatch(null);
+				return ranges.length > 0;
+			}
+			const cached = cacheRef.current.get(key);
+			if (show(cached ?? []) || cached) return;
+			timer = window.setTimeout(async () => {
+				try {
+					const reply = await window.electronAPI.snip({
+						action: "submit",
+						text: term,
+						batch: [term],
+						engine,
+						targetLang,
+						ephemeral: true,
+						...(generation === undefined ? {} : { generation }),
+					});
+					const candidates = (reply.results ?? [reply.text ?? ""])
+						.flatMap((value) => value.split(/[/；;、,，\n]/))
+						.map(normalizeSelectedTerm)
+						.filter(Boolean);
+					if (candidates.length) cacheRef.current.set(key, candidates);
+					if (active === id) show(candidates);
+				} catch {
+					// A failed word lookup should leave the bilingual reader usable.
+				}
+			}, 120);
+		}
+		document.addEventListener("selectionchange", update);
+		node.addEventListener("mouseup", update);
+		node.addEventListener("keyup", update);
+		update();
+		return () => {
+			active = "";
+			window.clearTimeout(timer);
+			document.removeEventListener("selectionchange", update);
+			node.removeEventListener("mouseup", update);
+			node.removeEventListener("keyup", update);
+		};
+	}, [lines, results, language, engine, generation]);
+
 	return (
-		<canvas ref={ref} className="snip-compare-canvas" width={source.width} height={source.height} />
+		<div
+			ref={reader}
+			className="snip-reader snip-interleaved"
+			style={{ "--interleaved-bg": palettes[0]?.bg } as CSSProperties}
+		>
+			{orderedLines(lines).map(({ i, box }) => {
+				const match = wordMatch?.line === i ? wordMatch : null;
+				const glossary = match?.glossary;
+				function renderSide(side: Side, text: string) {
+					const ranges = match?.targetSide === side ? match.ranges : [];
+					return (
+						<div className={"snip-interleaved-" + side} data-side={side} data-line={i}>
+							{splitTextByRanges(text, ranges).map((part, index) =>
+								part.matched ? (
+									<mark key={index} className="snip-word-match">
+										{part.text}
+									</mark>
+								) : (
+									part.text
+								),
+							)}
+						</div>
+					);
+				}
+				return (
+					<div
+						className="snip-interleaved-pair"
+						key={i}
+						data-line={i}
+						style={
+							{
+								"--phrase-bg": palettes[i].bg,
+								"--phrase-ink": palettes[i].ink,
+								fontSize: clamp(box.height * rect.height * 0.82, 13, 22),
+							} as CSSProperties
+						}
+					>
+						{renderSide("orig", lines[i].text)}
+						{renderSide("trans", results[i] ?? "")}
+						{glossary && (
+							<span className="snip-word-glossary">
+								{glossary.term} → {glossary.meaning}
+							</span>
+						)}
+					</div>
+				);
+			})}
+		</div>
 	);
 }
 
@@ -209,6 +320,7 @@ function LiveText({ lines, rect }: { lines: OcrLine[]; rect: Rect }) {
 }
 
 function TranslatedText({
+	lookup,
 	sourceCanvas,
 	theme,
 	translation,
@@ -218,6 +330,7 @@ function TranslatedText({
 	card,
 	measure,
 }: {
+	lookup: LookupOptions;
 	sourceCanvas: HTMLCanvasElement | null | undefined;
 	theme: HudTheme;
 	translation: Translation;
@@ -247,6 +360,16 @@ function TranslatedText({
 	}, [measure, floating]);
 	if (!result && !comparison)
 		return hasBoxes(lines) ? <LiveText lines={lines} rect={rect} /> : null;
+	if (comparison && results && inPlace(rect, translation, true))
+		return (
+			<InterleavedComparison
+				{...lookup}
+				rect={rect}
+				lines={lines}
+				results={results}
+				palettes={palettes}
+			/>
+		);
 	if (!comparison && results && inPlace(rect, translation, false)) {
 		return (
 			<div className="snip-reader snip-live snip-translated">
@@ -802,7 +925,7 @@ export function SnipSelection({
 			? computeTranslationCardLayout(r, b, cardHeight, external)
 			: null;
 	function translationCanvas() {
-		if (!translation || !inPlace(r, translation) || (pin && comparison)) return null;
+		if (!translation || !inPlace(r, translation)) return null;
 		try {
 			return ink.getBaseCanvas();
 		} catch {
@@ -843,25 +966,13 @@ export function SnipSelection({
 		if (pin) void window.electronAPI.snip({ action: "pin-menu" });
 	}
 	const sourceCanvas = translationCanvas();
-	const panel =
-		!pin && comparison && sourceCanvas && translation && inPlace(r, translation, true)
-			? computeComparisonPanelLayout(r, b)
-			: null;
-	const combinedRect = panel
-		? {
-				x: Math.min(left, panel.x),
-				y: Math.min(y, panel.y),
-				width: Math.max(left + viewWidth, panel.x + panel.width) - Math.min(left, panel.x),
-				height: Math.max(y + viewHeight, panel.y + panel.height) - Math.min(y, panel.y),
-			}
-		: r;
-	const below = combinedRect.y + combinedRect.height + 10;
+	const below = r.y + r.height + 10;
 	const toolbarHeight = Math.min(b.height, reading ? 52 : optionsHeight);
 	const preferredTop =
 		below + toolbarHeight <= b.y + b.height
 			? below
-			: combinedRect.y >= b.y + (toolbarHeight + 10)
-				? combinedRect.y - (toolbarHeight + 10)
+			: r.y >= b.y + (toolbarHeight + 10)
+				? r.y - (toolbarHeight + 10)
 				: b.y + b.height - toolbarHeight;
 	const top = external
 		? b.y
@@ -869,17 +980,14 @@ export function SnipSelection({
 	const spaceAbove = top - b.y;
 	const spaceBelow = b.y + b.height - top - toolbarHeight;
 	const dropUp = spaceBelow < 174 && spaceAbove > spaceBelow;
-	// A full-height selection leaves space only in the sibling column.
-	const lateral =
-		panel && below + toolbarHeight > b.y + b.height && combinedRect.y < b.y + toolbarSpace;
-	const toolbarStart = lateral && panel.side === "right" ? panel.x : b.x;
-	const toolbarEnd = lateral && panel.side === "left" ? panel.x + panel.width : b.x + b.width;
+	const toolbarStart = b.x,
+		toolbarEnd = b.x + b.width;
 	const toolbarWidth = Math.min(
 		toolbarEnd - toolbarStart,
 		reading ? (translation ? 430 : 240) : crop ? 102 : 790,
 	);
 	const preferredLeft = reading
-		? combinedRect.x + (combinedRect.width - toolbarWidth) / 2
+		? r.x + (r.width - toolbarWidth) / 2
 		: left + viewWidth - toolbarWidth;
 	const toolbarLeft = clamp(preferredLeft, toolbarStart, toolbarEnd - toolbarWidth);
 	const inside = !external && !card && reading && top < y + viewHeight && top + toolbarHeight > y;
@@ -969,8 +1077,9 @@ export function SnipSelection({
 				<div className={reading || crop ? "pointer-events-none contents" : "contents"}>
 					{ink.layer}
 				</div>
-				{panel ? null : translation ? (
+				{translation ? (
 					<TranslatedText
+						lookup={{ language, engine, generation: shared?.generation }}
 						sourceCanvas={sourceCanvas}
 						theme={hudTheme}
 						bounds={b}
@@ -1010,28 +1119,6 @@ export function SnipSelection({
 					!tool && <Handles pin={!!pin} />
 				)}
 			</div>
-			{panel && sourceCanvas && translation && (
-				<div
-					className="snip-compare-panel"
-					data-side={panel.side}
-					style={{ left: panel.x, top: panel.y, width: panel.width, height: panel.height }}
-					onContextMenu={readerMenu}
-				>
-					<ComparisonCanvas source={sourceCanvas} />
-					<div style={{ width: r.width, height: r.height, transform: `scale(${panel.scale})` }}>
-						<TranslatedText
-							sourceCanvas={sourceCanvas}
-							theme={hudTheme}
-							bounds={r}
-							card={null}
-							measure={setCardHeight}
-							translation={translation}
-							comparison={false}
-							rect={r}
-						/>
-					</div>
-				</div>
-			)}
 			{crop && (
 				<div
 					className="snip-crop-pill"

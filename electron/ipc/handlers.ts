@@ -116,6 +116,7 @@ import {
 } from "../media/cursorSidecarStore";
 import { findMediaLinksByFingerprint, registerMediaLinks } from "../media/mediaLinksRegistry";
 import { relinkProjectMedia } from "../media/projectMediaRelinker";
+import { renameRecordingTakeFiles } from "../media/renameTake";
 import { readSessionManifest, writeSessionManifest } from "../media/sessionManifestStore";
 import { hideRecordingSidecars } from "../media/sidecarVisibility";
 import { showOpenDialogOver, showSaveDialogOver } from "../messageBox";
@@ -720,6 +721,7 @@ let lastEnumeratedSources = new Map<string, DesktopCapturerSource>();
 const selectSourceGeneration = { value: 0 };
 let currentProjectPath: string | null = null;
 let currentRecordingSession: RecordingSession | null = null;
+const pendingTakeAudioExports = new Map<string, Promise<void>>();
 
 // Durable source of truth for the mic/camera/system-audio/cursor/source
 // choices a user makes in the editor's Rec-mode stage, so the HUD window's
@@ -4490,7 +4492,18 @@ export function registerIpcHandlers(
 	 * off) makes ffmpeg fail, and that must not turn a saved recording into a failed one. The
 	 * reason is logged, which is where "Save Diagnostics" picks it up.
 	 */
-	async function saveTakeAudioIfEnabled(videoPath: string): Promise<void> {
+	function saveTakeAudioIfEnabled(videoPath: string): Promise<void> {
+		const key = normalizeVideoSourcePath(videoPath) ?? videoPath;
+		const pending = pendingTakeAudioExports.get(key);
+		if (pending) return pending;
+		const work = exportTakeAudio(videoPath).finally(() => {
+			pendingTakeAudioExports.delete(key);
+		});
+		pendingTakeAudioExports.set(key, work);
+		return work;
+	}
+
+	async function exportTakeAudio(videoPath: string): Promise<void> {
 		// This runs at every take-finalisation point, and hiding the app's own sidecars belongs here
 		// too — before the audio-format early return, so it happens with audio copies switched off.
 		hideRecordingSidecars(videoPath);
@@ -5465,6 +5478,58 @@ export function registerIpcHandlers(
 		}
 		currentProjectPath = null;
 		return { success: true, path: currentVideoPath ?? normalizedPath };
+	}
+
+	// Serialize preflight and moves so two requests cannot claim the same destination.
+	let renameQueue = Promise.resolve();
+	ipcMain.handle("rename-recorded-take", (_, videoPath: string, newBaseName: string) => {
+		const task = renameQueue.then(() => renameRecordedTake(videoPath, newBaseName));
+		renameQueue = task.then(
+			() => undefined,
+			() => undefined,
+		);
+		return task;
+	});
+
+	async function renameRecordedTake(videoPath: string, newBaseName: string) {
+		const normalizedPath = resolveApprovedVideoPath(videoPath);
+		if (!normalizedPath) return { success: false, message: "Video path has not been approved" };
+		await pendingTakeAudioExports.get(normalizedPath);
+		const session =
+			currentRecordingSession?.screenVideoPath === normalizedPath
+				? currentRecordingSession
+				: await loadRecordedSessionForVideoPath(normalizedPath);
+		const take = session?.screenVideoPath === normalizedPath ? session : undefined;
+		const webcamVideoPath = take?.webcamVideoPath;
+		if (webcamVideoPath && !resolveApprovedVideoPath(webcamVideoPath)) {
+			return { success: false, message: "Video path has not been approved" };
+		}
+		const result = await renameRecordingTakeFiles({
+			videoPath: normalizedPath,
+			newBaseName,
+			webcamVideoPath,
+		});
+		if (!result.success || !result.videoPath) return result;
+		approveFilePath(result.videoPath);
+		if (result.webcamVideoPath) approveFilePath(result.webcamVideoPath);
+		const updatedSession: RecordingSession = {
+			...(take ?? { createdAt: Date.now() }),
+			screenVideoPath: result.videoPath,
+			webcamVideoPath: result.webcamVideoPath,
+		};
+		if (
+			currentRecordingSession?.screenVideoPath === normalizedPath ||
+			currentVideoPath === normalizedPath
+		) {
+			setCurrentRecordingSessionState(updatedSession);
+		}
+		await registerRecordingMediaLinks(result.videoPath, updatedSession);
+		return {
+			success: true,
+			path: result.videoPath,
+			audioPath: result.audioPath,
+			session: updatedSession,
+		};
 	}
 
 	ipcMain.handle("get-current-video-path", () => {

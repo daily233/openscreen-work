@@ -222,6 +222,7 @@ export type SnipOverlayEvent =
 	  };
 
 export interface SnipCommand {
+	ephemeral?: boolean;
 	engine?: Engine;
 	targetLang?: TargetLang;
 	batch?: string[];
