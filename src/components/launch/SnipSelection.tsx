@@ -20,7 +20,7 @@ import {
 } from "../../../electron/snipCore";
 import { adjust } from "../../../electron/snipGeometry";
 import "../../snip.css";
-import { useHudTheme } from "../../lib/hudTheme";
+import { type HudTheme, useHudTheme } from "../../lib/hudTheme";
 
 import {
 	matchesOpacityWheel,
@@ -34,6 +34,7 @@ import {
 	hasBoxes,
 	inPlace,
 	renderTranslatedScreenshot,
+	sampleLineStyles,
 	type Translation,
 } from "./snipTranslateExport";
 import { type SharedInk, useSnipInk } from "./useSnipInk";
@@ -74,6 +75,63 @@ export function toolCursor(tool: Tool | null, width: number, color: string, crop
 }
 
 const toolbarSpace = 62;
+export function computeComparisonPanelLayout(rect: Rect, bounds: Rect, external = false) {
+	const gap = 8,
+		margin = 8;
+	const left = rect.x - bounds.x,
+		right = bounds.x + bounds.width - rect.x - rect.width;
+	const above = rect.y - bounds.y,
+		below = bounds.y + bounds.height - rect.y - rect.height;
+	const reserve = external ? 0 : toolbarSpace;
+	const reserveAbove = above >= reserve && below < reserve ? reserve : 0;
+	const reserveBelow = reserveAbove ? 0 : reserve;
+	// Use the opposite side for the toolbar whenever it already fits there.
+	const freeY =
+		Math.max(above, below) - margin - gap - (Math.min(above, below) < reserve ? reserve : 0);
+	const freeX = Math.max(left, right) - margin - gap;
+	let vertical = rect.width >= rect.height * 0.9;
+	if (vertical && freeY < Math.min(rect.height * 0.5, 100) && freeX > freeY * 1.25)
+		vertical = false;
+	else if (!vertical && freeX < Math.min(rect.width * 0.5, 160) && freeY > freeX * 1.25)
+		vertical = true;
+	const maxWidth = vertical ? bounds.width - margin * 2 : freeX;
+	const maxHeight = vertical ? freeY : bounds.height - margin * 2 - reserve;
+	const scale = Math.min(1, maxWidth / rect.width, maxHeight / rect.height);
+	if (scale <= 0) return null;
+	const width = rect.width * scale,
+		height = rect.height * scale;
+	const side = vertical ? (below >= above ? "below" : "above") : right >= left ? "right" : "left";
+	const x = vertical
+		? clamp(
+				rect.x + (rect.width - width) / 2,
+				bounds.x + margin,
+				bounds.x + bounds.width - margin - width,
+			)
+		: right >= left
+			? rect.x + rect.width + gap
+			: rect.x - gap - width;
+	const y = vertical
+		? below >= above
+			? rect.y + rect.height + gap
+			: rect.y - gap - height
+		: clamp(
+				rect.y + (rect.height - height) / 2,
+				bounds.y + margin + reserveAbove,
+				bounds.y + bounds.height - margin - height - reserveBelow,
+			);
+	return { side, x, y, width, height, scale } as const;
+}
+
+function ComparisonCanvas({ source }: { source: HTMLCanvasElement }) {
+	const ref = useRef<HTMLCanvasElement>(null);
+	useLayoutEffect(() => {
+		ref.current?.getContext("2d")?.drawImage(source, 0, 0);
+	}, [source]);
+	return (
+		<canvas ref={ref} className="snip-compare-canvas" width={source.width} height={source.height} />
+	);
+}
+
 export function computeTranslationCardLayout(
 	rect: Rect,
 	bounds: Rect,
@@ -151,6 +209,8 @@ function LiveText({ lines, rect }: { lines: OcrLine[]; rect: Rect }) {
 }
 
 function TranslatedText({
+	sourceCanvas,
+	theme,
 	translation,
 	comparison,
 	rect,
@@ -158,6 +218,8 @@ function TranslatedText({
 	card,
 	measure,
 }: {
+	sourceCanvas: HTMLCanvasElement | null | undefined;
+	theme: HudTheme;
 	translation: Translation;
 	comparison: boolean;
 	rect: Rect;
@@ -166,6 +228,10 @@ function TranslatedText({
 	measure: (height: number) => void;
 }) {
 	const { source, result, lines, results } = translation;
+	const palettes = useMemo(
+		() => sampleLineStyles(sourceCanvas, rect, lines, theme),
+		[sourceCanvas, rect, lines, theme],
+	);
 	const floating = !!card;
 	const documentRef = useRef<HTMLDivElement>(null);
 	useLayoutEffect(() => {
@@ -181,24 +247,22 @@ function TranslatedText({
 	}, [measure, floating]);
 	if (!result && !comparison)
 		return hasBoxes(lines) ? <LiveText lines={lines} rect={rect} /> : null;
-	if (results && inPlace(rect, translation, comparison)) {
+	if (!comparison && results && inPlace(rect, translation, false)) {
 		return (
-			<div
-				className="snip-reader snip-live snip-translated"
-				data-comparison={comparison || undefined}
-			>
+			<div className="snip-reader snip-live snip-translated">
 				{lines.map(
-					({ text, box }, i) =>
+					({ box }, i) =>
 						box &&
 						results[i] && (
 							<div
 								className="snip-phrase"
-								data-compare={comparison || undefined}
 								data-up={box.y > 0.5}
 								key={i}
 								style={
 									{
 										...boxStyle(box),
+										"--phrase-bg": palettes[i].bg,
+										"--phrase-ink": palettes[i].ink,
 										"--room":
 											Math.max(
 												(1 - box.x) * rect.width,
@@ -215,14 +279,7 @@ function TranslatedText({
 									} as CSSProperties
 								}
 							>
-								{comparison ? (
-									<span className="snip-phrase-box">
-										<span className="snip-phrase-source">{text}</span>
-										<span className="snip-phrase-target">{results[i]}</span>
-									</span>
-								) : (
-									<span>{results[i]}</span>
-								)}
+								<span>{results[i]}</span>
 							</div>
 						),
 				)}
@@ -744,13 +801,67 @@ export function SnipSelection({
 		translation && (comparison || translation.result) && !inPlace(r, translation, comparison)
 			? computeTranslationCardLayout(r, b, cardHeight, external)
 			: null;
-	const below = y + viewHeight + 10;
+	function translationCanvas() {
+		if (!translation || !inPlace(r, translation) || (pin && comparison)) return null;
+		try {
+			return ink.getBaseCanvas();
+		} catch {
+			// OCR may finish before the pin image has decoded.
+			return null;
+		}
+	}
+	async function readerMenu(e: React.MouseEvent<HTMLDivElement>) {
+		if (!reading && !pin) return;
+		e.preventDefault();
+		e.stopPropagation();
+		if (reading) {
+			const reader = e.currentTarget.querySelector(".snip-reader");
+			const selection = window.getSelection();
+			const selected =
+				reader instanceof HTMLTextAreaElement
+					? reader.value.slice(reader.selectionStart, reader.selectionEnd)
+					: selection &&
+							reader?.contains(selection.anchorNode) &&
+							reader.contains(selection.focusNode)
+						? selection.toString()
+						: "";
+			const reply = await window.electronAPI.snip({
+				action: "text-menu",
+				generation: shared?.generation,
+				reader: {
+					selected,
+					source: ocr?.text ?? translation?.source ?? "",
+					translated: translation?.result ?? "",
+				},
+			});
+			if (reply.selectAll && reader?.isConnected) {
+				if (reader instanceof HTMLTextAreaElement) reader.select();
+				else selection?.selectAllChildren(reader);
+			}
+			return;
+		}
+		if (pin) void window.electronAPI.snip({ action: "pin-menu" });
+	}
+	const sourceCanvas = translationCanvas();
+	const panel =
+		!pin && comparison && sourceCanvas && translation && inPlace(r, translation, true)
+			? computeComparisonPanelLayout(r, b)
+			: null;
+	const combinedRect = panel
+		? {
+				x: Math.min(left, panel.x),
+				y: Math.min(y, panel.y),
+				width: Math.max(left + viewWidth, panel.x + panel.width) - Math.min(left, panel.x),
+				height: Math.max(y + viewHeight, panel.y + panel.height) - Math.min(y, panel.y),
+			}
+		: r;
+	const below = combinedRect.y + combinedRect.height + 10;
 	const toolbarHeight = Math.min(b.height, reading ? 52 : optionsHeight);
 	const preferredTop =
 		below + toolbarHeight <= b.y + b.height
 			? below
-			: y >= b.y + (toolbarHeight + 10)
-				? y - (toolbarHeight + 10)
+			: combinedRect.y >= b.y + (toolbarHeight + 10)
+				? combinedRect.y - (toolbarHeight + 10)
 				: b.y + b.height - toolbarHeight;
 	const top = external
 		? b.y
@@ -758,11 +869,19 @@ export function SnipSelection({
 	const spaceAbove = top - b.y;
 	const spaceBelow = b.y + b.height - top - toolbarHeight;
 	const dropUp = spaceBelow < 174 && spaceAbove > spaceBelow;
-	const toolbarWidth = Math.min(b.width, reading ? (translation ? 430 : 240) : crop ? 102 : 790);
+	// A full-height selection leaves space only in the sibling column.
+	const lateral =
+		panel && below + toolbarHeight > b.y + b.height && combinedRect.y < b.y + toolbarSpace;
+	const toolbarStart = lateral && panel.side === "right" ? panel.x : b.x;
+	const toolbarEnd = lateral && panel.side === "left" ? panel.x + panel.width : b.x + b.width;
+	const toolbarWidth = Math.min(
+		toolbarEnd - toolbarStart,
+		reading ? (translation ? 430 : 240) : crop ? 102 : 790,
+	);
 	const preferredLeft = reading
-		? left + (viewWidth - toolbarWidth) / 2
+		? combinedRect.x + (combinedRect.width - toolbarWidth) / 2
 		: left + viewWidth - toolbarWidth;
-	const toolbarLeft = clamp(preferredLeft, b.x, b.x + b.width - toolbarWidth);
+	const toolbarLeft = clamp(preferredLeft, toolbarStart, toolbarEnd - toolbarWidth);
 	const inside = !external && !card && reading && top < y + viewHeight && top + toolbarHeight > y;
 	return (
 		<>
@@ -777,38 +896,7 @@ export function SnipSelection({
 					cursor: canvasCursor,
 				}}
 				data-move-pin={pin && !tool && !crop && !reading ? "true" : undefined}
-				onContextMenu={async (e) => {
-					if (!reading && !pin) return;
-					e.preventDefault();
-					e.stopPropagation();
-					if (reading) {
-						const reader = e.currentTarget.querySelector(".snip-reader");
-						const selection = window.getSelection();
-						const selected =
-							reader instanceof HTMLTextAreaElement
-								? reader.value.slice(reader.selectionStart, reader.selectionEnd)
-								: selection &&
-										reader?.contains(selection.anchorNode) &&
-										reader.contains(selection.focusNode)
-									? selection.toString()
-									: "";
-						const reply = await window.electronAPI.snip({
-							action: "text-menu",
-							generation: shared?.generation,
-							reader: {
-								selected,
-								source: ocr?.text ?? translation?.source ?? "",
-								translated: translation?.result ?? "",
-							},
-						});
-						if (reply.selectAll && reader?.isConnected) {
-							if (reader instanceof HTMLTextAreaElement) reader.select();
-							else selection?.selectAllChildren(reader);
-						}
-						return;
-					}
-					if (pin) void window.electronAPI.snip({ action: "pin-menu" });
-				}}
+				onContextMenu={readerMenu}
 				onWheel={(e) => {
 					if (!pin || crop || reading) return;
 					const y = -Math.sign(e.deltaY);
@@ -881,8 +969,10 @@ export function SnipSelection({
 				<div className={reading || crop ? "pointer-events-none contents" : "contents"}>
 					{ink.layer}
 				</div>
-				{translation ? (
+				{panel ? null : translation ? (
 					<TranslatedText
+						sourceCanvas={sourceCanvas}
+						theme={hudTheme}
 						bounds={b}
 						card={card}
 						measure={setCardHeight}
@@ -920,6 +1010,28 @@ export function SnipSelection({
 					!tool && <Handles pin={!!pin} />
 				)}
 			</div>
+			{panel && sourceCanvas && translation && (
+				<div
+					className="snip-compare-panel"
+					data-side={panel.side}
+					style={{ left: panel.x, top: panel.y, width: panel.width, height: panel.height }}
+					onContextMenu={readerMenu}
+				>
+					<ComparisonCanvas source={sourceCanvas} />
+					<div style={{ width: r.width, height: r.height, transform: `scale(${panel.scale})` }}>
+						<TranslatedText
+							sourceCanvas={sourceCanvas}
+							theme={hudTheme}
+							bounds={r}
+							card={null}
+							measure={setCardHeight}
+							translation={translation}
+							comparison={false}
+							rect={r}
+						/>
+					</div>
+				</div>
+			)}
 			{crop && (
 				<div
 					className="snip-crop-pill"

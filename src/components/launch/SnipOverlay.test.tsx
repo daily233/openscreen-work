@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { afterEach, expect, it, vi } from "vitest";
 import type { PinControl, SnipCommand, SnipOverlayEvent } from "../../../electron/snipCore";
 import { SnipOverlay } from "./SnipOverlay";
-import { SnipSelection } from "./SnipSelection";
+import { computeComparisonPanelLayout, SnipSelection } from "./SnipSelection";
 
 afterEach(() => {
 	cleanup();
@@ -14,6 +14,9 @@ afterEach(() => {
 function capture(selected = false, nativeBackdrop = false, begin = true, boxed = false) {
 	const drawImage = vi.fn();
 	vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({
+		getImageData: (_x: number, _y: number, w: number, h: number) => ({
+			data: new Uint8ClampedArray(w * h * 4).fill(32),
+		}),
 		createImageData: () => ({ data: new Uint8ClampedArray(4) }),
 		putImageData: vi.fn(),
 		drawImage,
@@ -241,7 +244,7 @@ it("uses the detached controls for a short pin and keeps it open after export", 
 	expect(cancel).not.toHaveBeenCalled();
 });
 
-it("gives a boxed translation room outside the selection and compares in place", async () => {
+it("gives a boxed translation room outside the selection and compares beside the original", async () => {
 	const { publish } = capture(false, false, true, true);
 	await act(async () =>
 		publish({
@@ -257,16 +260,32 @@ it("gives a boxed translation room outside the selection and compares in place",
 	expect((result.closest(".snip-phrase") as HTMLElement).style.getPropertyValue("--room")).toBe(
 		"280px",
 	);
+	const phrase = result.closest<HTMLElement>(".snip-phrase");
+	expect(phrase?.style.getPropertyValue("--phrase-bg")).toBe("rgb(32, 32, 32)");
+	expect(phrase?.style.getPropertyValue("--phrase-ink")).toBe("#f8fafc");
+	const original = phrase?.closest(".snip-translated")?.parentElement;
 	fireEvent.click(screen.getByRole("switch", { name: "仅显示译文 · 切换原文对比" }));
-	const source = screen.getByText("source");
-	expect(source.closest(".snip-document")).toBeNull();
+	const panel = screen.getByText("translated").closest<HTMLElement>(".snip-compare-panel");
+	expect(panel?.dataset.side).toBe("below");
+	expect(panel?.style.top).toBe("82px");
+	expect(panel?.querySelector(".snip-compare-canvas")).toBeTruthy();
+	expect(panel?.querySelector(".snip-translated")).toBeTruthy();
+	expect(original?.querySelector(".snip-phrase")).toBeNull();
+	expect(screen.getByRole("toolbar").parentElement?.style.transform).toContain("156px");
+});
+
+it("fits comparisons within bounds and switches axes when necessary", () => {
+	const bounds = { x: 0, y: 0, width: 800, height: 600 };
+	expect(computeComparisonPanelLayout(bounds, bounds)).toBeNull();
 	expect(
-		source.matches(
-			'.snip-translated[data-comparison="true"] .snip-phrase[data-compare="true"] > .snip-phrase-box > .snip-phrase-source',
-		),
-	).toBe(true);
-	expect(source.nextElementSibling).toBe(screen.getByText("translated"));
-	expect(source.nextElementSibling?.className).toBe("snip-phrase-target");
+		computeComparisonPanelLayout({ x: 500, y: 100, width: 250, height: 400 }, bounds)?.side,
+	).toBe("left");
+	expect(
+		computeComparisonPanelLayout({ x: 20, y: 40, width: 480, height: 520 }, bounds),
+	).toMatchObject({ side: "right", x: 508, width: 284 });
+	expect(
+		computeComparisonPanelLayout({ x: 100, y: 420, width: 400, height: 140 }, bounds)?.side,
+	).toBe("above");
 });
 
 it("floats comparison text for a tiny boxed selection", async () => {

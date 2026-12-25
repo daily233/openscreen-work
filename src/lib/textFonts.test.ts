@@ -58,10 +58,13 @@ describe("the text font files", () => {
 
 	it("ship nothing the picker does not offer, and each family's licence beside it", () => {
 		const dir = path.join(PUBLIC_DIR, "fonts");
-		const shipped = fs.readdirSync(dir).filter((file) => /\.(ttf|otf)$/i.test(file));
+		const files = fs.readdirSync(dir);
+		expect(files.filter((file) => file.endsWith("-OFL.txt"))).toHaveLength(15);
+		const shipped = files.filter((file) => /\.(ttf|otf)$/i.test(file));
 		const offered = TEXT_FONT_FAMILIES.flatMap((family) =>
 			(["normal", "bold"] as const).map((weight) => path.basename(textFontFile(family, weight))),
 		);
+		expect(shipped).toHaveLength(21);
 		expect(shipped.sort()).toEqual([...new Set(offered)].sort());
 		for (const family of TEXT_FONT_FAMILIES) {
 			const licence = fs.readFileSync(

@@ -11,6 +11,7 @@ import type { RecordingAudioFormat } from "../../lib/recordingAudioFormat";
 import { CAPTURE_FRAME_RATES, type CaptureFps } from "../../lib/recordingFps";
 import { formatBytes } from "../../utils/formatBytes";
 import { Tooltip } from "../ui/tooltip";
+import { GlassSelect } from "./GlassSelect";
 import styles from "./LaunchWindow.module.css";
 
 const LEVEL_SEGMENTS = 12;
@@ -319,21 +320,15 @@ export const HudDeviceSettings = memo(function HudDeviceSettings({
 							{micDevices.length === 0 ? (
 								<div className={styles.hudModalEmpty}>{labels.noMicrophones}</div>
 							) : (
-								<select
-									aria-label={labels.microphone}
-									className={styles.deviceSelect}
+								<GlassSelect
+									ariaLabel={labels.microphone}
 									value={activeMicId ?? micDevices[0]?.deviceId ?? ""}
-									onChange={(event) => {
-										const device = micDevices.find((item) => item.deviceId === event.target.value);
+									options={micDevices.map((d) => ({ value: d.deviceId, label: d.label }))}
+									onChange={(id) => {
+										const device = micDevices.find((d) => d.deviceId === id);
 										if (device) onSelectMic(device);
 									}}
-								>
-									{micDevices.map((device) => (
-										<option key={device.deviceId} value={device.deviceId}>
-											{device.label}
-										</option>
-									))}
-								</select>
+								/>
 							)}
 							<div className={styles.hudModalMeterRow}>
 								<span className={styles.hudModalMeterLabel}>{labels.micLevel}</span>
@@ -499,21 +494,15 @@ export const HudDeviceSettings = memo(function HudDeviceSettings({
 				) : cameraDevices.length === 0 ? (
 					<div className={styles.hudModalEmpty}>{labels.noCameras}</div>
 				) : (
-					<select
-						aria-label={labels.camera}
-						className={styles.deviceSelect}
+					<GlassSelect
+						ariaLabel={labels.camera}
 						value={activeCameraId ?? cameraDevices[0]?.deviceId ?? ""}
-						onChange={(event) => {
-							const device = cameraDevices.find((item) => item.deviceId === event.target.value);
+						options={cameraDevices.map((d) => ({ value: d.deviceId, label: d.label }))}
+						onChange={(id) => {
+							const device = cameraDevices.find((d) => d.deviceId === id);
 							if (device) onSelectCamera(device);
 						}}
-					>
-						{cameraDevices.map((device) => (
-							<option key={device.deviceId} value={device.deviceId}>
-								{device.label}
-							</option>
-						))}
-					</select>
+					/>
 				)}
 				{hasCamera ? (
 					<>

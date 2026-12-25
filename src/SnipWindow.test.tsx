@@ -13,7 +13,16 @@ it("saves Google as the translation engine", async () => {
 	vi.stubGlobal("electronAPI", { snip });
 	render(<SnipWindow />);
 	fireEvent.click(await screen.findByRole("tab", { name: "翻译设置" }));
-	fireEvent.change(await screen.findByLabelText("翻译引擎"), { target: { value: "google" } });
+	const engine = screen.getByRole("combobox", { name: "翻译引擎" });
+	expect(screen.getByRole("tablist", { name: "设置" }).closest(".snip-header")).toBeTruthy();
+	fireEvent.keyDown(engine, { key: "ArrowDown" });
+	expect(screen.getByRole("listbox")).toBeTruthy();
+	fireEvent.keyDown(engine, { key: "Escape" });
+	expect(screen.queryByRole("listbox")).toBeNull();
+	expect(document.activeElement).toBe(engine);
+	expect(snip).not.toHaveBeenCalledWith({ action: "close" });
+	fireEvent.click(engine);
+	fireEvent.click(screen.getByRole("option", { name: "Google 翻译" }));
 	fireEvent.click(screen.getByRole("button", { name: "保存设置" }));
 	expect(snip).toHaveBeenCalledWith({
 		action: "configure",
@@ -92,14 +101,13 @@ it("discovers models, refreshes, and keeps manual input after provider failure",
 	fireEvent.change(await screen.findByLabelText("API Key"), {
 		target: { value: "  Bearer sample-key  " },
 	});
-	await waitFor(() => expect(document.querySelector('option[value="sample-model"]')).toBeTruthy(), {
-		timeout: 3000,
-	});
+	const model = await screen.findByRole("combobox", { name: "可用模型" }, { timeout: 3000 });
 	expect(snip).toHaveBeenCalledWith({
 		action: "models",
 		provider: { base: "https://example.test/v1", key: "sample-key" },
 	});
-	fireEvent.change(screen.getByLabelText("可用模型"), { target: { value: "sample-model" } });
+	fireEvent.click(model);
+	fireEvent.click(screen.getByRole("option", { name: "sample-model" }));
 	expect((screen.getByLabelText("Model") as HTMLInputElement).value).toBe("sample-model");
 	fireEvent.click(screen.getByLabelText("刷新模型"));
 	await screen.findByText(/无法获取模型.*可手动输入/, {}, { timeout: 3000 });
@@ -209,7 +217,8 @@ it("selects OCR text in place and keeps its boxes when translating", async () =>
 	expect(output.parentElement?.style.top).toBe("20%");
 	expect(snip.mock.calls.filter(([cmd]) => cmd.action === "read")).toHaveLength(1);
 	fireEvent.click(screen.getByLabelText("仅显示译文 · 切换原文对比"));
-	expect(screen.getByText("hello world")).toBeTruthy();
+	expect(screen.getByText("hello world").closest(".snip-document")).toBeTruthy();
+	expect(document.querySelector(".snip-compare-panel")).toBeNull();
 	expect(screen.getByText("你好世界")).toBeTruthy();
 	expect(screen.queryByLabelText("复制译文")).toBeNull();
 	expect(screen.queryByLabelText("关闭")).toBeNull();

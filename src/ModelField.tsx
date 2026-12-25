@@ -1,6 +1,7 @@
 import { RefreshCw } from "lucide-react";
 import { useEffect, useState } from "react";
 import { cleanApiKey, type Preferences } from "../electron/snipCore";
+import { GlassSelect } from "./components/launch/GlassSelect";
 
 export function ModelField({
 	config,
@@ -56,21 +57,14 @@ export function ModelField({
 					onChange={(e) => change(e.target.value)}
 				/>
 				{models.length > 0 && (
-					<select
-						aria-label="可用模型"
-						title="选择模型"
+					<GlassSelect
+						ariaLabel="可用模型"
+						placeholder="选择模型"
 						value={models.includes(model) ? model : ""}
-						onChange={(e) => change(e.target.value)}
-					>
-						<option disabled value="">
-							选择模型
-						</option>
-						{models.map((id) => (
-							<option key={id} value={id}>
-								{id}
-							</option>
-						))}
-					</select>
+						options={models.map((id) => ({ value: id, label: id }))}
+						onChange={change}
+						className="snip-model-select"
+					/>
 				)}
 				<button
 					type="button"

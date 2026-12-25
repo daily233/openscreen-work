@@ -5,27 +5,27 @@
 
 import { getAssetPath } from "./assetPath";
 
-export const TEXT_FONT_FAMILIES = [
-	"Inter",
-	"Poppins",
-	"Lora",
-	"Oswald",
-	"Caveat",
-	"IBM Plex Mono",
-	"ZCOOL QingKe HuangYou",
+const LATIN_FAMILIES = ["Inter", "Poppins", "Lora", "Oswald", "Caveat", "IBM Plex Mono"] as const;
+
+const CJK_FAMILIES = [
+	"LXGW Marker Gothic",
 	"Smiley Sans",
 	"ZCOOL KuaiLe",
+	"ZCOOL QingKe HuangYou",
 	"ZCOOL XiaoWei",
+	"Zhi Mang Xing",
+	"Long Cang",
 	"Ma Shan Zheng",
+	"Liu Jian Mao Cao",
 ] as const;
+
+export const TEXT_FONT_FAMILIES = [...LATIN_FAMILIES, ...CJK_FAMILIES] as const;
 export type TextFontFamily = (typeof TEXT_FONT_FAMILIES)[number];
-export const SINGLE_WEIGHT_FONT_FAMILIES: ReadonlySet<TextFontFamily> = new Set<TextFontFamily>([
-	"ZCOOL QingKe HuangYou",
-	"Smiley Sans",
-	"ZCOOL KuaiLe",
-	"ZCOOL XiaoWei",
-	"Ma Shan Zheng",
-]);
+export const LATIN_TEXT_FONT_FAMILIES: readonly TextFontFamily[] = LATIN_FAMILIES;
+export const CJK_TEXT_FONT_FAMILIES: readonly TextFontFamily[] = CJK_FAMILIES;
+export const SINGLE_WEIGHT_FONT_FAMILIES: ReadonlySet<TextFontFamily> = new Set(
+	CJK_TEXT_FONT_FAMILIES,
+);
 export const TEXT_FONT_LABELS: Record<TextFontFamily, string> = {
 	Inter: "Inter",
 	Poppins: "Poppins",
@@ -33,11 +33,15 @@ export const TEXT_FONT_LABELS: Record<TextFontFamily, string> = {
 	Oswald: "Oswald",
 	Caveat: "Caveat",
 	"IBM Plex Mono": "IBM Plex Mono",
-	"ZCOOL QingKe HuangYou": "站酷庆科黄油体 (ZCOOL HuangYou)",
-	"Smiley Sans": "得意黑 (Smiley Sans)",
-	"ZCOOL KuaiLe": "站酷快乐体 (ZCOOL KuaiLe)",
-	"ZCOOL XiaoWei": "站酷小薇体 (ZCOOL XiaoWei)",
-	"Ma Shan Zheng": "马善政楷书 (Ma Shan Zheng)",
+	"LXGW Marker Gothic": "霞鹜漫黑 · 综艺粗体",
+	"Smiley Sans": "得意黑 · 动感斜黑",
+	"ZCOOL KuaiLe": "站酷快乐体 · 综艺圆体",
+	"ZCOOL QingKe HuangYou": "站酷庆科黄油体 · 现代黑",
+	"ZCOOL XiaoWei": "站酷小薇体 · 精致衬线",
+	"Zhi Mang Xing": "志莽行书 · 综艺花字",
+	"Long Cang": "龙藏体 · 活力手写",
+	"Ma Shan Zheng": "马善政楷书 · 毛笔书法",
+	"Liu Jian Mao Cao": "流江毛草 · 夸张狂草",
 };
 export function hasBoldTextFontFile(family: TextFontFamily): boolean {
 	return !SINGLE_WEIGHT_FONT_FAMILIES.has(family);

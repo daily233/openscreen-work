@@ -54,18 +54,22 @@ pub(crate) fn repo_fonts_dir() -> PathBuf {
 /// Les familles embarquées, telles que l'app les stocke. Miroir de `TEXT_FONT_FAMILIES`
 /// (`src/lib/textFonts.ts`), dont le test vérifie que chaque fichier porte bien ce nom.
 #[cfg(test)]
-pub(crate) const SHIPPED_FAMILIES: [&str; 11] = [
+pub(crate) const SHIPPED_FAMILIES: [&str; 15] = [
     "Inter",
     "Poppins",
     "Lora",
     "Oswald",
     "Caveat",
     "IBM Plex Mono",
-    "ZCOOL QingKe HuangYou",
+    "LXGW Marker Gothic",
     "Smiley Sans",
     "ZCOOL KuaiLe",
+    "ZCOOL QingKe HuangYou",
     "ZCOOL XiaoWei",
+    "Zhi Mang Xing",
+    "Long Cang",
     "Ma Shan Zheng",
+    "Liu Jian Mao Cao",
 ];
 
 /// Chaque famille se voit : deux familles se confondent quand elles dessinent le même bloc,
@@ -92,8 +96,8 @@ mod tests {
     fn only_the_font_files_of_the_directory_are_registered() {
         let dir = repo_fonts_dir();
         let files = font_files_in(&dir);
-        // Six familles à deux graisses et cinq à une seule.
-        assert_eq!(files.len(), 17, "{files:?}");
+        // Six familles à deux graisses et neuf à une seule.
+        assert_eq!(files.len(), 21, "{files:?}");
         assert!(files.iter().all(|f| f.extension().is_some_and(|e| e == "ttf")));
         // Les licences sont bien là, et bien écartées.
         let licences = std::fs::read_dir(&dir)

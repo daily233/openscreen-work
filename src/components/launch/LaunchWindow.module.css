@@ -868,27 +868,3 @@ button:hover .recordDot {
 		animation: none;
 	}
 }
-
-.deviceSelect {
-	width: 100%;
-	min-width: 0;
-	height: 32px;
-	padding: 0 10px;
-	border-radius: 10px;
-	border: 1px solid var(--hud-line);
-	background: var(--hud-input);
-	color: var(--hud-ink);
-	font-size: 12.5px;
-	cursor: pointer;
-	outline: none;
-}
-
-.deviceSelect:focus {
-	border-color: var(--hud-accent);
-	box-shadow: 0 0 0 3px color-mix(in srgb, var(--hud-accent) 20%, transparent);
-}
-
-.deviceSelect option {
-	background: Canvas;
-	color: CanvasText;
-}

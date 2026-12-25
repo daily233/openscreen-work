@@ -20,6 +20,22 @@ Cross-agent change & handoff log for `daily233/openscreen-work` (Windows x64 for
 
 ---
 
+## [2026-12-25] v2.5.23 — Plan A color-blended translation, custom themed dropdowns, header glass tabs & 4 variety-show CJK fonts
+- **Agent / PR / Commit**: Codex (`gpt-6.3-astra`, `medium`) · orchestrated by Antigravity · PR #40
+- **Summary & Why**:
+  - Replaced frosted white translation overlays with per-line median background sampling & contrast-aware ink (`sampleLineStyles` in `snipTranslateExport.ts`), cleanly covering original text without white boxes in both live preview and exported screenshots.
+  - Upgraded translation comparison to Plan A side-by-side layout (`computeComparisonPanelLayout` + `.snip-compare-panel` + composite export): original screenshot stays 100% untouched while the color-blended translated twin sits beside it (top/bottom for wide selections, left/right for tall selections), with toolbar positioned outside the combined bounds.
+  - Replaced all native OS `<select>` menus with custom themed dropdowns: reusable Liquid Glass `GlassSelect` (`HudDeviceSettings`, `SnipWindow`, `ModelField`) and Editor-themed `EditorSelect` (`CaptionsPane` Style, grouped Font with live font preview, Target Language).
+  - Integrated `SnipWindow` tab switcher cleanly into the centered Liquid Glass header bar with icons (`Keyboard` / `Languages`).
+  - Added 4 full-Simplified-Chinese SIL OFL 1.1 variety-show fonts (`LXGW Marker Gothic`, `Zhi Mang Xing`, `Long Cang`, `Liu Jian Mao Cao`), bringing total shipped fonts to 15 (9 CJK + 6 Latin) and grouping CJK fonts first in `CaptionsPane`.
+- **New Invariants / Do Not Regress**:
+  - `TEXT_FONT_FAMILIES` (15) and `crates/compositor/src/text_fonts.rs` `SHIPPED_FAMILIES` (15, 21 TTF + 15 OFL files) must stay strictly in sync.
+  - `GlassSelect` Escape handling stops propagation so closing an open dropdown never dismisses the parent settings window.
+- **Verification & Release**:
+  - Local Biome + 161/161 Vitest + Rust standalone check + full GitHub Actions 6/6 CI + Windows x64 full NSIS installer (new fonts in `extraResources/fonts`).
+
+---
+
 ## [2026-12-25] v2.5.22 — Caption timing sync, overwrite drag, commercial-free CJK fonts & HUD/Snip UI polish
 - **Agent / PR / Commit**: Codex (`gpt-6.3-astra`, `medium`) · orchestrated by Antigravity · PR #39
 - **Summary & Why**:
