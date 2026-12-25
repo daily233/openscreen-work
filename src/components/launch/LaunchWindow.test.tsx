@@ -306,6 +306,7 @@ function stubElectronAPI(getSelectedSource: Window["electronAPI"]["getSelectedSo
 		checkForHudUpdate: updateCheckMock,
 		getRecordingsDir: vi.fn(async () => ({ path: "/old/videos", isDefault: true })),
 		chooseRecordingsDir: vi.fn(async () => ({ success: true, path: "/new/videos" })),
+		renameRecordedTake: vi.fn(async () => ({ success: true })),
 		setHudOverlaySize: vi.fn(),
 		getHudOverlayRoomBelow: vi.fn().mockResolvedValue(0),
 		setHudOverlayContent: vi.fn(),

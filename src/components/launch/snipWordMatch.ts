@@ -1,5 +1,17 @@
 export type TextRange = { start: number; end: number };
 
+type WordSegmenter = {
+	segment(value: string): Iterable<{ segment: string; index: number; isWordLike?: boolean }>;
+};
+const SegmenterCtor = (
+	Intl as typeof Intl & {
+		Segmenter?: new (
+			locale: undefined,
+			options: { granularity: "word" | "grapheme" },
+		) => WordSegmenter;
+	}
+).Segmenter;
+
 export function normalizeSelectedTerm(raw: string): string {
 	if (/[\r\n\u2028\u2029]/.test(raw)) return "";
 	const term = raw.replace(
@@ -87,7 +99,8 @@ export function findMatchingRanges(
 		if (/\s/.test(line)) return [];
 		if (
 			cjk.test(line) &&
-			Array.from(new Intl.Segmenter(undefined, { granularity: "word" }).segment(line)).filter(
+			SegmenterCtor &&
+			Array.from(new SegmenterCtor(undefined, { granularity: "word" }).segment(line)).filter(
 				(part) => part.isWordLike,
 			).length > 1
 		)
