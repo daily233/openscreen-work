@@ -20,6 +20,20 @@ Cross-agent change & handoff log for `daily233/openscreen-work` (Windows x64 for
 
 ---
 
+## [2026-12-26] v2.5.27 — Frosted Prism HUD
+- **Agent / PR / Commit**: Codex · local review only · no PR or commit
+- **Summary & Why**: Replace Graphite Pro with Frosted Prism (雾砂琉璃). The dark shell has a masked 1px rim, sky-violet highlights and a rose recording control. Existing dark preferences carry over.
+- **Files Changed**:
+  - `src/lib/hudTheme.css`, `src/snip.css` — dark tokens and Snip surfaces.
+  - Under `src/components/launch/`, `LaunchWindow.module.css`, `SourceSelector.module.css`, `glassSelect.css` — rims, recording flow and menus.
+  - Under `src/components/launch/`, `LaunchWindow.tsx`, `HudDeviceSettings.tsx`, `HudDeviceSettings.quality.test.tsx`, `SnipSelection.tsx`, `SnipToolbar.tsx`, `SnipToolbar.test.tsx` — scroll offsets, label and regression tests.
+  - `src/i18n/locales/{en,ja-JP,zh-CN}/launch.json`, `package.json`, `HANDOFF_LOG.md` — labels, version and handoff.
+- **New Invariants / Do Not Regress**: Preserve `glass-dark`, Crystal Glass and translation export colors. Keep the crop pill absolutely positioned. Compensate scrolling on masked surfaces and use inset shadows on scrolling menus. Recording hands the rim over to `::after` outside orientation changes.
+- **Verification & Release**: Both TypeScript checks passed. Vitest 5,480 passed, 12 skipped. All 141 launch keys match. Changed TSX/JSON passed Biome. Repository lint reported 35 existing CRLF errors and 41 warnings. All 35 files passed with LF. Headless Chrome 159 fixtures passed light pixel comparison, rim isolation, scroll, clicks, icon states, recording and orientation checks. Hot-update eligible. No native rebuild, CI or release.
+- **Open Follow-ups**: Full Electron desktop smoke skipped for this renderer theme change.
+
+---
+
 ## [2026-12-26] v2.5.26 — Graphite Pro HUD
 - **Agent / PR / Commit**: Codex · local working tree · no PR or commit
 - **Summary & Why**: Replace Obsidian Glass with neutral graphite surfaces, monochrome controls, pastel hover feedback and dark text on porcelain actions. Preserve existing appearance preferences.

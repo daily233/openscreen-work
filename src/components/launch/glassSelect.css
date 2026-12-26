@@ -4,7 +4,7 @@
 	color-scheme: var(--hud-scheme, light dark);
 	--select-line: var(--hud-line, light-dark(#0f172a24, #ffffff30));
 	--select-input: var(--hud-input, light-dark(#ffffffba, #09090bc7));
-	--select-accent: var(--hud-accent, light-dark(#0369a1, #ffffff));
+	--select-accent: var(--hud-accent, light-dark(#0369a1, #e0f2fe));
 }
 .glass-select .glass-select-trigger,
 .glass-select .glass-select-option {
@@ -61,11 +61,14 @@
 	overflow: auto;
 	overscroll-behavior: contain;
 	scrollbar-width: thin;
-	background: var(--hud-menu, var(--hud-glass, light-dark(#fffffff5, #161619fa)));
+	background: var(--hud-menu, var(--hud-glass, light-dark(#fffffff5, #141418fa)));
 	backdrop-filter: var(--hud-filter, blur(22px));
 	border: 1px solid var(--select-line);
 	border-radius: 13px;
 	box-shadow: var(--hud-shadow, 0 8px 26px #0003);
+}
+[data-hud-theme="glass-dark"] .glass-select-menu {
+	border-color: rgba(125, 211, 252, 0.24);
 }
 .glass-select .glass-select-option {
 	background: transparent;

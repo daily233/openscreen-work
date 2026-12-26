@@ -7,6 +7,26 @@
 	corner-shape: squircle;
 }
 
+:global([data-hud-theme="glass-dark"]) .glassContainer {
+	position: relative;
+}
+
+:global([data-hud-theme="glass-dark"]) .glassContainer::before {
+	content: "";
+	position: absolute;
+	inset: 0;
+	border-radius: inherit;
+	corner-shape: inherit;
+	padding: 1px;
+	background: var(--hud-prism-rim);
+	-webkit-mask:
+		linear-gradient(#fff 0 0) content-box,
+		linear-gradient(#fff 0 0);
+	-webkit-mask-composite: xor;
+	mask-composite: exclude;
+	pointer-events: none;
+}
+
 .glassContainer .tab {
 	flex: 1;
 	height: 40px;

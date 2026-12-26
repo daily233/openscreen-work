@@ -326,6 +326,7 @@ export function SnipToolbar(p: {
 				className={styles.hudBar + " " + styles.hudBarHorizontal + " snip-tools"}
 				onScroll={(event) => {
 					const bar = event.currentTarget;
+					bar.style.setProperty("--hud-scroll-x", `${bar.scrollLeft}px`);
 					const active = bar.querySelector<HTMLElement>("[data-tool][aria-pressed=true]");
 					if (active) setAnchor(active.offsetLeft - bar.scrollLeft);
 				}}

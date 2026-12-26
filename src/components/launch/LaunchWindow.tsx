@@ -2373,6 +2373,9 @@ export function LaunchWindow() {
 						data-hud-interactive="true"
 						data-tray-layout={trayLayout}
 						data-recording={takeUiStarted ? "true" : undefined}
+						onScroll={({ currentTarget }) => {
+							currentTarget.style.setProperty("--hud-scroll-y", `${currentTarget.scrollTop}px`);
+						}}
 						className={`${styles.hudBar} ${isVertical ? styles.hudBarVertical : styles.hudBarHorizontal}`}
 						onPointerEnter={enableHudMouseEvents}
 						onPointerDownCapture={() => {
