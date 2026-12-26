@@ -87,6 +87,8 @@ it("applies text styles and hides color swatches for mosaic and blur", () => {
 	expect(run.mock.calls.slice(-2)).toEqual([["close"], ["done"]]);
 	rerender(<SnipToolbar {...toolbar.props} run={run} />);
 	const bar = screen.getByRole("toolbar");
+	fireEvent.scroll(bar, { target: { scrollLeft: 84 } });
+	expect(bar.style.getPropertyValue("--hud-scroll-x")).toBe("84px");
 	expect(bar.querySelectorAll('[data-grouped="true"]')).toHaveLength(4);
 	expect(bar.querySelector('[data-primary="true"]')?.getAttribute("aria-label")).toBe("复制");
 	expect(screen.queryByLabelText("取消")).toBeNull();

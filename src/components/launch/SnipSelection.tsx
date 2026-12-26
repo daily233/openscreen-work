@@ -1184,6 +1184,9 @@ export function SnipSelection({
 						data-drop-up={dropUp || undefined}
 						role="toolbar"
 						aria-label="文字操作"
+						onScroll={({ currentTarget }) => {
+							currentTarget.style.setProperty("--hud-scroll-x", `${currentTarget.scrollLeft}px`);
+						}}
 						onWheel={(event) => {
 							event.currentTarget.scrollLeft += event.deltaY;
 						}}

@@ -294,6 +294,9 @@ export const HudDeviceSettings = memo(function HudDeviceSettings({
 			data-hud-interactive="true"
 			data-testid="hud-device-settings"
 			role="dialog"
+			onScroll={({ currentTarget }) => {
+				currentTarget.style.setProperty("--hud-scroll-y", `${currentTarget.scrollTop}px`);
+			}}
 			aria-label={labels.title}
 			className={`${styles.hudModal} ${styles.hudScrollbar} animate-mic-panel-in ${styles.electronNoDrag}`}
 		>
@@ -442,7 +445,7 @@ export const HudDeviceSettings = memo(function HudDeviceSettings({
 									className={styles.languageMenuItem}
 									onClick={() => onSelectHudTheme("glass-dark")}
 								>
-									{labels.hudThemeGlassDark ?? "Graphite Pro"}
+									{labels.hudThemeGlassDark ?? "Frosted Prism"}
 								</button>
 							</div>
 						</>

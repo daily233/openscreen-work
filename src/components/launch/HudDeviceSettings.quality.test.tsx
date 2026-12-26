@@ -78,10 +78,17 @@ function renderPanel(overrides: Partial<Parameters<typeof HudDeviceSettings>[0]>
 	return { onSelectCameraQuality };
 }
 
-it("offers Graphite Pro under the existing dark theme ID", () => {
+it("keeps the prism rim aligned when device settings scroll", () => {
+	renderPanel({ hudTheme: "glass-dark" });
+	const panel = screen.getByRole("dialog");
+	fireEvent.scroll(panel, { target: { scrollTop: 56 } });
+	expect(panel.style.getPropertyValue("--hud-scroll-y")).toBe("56px");
+});
+
+it("offers Frosted Prism under the existing dark theme ID", () => {
 	const onSelectHudTheme = vi.fn();
 	renderPanel({ hudTheme: "glass-light", onSelectHudTheme });
-	const dark = screen.getByRole("menuitemradio", { name: "Graphite Pro", checked: false });
+	const dark = screen.getByRole("menuitemradio", { name: "Frosted Prism", checked: false });
 	fireEvent.click(dark);
 	expect(onSelectHudTheme).toHaveBeenCalledWith("glass-dark");
 });

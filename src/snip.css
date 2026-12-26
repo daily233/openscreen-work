@@ -396,6 +396,43 @@
 	background: var(--hud-blue);
 }
 
+[data-hud-theme="glass-dark"] :is(.snip, .snip-actions, .snip-tools) {
+	position: relative;
+}
+
+/* The crop pill, palette and tool options already use absolute positioning. */
+[data-hud-theme="glass-dark"]
+	:is(.snip, .snip-actions, .snip-tool-options, .snip-palette, .snip-crop-pill, .snip-tools)::before {
+	content: "";
+	position: absolute;
+	inset: 0;
+	border-radius: inherit;
+	padding: 1px;
+	background: var(--hud-prism-rim);
+	-webkit-mask:
+		linear-gradient(#fff 0 0) content-box,
+		linear-gradient(#fff 0 0);
+	-webkit-mask-composite: xor;
+	mask-composite: exclude;
+	pointer-events: none;
+}
+
+[data-hud-theme="glass-dark"] .snip-tools::before {
+	translate: var(--hud-scroll-x, 0px) 0;
+}
+
+[data-hud-theme="glass-dark"] .snip-menu {
+	box-shadow:
+		inset 0 1px 0 rgba(125, 211, 252, 0.28),
+		inset 0 0 0 1px rgba(167, 139, 250, 0.22),
+		var(--hud-shadow);
+}
+
+[data-hud-theme="glass-dark"] .snip-title::before {
+	background: #38bdf8;
+	box-shadow: 0 0 12px rgba(56, 189, 248, 0.6);
+}
+
 [data-hud-theme="glass-dark"] :is(.snip-footer .snip-save, .snip-icon[data-primary="true"]):enabled:hover {
 	background: var(--hud-primary);
 	color: var(--hud-primary-ink);
@@ -417,7 +454,7 @@
 }
 
 [data-hud-theme="glass-dark"] .snip-tool-options input[type="range"]::-webkit-slider-thumb {
-	background: #f4f4f5;
+	background: #7dd3fc;
 }
 
 [data-hud-theme="glass-dark"] .snip-interleaved-trans {
