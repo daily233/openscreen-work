@@ -49,9 +49,13 @@ function capture(
 		if (action === "read" && bilingual)
 			return {
 				text: "open window",
-				lines: [{ text: "open window", box: { x: 0.9, y: 0.1, width: 0.1, height: 0.5 } }],
+				lines: [
+					{ text: "open window", box: { x: 0.1, y: 0.125, width: 0.5, height: 0.2 } },
+					{ text: "close", box: { x: 0.1, y: 0.5, width: 0.5, height: 0.2 } },
+				],
 			};
-		if (action === "submit" && bilingual) return { text: "显示窗口" };
+		if (action === "submit" && bilingual)
+			return { text: "显示窗口", results: ["显示窗口", "关闭"] };
 		if (action === "read" && boxed)
 			return {
 				text: "source",
@@ -281,6 +285,15 @@ it("keeps comparison inside the selection and highlights only partner words", as
 	fireEvent.click(screen.getByRole("switch", { name: "仅显示译文 · 切换原文对比" }));
 	const reader = original?.querySelector(".snip-interleaved");
 	expect(reader).toBeTruthy();
+	const pair = reader?.querySelector<HTMLElement>(".snip-interleaved-pair");
+	expect(pair?.style.left).toBe("22px");
+	expect(pair?.style.top).toBe("8px");
+	expect(pair?.style.height).toBe("23px");
+	expect(pair?.dataset.compact).toBe("true");
+	const lower = screen.getByText("关闭").closest<HTMLElement>(".snip-interleaved-pair");
+	expect(lower?.dataset.up).toBe("true");
+	expect(lower?.style.bottom).toBe("2px");
+	expect(lower?.style.height).toBe("30px");
 	expect(original?.style.width).toBe("220px");
 	expect(original?.style.height).toBe("64px");
 	expect(document.querySelector(".snip-compare-panel")).toBeNull();
@@ -297,11 +310,13 @@ it("keeps comparison inside the selection and highlights only partner words", as
 		range.setEnd(node.childNodes[0], end);
 		selection?.addRange(range);
 		fireEvent.mouseUp(node);
+		expect(pair?.dataset.active).toBe("true");
 	}
 	function clear() {
 		window.getSelection()?.removeAllRanges();
 		fireEvent(document, new Event("selectionchange"));
 		expect(reader?.querySelector("mark")).toBeNull();
+		expect(pair?.dataset.active).toBeUndefined();
 	}
 	select(orig, 5, 11);
 	expect(await screen.findByText("窗口", { selector: "mark.snip-word-match" })).toBe(

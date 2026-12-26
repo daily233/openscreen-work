@@ -31,10 +31,10 @@ import {
 import { IconButton, SnipToolbar, sizeShortcut, TranslationChoices } from "./SnipToolbar";
 import type { Tool, Transform } from "./snipDrawing";
 import {
+	computeComparisonSlots,
 	hasBoxes,
 	inPlace,
 	type LinePalette,
-	orderedLines,
 	renderTranslatedScreenshot,
 	sampleLineStyles,
 	type Translation,
@@ -108,6 +108,8 @@ function InterleavedComparison({
 }) {
 	const reader = useRef<HTMLDivElement>(null);
 	const cacheRef = useRef(new Map<string, string[]>());
+	const slots = useMemo(() => computeComparisonSlots(lines, rect), [lines, rect]);
+	const [activeLine, setActiveLine] = useState<number | null>(null);
 	const [wordMatch, setWordMatch] = useState<WordMatch | null>(null);
 	useEffect(() => {
 		const node = reader.current;
@@ -122,21 +124,23 @@ function InterleavedComparison({
 				start instanceof Element ? start : start?.parentElement
 			)?.closest<HTMLElement>("[data-line][data-side]");
 			const side = source?.dataset.side;
-			const term =
-				selection && !selection.isCollapsed ? normalizeSelectedTerm(selection.toString()) : "";
-			if (
-				!term ||
-				!source ||
-				!node?.contains(source) ||
-				!range ||
-				!source.contains(range.endContainer) ||
-				(side !== "orig" && side !== "trans")
-			) {
+			const valid =
+				selection &&
+				!selection.isCollapsed &&
+				source &&
+				node?.contains(source) &&
+				range &&
+				source.contains(range.endContainer) &&
+				(side === "orig" || side === "trans");
+			setActiveLine(valid ? Number(source.dataset.line) : null);
+			const term = valid ? normalizeSelectedTerm(selection.toString()) : "";
+			if (!valid || !term) {
 				active = "";
 				window.clearTimeout(timer);
 				setWordMatch(null);
 				return;
 			}
+
 			const line = Number(source.dataset.line);
 			const targetSide = side === "orig" ? "trans" : "orig";
 			const partner = side === "orig" ? results[line] : lines[line].text;
@@ -192,12 +196,13 @@ function InterleavedComparison({
 	}, [lines, results, language, engine, generation]);
 
 	return (
-		<div
-			ref={reader}
-			className="snip-reader snip-interleaved"
-			style={{ "--interleaved-bg": palettes[0]?.bg } as CSSProperties}
-		>
-			{orderedLines(lines).map(({ i, box }) => {
+		<div ref={reader} className="snip-reader snip-interleaved">
+			{slots.map((slot) => {
+				const { i, left, top, height, minWidth, maxWidth } = slot;
+				const zoomRoom = Math.max(
+					maxWidth,
+					Math.min(rect.width - left, Math.max(minWidth + 120, 320)),
+				);
 				const match = wordMatch?.line === i ? wordMatch : null;
 				const glossary = match?.glossary;
 				function renderSide(side: Side, text: string) {
@@ -221,11 +226,23 @@ function InterleavedComparison({
 						className="snip-interleaved-pair"
 						key={i}
 						data-line={i}
+						data-compact={slot.compact || undefined}
+						data-active={activeLine === i || !!match || undefined}
+						data-up={slot.up || undefined}
 						style={
 							{
 								"--phrase-bg": palettes[i].bg,
 								"--phrase-ink": palettes[i].ink,
-								fontSize: clamp(box.height * rect.height * 0.82, 13, 22),
+								left,
+								top: slot.up ? undefined : top,
+								bottom: slot.up ? rect.height - (top + height) : undefined,
+								minWidth,
+								maxWidth,
+								height,
+								"--slot-h": height + "px",
+								"--zoom-room": zoomRoom + "px",
+								"--orig-fs": slot.origFontSize + "px",
+								"--trans-fs": slot.transFontSize + "px",
 							} as CSSProperties
 						}
 					>
