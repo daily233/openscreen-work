@@ -20,6 +20,20 @@ Cross-agent change & handoff log for `daily233/openscreen-work` (Windows x64 for
 
 ---
 
+## [2026-12-26] v2.5.26 — Graphite Pro HUD
+- **Agent / PR / Commit**: Codex · local working tree · no PR or commit
+- **Summary & Why**: Replace Obsidian Glass with neutral graphite surfaces, monochrome controls, pastel hover feedback and dark text on porcelain actions. Preserve existing appearance preferences.
+- **Files Changed**:
+  - `src/lib/hudTheme.css`, `src/snip.css` — shared tokens, Snip controls and translation accents.
+  - Under `src/components/launch/`, `LaunchWindow.module.css`, `HudControls.tsx`, `SourceSelector.module.css`, `glassSelect.css` — bar, notices, picker and select states.
+  - Under `src/components/launch/`, `HudDeviceSettings.tsx`, `HudDeviceSettings.quality.test.tsx`, `snipTranslateExport.ts`, `snipTranslateExport.test.ts` — label, theme selection and translation fallback colors.
+  - `src/i18n/locales/{en,ja-JP,zh-CN}/launch.json`, `package.json`, `HANDOFF_LOG.md` — localized names, version and handoff.
+- **New Invariants / Do Not Regress**: Keep `glass-dark` as the storage ID and the primary background as a gradient. Preserve Crystal Glass styling, sampled screenshot colors and HUD transforms.
+- **Verification & Release**: Both TypeScript checks passed. Vitest passed 5,479 with 12 skipped. All 141 launch keys match. Changed TS/TSX/JSON passed Biome. Repository lint reported 35 formatting errors on Windows and passed with 41 warnings in an LF copy. Headless Chrome checked representative controls in both themes. No native rebuild needed. Hot-update eligible. CI and release pending.
+- **Open Follow-ups**: Full Electron smoke test skipped for this renderer styling change.
+
+---
+
 ## [2026-12-26] v2.5.25 — In-place Snip ruby comparison
 - **Agent / PR / Commit**: Codex · local working tree · no PR or commit
 - **Summary & Why**:

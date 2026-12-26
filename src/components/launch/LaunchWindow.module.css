@@ -86,6 +86,7 @@
 	stroke-width: 1.75px;
 }
 
+.hudBar button[aria-checked="true"],
 .hudBar button[aria-pressed="true"],
 .hudModal button[aria-pressed="true"],
 .hudModal button[aria-checked="true"],
@@ -94,9 +95,7 @@
 	background: var(--hud-active);
 	color: var(--hud-accent);
 	border: none;
-	box-shadow:
-		inset 0 0 0 1px #38bdf85c,
-		inset 0 1px 0 #ffffff42;
+	box-shadow: var(--hud-active-ring);
 	border-radius: var(--segment-radius, 10px);
 }
 
@@ -700,7 +699,7 @@ button:hover .recordDot {
 
 .controls
 	button:where(
-		:not([aria-pressed="true"], [aria-disabled="true"], [data-hud-tint="rose"])
+		:not([aria-pressed="true"], [aria-checked="true"], [aria-disabled="true"], [data-hud-tint="rose"])
 	):enabled:hover {
 	background-color: var(--hud-hover);
 }
@@ -810,6 +809,49 @@ button:hover .recordDot {
 
 .actionGrid svg {
 	color: var(--hud-blue);
+}
+
+:global([data-hud-theme="glass-dark"]) :is(.hudBar, .hudModal) button[data-hud-tint] svg,
+:global([data-hud-theme="glass-dark"]) .actionGrid svg {
+	color: var(--hud-icon);
+	transition: color 150ms ease;
+}
+
+:global([data-hud-theme="glass-dark"]) :is(.hudBar, .hudModal)
+	button[data-hud-tint]:enabled:hover:not([aria-pressed="true"], [aria-checked="true"]) svg {
+	color: var(--hud-tint);
+}
+
+:global([data-hud-theme="glass-dark"]) :is(.hudBar, .hudModal)
+	button[data-hud-tint]:is([aria-pressed="true"], [aria-checked="true"]) svg {
+	color: var(--hud-accent);
+}
+
+:global([data-hud-theme="glass-dark"]) .actionGrid button:enabled:hover svg {
+	color: var(--hud-icon-hover);
+}
+
+:global([data-hud-theme="glass-dark"]) .recordButton {
+	--record-ring: inset 0 0 0 1px rgba(239, 68, 68, 0.45);
+	--record-glint: inset 0 1px 0 rgba(255, 255, 255, 0.14);
+	background-color: rgba(239, 68, 68, 0.16);
+}
+
+:global([data-hud-theme="glass-dark"]) .recordButton:is(:hover, [data-busy="true"]) {
+	--record-ring: inset 0 0 0 1px rgba(239, 68, 68, 0.75);
+	background-color: rgba(239, 68, 68, 0.26);
+}
+
+:global([data-hud-theme="glass-dark"]) .recordButton:enabled:active {
+	background-color: rgba(239, 68, 68, 0.36);
+}
+
+:global([data-hud-theme="glass-dark"]) .hudBar::after {
+	background: conic-gradient(from var(--hud-flow-angle), #ffffff12, #ffffff96 90deg, #ffffff12 224deg);
+}
+
+:global([data-hud-theme="glass-dark"]) .hudUpdateProgress::-webkit-progress-value {
+	background: var(--hud-accent);
 }
 
 @property --hud-flow-angle {

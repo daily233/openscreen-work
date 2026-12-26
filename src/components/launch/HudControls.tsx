@@ -977,7 +977,7 @@ export const HudTakeReadyNotice = memo(function HudTakeReadyNotice({
 					size="sm"
 					disabled={renaming}
 					onClick={() => void runAction(() => onOpenStudio())}
-					className={`h-8 rounded-[9px] bg-[image:var(--hud-primary)] text-[13px] font-semibold text-white hover:brightness-110 ${hudFocusClasses}`}
+					className={`h-8 rounded-[9px] bg-[image:var(--hud-primary)] text-[13px] font-semibold text-[color:var(--hud-primary-ink,white)] hover:brightness-110 ${hudFocusClasses}`}
 				>
 					{openStudioLabel}
 				</Button>
@@ -1092,7 +1092,7 @@ export const HudNotice = memo(function HudNotice({
 					type="button"
 					size="sm"
 					onClick={onConfirm}
-					className={`h-8 rounded-[9px] bg-[image:var(--hud-primary)] text-[13px] font-semibold text-white hover:brightness-110 ${hudFocusClasses}`}
+					className={`h-8 rounded-[9px] bg-[image:var(--hud-primary)] text-[13px] font-semibold text-[color:var(--hud-primary-ink,white)] hover:brightness-110 ${hudFocusClasses}`}
 				>
 					{confirmLabel}
 				</Button>

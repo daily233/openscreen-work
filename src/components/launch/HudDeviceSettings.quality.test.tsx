@@ -78,6 +78,14 @@ function renderPanel(overrides: Partial<Parameters<typeof HudDeviceSettings>[0]>
 	return { onSelectCameraQuality };
 }
 
+it("offers Graphite Pro under the existing dark theme ID", () => {
+	const onSelectHudTheme = vi.fn();
+	renderPanel({ hudTheme: "glass-light", onSelectHudTheme });
+	const dark = screen.getByRole("menuitemradio", { name: "Graphite Pro", checked: false });
+	fireEvent.click(dark);
+	expect(onSelectHudTheme).toHaveBeenCalledWith("glass-dark");
+});
+
 it("selects a HUD appearance independently of the app icon", () => {
 	const onSelectHudTheme = vi.fn();
 	renderPanel({ hudTheme: "glass-dark", onSelectHudTheme });
