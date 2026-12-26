@@ -1,5 +1,6 @@
 import { afterEach, expect, it, vi } from "vitest";
 import {
+	computeComparisonSlots,
 	renderTranslatedScreenshot,
 	sampleLineStyles,
 	wrapCanvasText,
@@ -28,6 +29,9 @@ function setup(width: number, height: number) {
 		fillRect: vi.fn(),
 		fillText: vi.fn(),
 		beginPath: vi.fn(),
+		save: vi.fn(),
+		restore: vi.fn(),
+		clip: vi.fn(),
 		roundRect: vi.fn(),
 		fill: vi.fn(),
 		fillStyle: "",
@@ -90,35 +94,90 @@ it.each([
 	expect(fills).toEqual([bg]);
 	expect(ctx.fillStyle).toBe(ink);
 });
-it("interleaves sorted full-width native bands, wrapped strips and the tail", () => {
-	const { ctx, options, out } = setup(300, 100);
+const area = { x: 50, y: 100, width: 400, height: 200 };
+function lineAt(x: number, y: number, height = 0.05) {
+	return { text: "line", box: { x, y, width: 0.2, height } };
+}
+it("orders boxed lines by row and column and reserves the nearest adjacent column", () => {
+	const slots = computeComparisonSlots(
+		[lineAt(0.75, 0.1), { text: "unboxed" }, lineAt(0.1, 0.1), lineAt(0.45, 0.11)],
+		area,
+	);
+	expect(slots.map((s) => s.i)).toEqual([2, 0, 3]);
+	expect(slots[0]).toMatchObject({ left: 40, top: 20, minWidth: 80, maxWidth: 136 });
+	expect(slots[1]).toMatchObject({ left: 300, maxWidth: 100 });
+});
+it("keeps long translations clear of staggered columns within the same ruby band", () => {
+	const [left, right] = computeComparisonSlots([lineAt(0.1, 0.1), lineAt(0.6, 0.2)], area);
+	expect(left.top + left.height).toBeGreaterThan(right.top);
+	expect(left.left + left.maxWidth).toBe(right.left - 4);
+});
+it("limits compact rows to the next overlapping line and caps sparse space", () => {
+	const [first, other, last] = computeComparisonSlots(
+		[lineAt(0.1, 0.1), lineAt(0.6, 0.15), lineAt(0.12, 0.2, 0.1)],
+		area,
+	);
+	expect(first).toMatchObject({ height: 19, compact: true, origFontSize: 8.5, transFontSize: 9.5 });
+	expect(first.top + first.height + 1).toBe(last.top);
+	expect(other).toMatchObject({
+		top: 30,
+		height: 30,
+		compact: false,
+		origFontSize: 10.5,
+		transFontSize: 11.5,
+	});
+	expect(last).toMatchObject({ height: 43, compact: false, up: false });
+	expect(last.origFontSize).toBeCloseTo(15.6);
+	expect(last.transFontSize).toBeCloseTo(17.6);
+});
+it("pushes coincident boxes down in input order and anchors low rows upward", () => {
+	const line = lineAt(0.2, 0.6);
+	const slots = computeComparisonSlots([line, line, line], area);
+	expect(slots.map(({ i, top, height, up }) => [i, top, height, up])).toEqual([
+		[0, 120, 30, true],
+		[1, 151, 30, true],
+		[2, 182, 18, true],
+	]);
+});
+it("paints paired text within sampled column bounds on one native screenshot", () => {
+	const { ctx, options, out } = setup(400, 200);
 	const { sourceCanvas, translation } = options;
-	translation.lines = [0.6, 0.1].map((y) => ({
-		text: "line",
-		box: { x: 0, y, width: 1, height: 0.1 },
-	}));
-	translation.results = ["last", "a".repeat(300)];
+	const pixels = new Uint8ClampedArray(sourceCanvas.width * sourceCanvas.height * 4).fill(32);
+	Object.assign(sourceCanvas, { getContext: () => ({ getImageData: () => ({ data: pixels }) }) });
+	const fills: string[] = [];
+	ctx.fill.mockImplementation(() => fills.push(ctx.fillStyle));
+	translation.lines = [lineAt(0.6, 0.1), lineAt(0.1, 0.1), lineAt(0.1, 0.2)];
+	translation.results = ["right", "a".repeat(300), "below"];
 	renderTranslatedScreenshot({ ...options, comparison: true });
-	const first = Math.ceil((2 * 12 * 1.38 + 8) * 2);
-	const second = Math.ceil((12 * 1.38 + 8) * 2);
-	expect(out.width).toBe(600);
-	expect(out.height).toBe(200 + first + second);
-	expect(ctx.drawImage.mock.calls).toEqual([
-		[sourceCanvas, 0, 0, 600, 44, 0, 0, 600, 44],
-		[sourceCanvas, 0, 44, 600, 100, 0, 44 + first, 600, 100],
-		[sourceCanvas, 0, 144, 600, 56, 0, 144 + first + second, 600, 56],
+	expect(out).toMatchObject({ width: 800, height: 400 });
+	expect(ctx.drawImage.mock.calls).toEqual([[sourceCanvas, 0, 0]]);
+	expect(ctx.scale).toHaveBeenCalledWith(2, 2);
+	expect(ctx.roundRect.mock.calls).toEqual([
+		[40, 20, 196, 19, 3],
+		[240, 20, 80, 30, 3],
+		[40, 40, 80, 30, 3],
 	]);
-	expect(ctx.fillRect).toHaveBeenCalledWith(0, 44, 600, first);
-	expect(ctx.fillRect).toHaveBeenCalledWith(0, 144 + first, 600, second);
+	expect(fills).toEqual(Array(3).fill("rgb(32, 32, 32)"));
 	expect(ctx.fillText.mock.calls.map(([text]) => text)).toEqual([
-		"a".repeat(280),
-		"a".repeat(20),
-		"last",
+		"line",
+		translation.results[1],
+		"line",
+		"right",
+		"line",
+		"below",
 	]);
-	for (const [index, [, , y]] of ctx.fillText.mock.calls.entries()) {
-		const top = index === 2 ? 144 + first : 44;
-		expect(y).toBeGreaterThan(top);
-		expect(y).toBeLessThan(top + (index === 2 ? second : first));
+	for (const [index, [left, top, width, height]] of ctx.roundRect.mock.calls.entries()) {
+		expect(ctx.fillText.mock.calls[2 * index]).toEqual([
+			"line",
+			left + 4,
+			top + height * 0.27,
+			width - 8,
+		]);
+		expect(ctx.fillText.mock.calls[2 * index + 1].slice(1)).toEqual([
+			left + 7,
+			top + height * 0.74,
+			width - 10,
+		]);
 	}
 });
 it("samples distinct lines in one read and falls back when pixels are unavailable", () => {
@@ -174,7 +233,7 @@ it.each([
 	false,
 	true,
 ])("moves overlapping pills below wrapped text with comparison %s", (comparison) => {
-	const { ctx, options } = setup(300, 100);
+	const { ctx, options, out } = setup(300, 100);
 	const line = options.translation.lines[0];
 	renderTranslatedScreenshot({
 		...options,
@@ -183,9 +242,11 @@ it.each([
 	});
 	if (comparison) {
 		expect(ctx.drawImage).toHaveBeenCalledOnce();
-		const strips = ctx.fillRect.mock.calls;
-		expect(strips[4][1]).toBe(strips[1][1] + strips[1][3]);
-		return;
+		expect(out).toMatchObject({ width: 600, height: 212 });
+		expect(ctx.roundRect.mock.calls).toEqual([
+			[285, 95, 15, 5, 3],
+			[285, 101, 15, 5, 3],
+		]);
 	}
 	const [first, second] = ctx.roundRect.mock.calls;
 	expect(second[1]).toBeGreaterThan(first[1] + first[3]);

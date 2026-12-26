@@ -692,44 +692,86 @@
 }
 
 .snip-interleaved {
+	position: absolute;
 	inset: 0;
+	overflow: visible;
+	background: transparent;
+}
+
+.snip-interleaved-pair {
+	position: absolute;
 	box-sizing: border-box;
-	overflow-y: auto;
-	overflow-x: hidden;
-	overscroll-behavior: contain;
-	scroll-behavior: smooth;
-	padding: 6px;
 	display: flex;
 	flex-direction: column;
-	gap: 6px;
-	background: var(--interleaved-bg, var(--hud-input));
-	border-radius: 6px;
-}
-[data-reader-inset] .snip-interleaved {
-	padding-bottom: 64px;
-}
-.snip-interleaved-pair {
-	flex: none;
-	overflow-wrap: anywhere;
-	white-space: pre-wrap;
-	border-radius: 6px;
+	justify-content: center;
+	padding: 0 4px;
+	border-radius: 4px;
 	overflow: hidden;
-	background: var(--phrase-bg, transparent);
+	background: var(--phrase-bg, var(--hud-input));
 	color: var(--phrase-ink, var(--hud-ink));
+	z-index: 2;
+	transition: box-shadow 140ms ease, padding 140ms ease, border-radius 140ms ease;
 }
-.snip-interleaved-orig {
-	padding: 3px 8px 2px;
-	line-height: 1.38;
-	color: var(--phrase-ink, var(--hud-ink));
-}
+
+.snip-interleaved-orig,
 .snip-interleaved-trans {
-	padding: 3px 8px 4px;
-	line-height: 1.42;
-	font-size: 0.94em;
-	border-left: 2.5px solid var(--hud-accent);
-	background: color-mix(in srgb, var(--hud-accent) 9%, var(--phrase-bg, transparent));
-	color: var(--phrase-ink, var(--hud-ink));
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
 }
+
+.snip-interleaved-orig {
+	font-size: var(--orig-fs, 11px);
+	line-height: 1.06;
+	opacity: 0.74;
+}
+
+.snip-interleaved-trans {
+	font-size: var(--trans-fs, 12px);
+	line-height: 1.1;
+	font-weight: 500;
+	border-left: 2px solid var(--hud-accent);
+	padding-left: 4px;
+	margin-top: 1px;
+}
+
+/* Override the inline resting bounds without moving the anchored edge. */
+.snip-interleaved-pair:is(:hover, [data-active="true"]) {
+	z-index: 40;
+	height: auto !important;
+	min-height: var(--slot-h);
+	max-width: var(--zoom-room) !important;
+	overflow: visible;
+	box-shadow:
+		0 8px 24px rgba(0, 0, 0, 0.36),
+		0 0 0 1px color-mix(in srgb, var(--hud-accent) 60%, transparent);
+}
+
+.snip-interleaved-pair:is(:hover, [data-active="true"]) :is(.snip-interleaved-orig, .snip-interleaved-trans) {
+	white-space: pre-wrap;
+	overflow: visible;
+	text-overflow: clip;
+	overflow-wrap: anywhere;
+}
+
+.snip-interleaved-pair[data-compact="true"]:is(:hover, [data-active="true"]) {
+	padding: 5px 8px;
+	border-radius: 8px;
+}
+
+.snip-interleaved-pair[data-compact="true"]:is(:hover, [data-active="true"]) .snip-interleaved-orig {
+	font-size: 12.5px;
+	line-height: 1.35;
+	opacity: 0.88;
+}
+
+.snip-interleaved-pair[data-compact="true"]:is(:hover, [data-active="true"]) .snip-interleaved-trans {
+	font-size: 13.5px;
+	line-height: 1.4;
+	margin-top: 3px;
+	padding-left: 6px;
+}
+
 .snip-word-match {
 	background: rgba(250, 204, 21, 0.38);
 	color: inherit;
@@ -738,6 +780,7 @@
 	box-shadow: 0 0 0 1px rgba(234, 179, 8, 0.85);
 }
 .snip-word-glossary {
+	overflow-wrap: anywhere;
 	display: inline-flex;
 	align-items: center;
 	gap: 6px;

@@ -20,6 +20,28 @@ Cross-agent change & handoff log for `daily233/openscreen-work` (Windows x64 for
 
 ---
 
+## [2026-12-26] v2.5.25 — In-place Snip ruby comparison
+- **Agent / PR / Commit**: Codex · local working tree · no PR or commit
+- **Summary & Why**:
+  - Place originals above translations at OCR coordinates so multi-column screenshots retain their background and need no scrolling. Expand on hover or selection while preserving bidirectional word lookup.
+- **Files Changed**:
+  - `src/components/launch/snipTranslateExport.ts` — shared slot geometry and single-draw native PNG comparison.
+  - `src/components/launch/SnipSelection.tsx` — position pairs and track active selections before lookup.
+  - `src/snip.css` — transparent comparison layer and anchored expansion.
+  - `src/components/launch/snipTranslateExport.test.ts` — column, spacing, duplicate and canvas regressions.
+  - `src/components/launch/SnipOverlay.test.tsx` — compact placement, upward anchoring and selection state.
+  - `package.json` — bump version to 2.5.25.
+  - `HANDOFF_LOG.md` — record this change.
+- **New Invariants / Do Not Regress**:
+  - Preserve OCR indices after sorting. Limit resting widths even for staggered columns. Only pushed rows may extend the PNG. Preserve the bottom anchor of low rows, including negative offsets for pushed duplicates.
+  - Keep lookups ephemeral and retain the selection through expansion. Avoid translating the hover hit area.
+- **Verification & Release**:
+  - Both TypeScript checks passed. Vitest passed with 5,478 tests and 12 skipped. Changed TS/TSX/JSON passed Biome. Repository lint reported 38 CRLF formatting errors locally and passed in an LF checkout with the same changes. Headless Chrome CSS fixture verified both anchors on hover, exit and active selection.
+  - No native rebuild required. Hot-update eligible. CI and release pending.
+- **Open Follow-ups**: Full Electron desktop smoke test skipped for this renderer-only change.
+
+---
+
 ## [2026-12-26] v2.5.24 — Obsidian glass polish, squircle HUD corners, stop-animation fix, atomic take rename & fixed-frame Plan B word-level translation
 - **Agent / PR / Commit**: Codex (`gpt-6.3-astra`, `medium`) · orchestrated by Antigravity · PR #41
 - **Summary & Why**:

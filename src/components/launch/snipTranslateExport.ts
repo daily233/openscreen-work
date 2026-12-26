@@ -70,8 +70,102 @@ export function hasBoxes(lines: OcrLine[]) {
 	return lines.length > 0 && lines.every(({ box }) => box && box.width > 0 && box.height > 0);
 }
 
-export function orderedLines(lines: OcrLine[]) {
-	return lines.flatMap(({ box }, i) => (box ? [{ box, i }] : [])).sort((a, b) => a.box.y - b.box.y);
+const clamp = (value: number, min: number, max: number) => Math.max(min, Math.min(value, max));
+
+export type ComparisonSlot = {
+	i: number;
+	box: Rect;
+	left: number;
+	top: number;
+	minWidth: number;
+	maxWidth: number;
+	height: number;
+	origFontSize: number;
+	transFontSize: number;
+	compact: boolean;
+	up: boolean;
+};
+
+export function computeComparisonSlots(lines: OcrLine[], rect: Rect): ComparisonSlot[] {
+	if (rect.width <= 0 || rect.height <= 0) return [];
+	const boxes = lines
+		.flatMap(({ box }, i) => {
+			if (
+				!box ||
+				!(box.width > 0 && box.height > 0 && box.x >= 0 && box.x < 1 && box.y >= 0 && box.y < 1)
+			)
+				return [];
+			return [
+				{
+					i,
+					box,
+					x: box.x * rect.width,
+					y: box.y * rect.height,
+					w: box.width * rect.width,
+					h: box.height * rect.height,
+				},
+			];
+		})
+		.sort((a, b) => a.y - b.y || a.x - b.x || a.i - b.i);
+	const slots: ComparisonSlot[] = [];
+	for (const { i, box, x, y, w, h } of boxes) {
+		const overlaps = (ox: number, ow: number) =>
+			Math.min(x + w, ox + ow) - Math.max(x, ox) > Math.min(8, w * 0.25, ow * 0.25);
+		let top = y;
+		for (const prev of slots) {
+			if (overlaps(prev.left, prev.minWidth)) top = Math.max(top, prev.top + prev.height + 1);
+		}
+		let rightLimit = rect.width;
+		let nextY: number | undefined;
+		for (const other of boxes) {
+			if (other.i === i) continue;
+			const overlapY = Math.min(y + h, other.y + other.h) - Math.max(y, other.y);
+			if (overlapY > Math.min(h, other.h) * 0.35 && other.x > x + w * 0.5)
+				rightLimit = Math.min(rightLimit, Math.max(x + w, other.x - 4));
+			if (
+				nextY === undefined &&
+				other.y > top + Math.max(2, h * 0.25) &&
+				overlaps(other.x, other.w)
+			)
+				nextY = other.y;
+		}
+		const left = clamp(x, 0, rect.width - 1);
+		const minWidth = Math.min(w, Math.max(0, rect.width - left));
+		const maxWidth = Math.max(minWidth, Math.min(rect.width - left, rightLimit - left));
+		const available = Math.max(h, nextY === undefined ? rect.height - top : nextY - top - 1);
+		const height = Math.min(available, Math.max(h * 2.15, 30));
+		const compact = height < 28;
+		slots.push({
+			i,
+			box,
+			left,
+			top,
+			minWidth,
+			maxWidth,
+			height,
+			compact,
+			origFontSize: compact
+				? clamp(height * 0.39, 8.5, 10.5)
+				: clamp(Math.min(h * 0.78, height * 0.42), 10.5, 16),
+			transFontSize: compact
+				? clamp(height * 0.46, 9.5, 11.5)
+				: clamp(Math.min(h * 0.88, height * 0.48), 11.5, 18),
+			up: top + height > rect.height * 0.72,
+		});
+	}
+	// Staggered columns can share a ruby band even when the original glyphs don't.
+	for (const slot of slots) {
+		for (const right of slots) {
+			if (
+				right.left < slot.left + slot.minWidth ||
+				right.top >= slot.top + slot.height ||
+				slot.top >= right.top + right.height
+			)
+				continue;
+			slot.maxWidth = Math.max(slot.minWidth, Math.min(slot.maxWidth, right.left - slot.left - 4));
+		}
+	}
+	return slots;
 }
 
 export function inPlace(rect: Rect, translation: Translation, _comparison?: boolean) {
@@ -158,48 +252,46 @@ export function renderTranslatedScreenshot({
 			height = rect.height;
 		const palettes = sampleLineStyles(sourceCanvas, rect, lines, theme);
 		if (comparison) {
-			const { width: w, height: h } = sourceCanvas;
-			const strips = orderedLines(lines).map(({ box, i }) => {
-				const size = Math.min(20, Math.max(12, box.height * rect.height * 0.78));
-				ctx.font = font(size);
-				const rows = wrapCanvasText(ctx, results[i] ?? "", rect.width - 20);
-				return {
-					bottom: Math.min(h, Math.round((box.y + box.height) * h) + Math.round(2 * sy)),
-					rows,
-					size,
-					palette: palettes[i],
-					height: Math.ceil((rows.length * size * 1.38 + 8) * sy),
-				};
-			});
-			prepare(
-				w,
-				strips.reduce((total, strip) => total + strip.height, h),
-			);
-			let sliceTop = 0,
-				destY = 0;
-			const drawBand = (bottom: number) => {
-				const length = bottom - sliceTop;
-				if (length <= 0) return;
-				ctx.drawImage(sourceCanvas, 0, sliceTop, w, length, 0, destY, w, length);
-				sliceTop = bottom;
-				destY += length;
-			};
-			for (const { bottom, rows, size, palette, height } of strips) {
-				drawBand(bottom);
-				ctx.fillStyle = palette.bg;
-				ctx.fillRect(0, destY, w, height);
-				ctx.fillStyle = "rgba(14, 165, 233, 0.09)";
-				ctx.fillRect(0, destY, w, height);
-				ctx.fillStyle = "#0ea5e9";
-				ctx.fillRect(0, destY, 3 * sx, height);
-				ctx.fillStyle = palette.ink;
-				ctx.font = font(size * sy);
-				rows.forEach((row, index) =>
-					ctx.fillText(row, 10 * sx, destY + (4 + (index + 0.5) * size * 1.38) * sy, w - 20 * sx),
-				);
-				destY += height;
+			const slots = computeComparisonSlots(lines, rect);
+			for (const slot of slots) {
+				if (slot.top > slot.box.y * rect.height) height = Math.max(height, slot.top + slot.height);
 			}
-			drawBand(h);
+			prepare(sourceCanvas.width, sourceCanvas.height + (height - rect.height) * sy);
+			ctx.drawImage(sourceCanvas, 0, 0);
+			ctx.scale(sx, sy);
+			for (const slot of slots) {
+				const { i, left, top, height, origFontSize, transFontSize, minWidth, maxWidth } = slot;
+				const orig = lines[i].text,
+					trans = results[i] ?? "";
+				if (!orig && !trans) continue;
+				const palette = palettes[i];
+				ctx.font = font(origFontSize);
+				const origWidth = ctx.measureText(orig).width;
+				ctx.font = font(transFontSize);
+				const boxW = clamp(
+					Math.max(origWidth, ctx.measureText(trans).width) + 8,
+					minWidth,
+					maxWidth,
+				);
+				ctx.fillStyle = palette.bg;
+				ctx.beginPath();
+				ctx.roundRect(left, top, boxW, height, 3);
+				ctx.fill();
+				ctx.save();
+				ctx.clip();
+				ctx.fillStyle = "#0ea5e9";
+				ctx.fillRect(left + 2, top + height * 0.48, 2, Math.max(4, height * 0.46));
+				ctx.save();
+				ctx.globalAlpha = 0.74;
+				ctx.fillStyle = palette.ink;
+				ctx.font = font(origFontSize);
+				ctx.fillText(orig, left + 4, top + height * 0.27, Math.max(10, boxW - 8));
+				ctx.restore();
+				ctx.fillStyle = palette.ink;
+				ctx.font = font(transFontSize);
+				ctx.fillText(trans, left + 7, top + height * 0.74, Math.max(10, boxW - 10));
+				ctx.restore();
+			}
 		} else {
 			const pills: {
 				x: number;
