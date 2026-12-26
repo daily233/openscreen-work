@@ -13,7 +13,7 @@ export function sampleLineStyles(
 	theme: HudTheme,
 ): LinePalette[] {
 	const fallback =
-		theme === "glass-dark" ? { bg: "#0f172a", ink: "#f8fafc" } : { bg: "#f8fafc", ink: "#0f172a" };
+		theme === "glass-dark" ? { bg: "#161619", ink: "#f8fafc" } : { bg: "#f8fafc", ink: "#0f172a" };
 	const defaults = () => lines.map(() => fallback);
 	if (!sourceCanvas || !lines.length || rect.width <= 0 || rect.height <= 0) return defaults();
 	const { width: w, height: h } = sourceCanvas;
@@ -233,9 +233,9 @@ export function renderTranslatedScreenshot({
 	const ctx = out.getContext("2d");
 	if (!ctx) throw Error("无法创建截图");
 	const dark = theme === "glass-dark";
-	const paper = dark ? "#0f172a" : "#f8fafc";
-	const ink = dark ? "#f1f5f9" : "#0f172a";
-	const muted = dark ? "#cbd5e1" : "#475569";
+	const paper = dark ? "#161619" : "#f8fafc";
+	const ink = dark ? "#f4f4f5" : "#0f172a";
+	const muted = dark ? "#a1a1aa" : "#475569";
 	const sx = sourceCanvas.width / rect.width,
 		sy = sourceCanvas.height / rect.height;
 	const { lines, results, source, result } = translation;
@@ -388,7 +388,7 @@ export function renderTranslatedScreenshot({
 		prepare(width * dpr, (y + pad) * dpr);
 		ctx.scale(dpr, dpr);
 		ctx.drawImage(sourceCanvas, (width - w) / 2, pad, w, h);
-		ctx.fillStyle = dark ? "#334155" : "#cbd5e1";
+		ctx.fillStyle = dark ? "#3f3f46" : "#cbd5e1";
 		ctx.fillRect(pad, divider, width - 2 * pad, 1);
 		for (const row of rows) {
 			ctx.fillStyle = row.color;

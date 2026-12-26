@@ -37,17 +37,15 @@
 .glassContainer .tab[data-state="active"] {
 	background: var(--hud-active);
 	color: var(--hud-accent);
-	border-color: #38bdf866;
+	border-color: var(--hud-line);
 	font-weight: 600;
-	box-shadow: inset 0 1px 0 #ffffff55;
+	box-shadow: var(--hud-active-ring);
 }
 
 .glassContainer .share {
 	background: var(--hud-primary);
-	color: white;
-	box-shadow:
-		inset 0 1px 0 #ffffff59,
-		0 3px 9px #4338ca38;
+	color: var(--hud-primary-ink, white);
+	box-shadow: var(--hud-primary-shadow);
 }
 
 .glassContainer .share:enabled:hover {
@@ -76,7 +74,7 @@
 }
 
 .sourceCard:hover {
-	border-color: var(--hud-blue);
+	border-color: var(--hud-selected-border);
 	transform: translateY(-2px);
 }
 
@@ -84,14 +82,10 @@
 	transform: translateY(-1px) scale(0.98);
 }
 
-.selected {
-	border-color: #0ea5e9;
-	box-shadow: 0 0 0 3px #38bdf84d;
-}
-
+.selected,
 .selected:hover {
-	border-color: #0ea5e9;
-	transform: translateY(-2px);
+	border-color: var(--hud-selected-border);
+	box-shadow: var(--hud-selected-ring);
 }
 
 .thumb {
@@ -140,10 +134,32 @@
 }
 
 .sourceGridScroll::-webkit-scrollbar-thumb {
-	background: var(--hud-blue);
+	background: var(--hud-line);
 	border-radius: 999px;
 }
 
 .sourceGridScroll::-webkit-scrollbar-thumb:hover {
+	background: var(--hud-muted);
+}
+
+/* Crystal Glass used distinct tab, share and hover treatments before the shared tokens. */
+:global([data-hud-theme="glass-light"]) .glassContainer .tab[data-state="active"] {
+	--hud-line: #38bdf866;
+	--hud-active-ring: inset 0 1px 0 #ffffff55;
+}
+
+:global([data-hud-theme="glass-light"]) .glassContainer .share {
+	--hud-primary-shadow: inset 0 1px 0 #ffffff59, 0 3px 9px #4338ca38;
+}
+
+:global([data-hud-theme="glass-light"]) .sourceCard:not(.selected):hover {
+	border-color: var(--hud-blue);
+}
+
+:global([data-hud-theme="glass-light"]) .sourceGridScroll::-webkit-scrollbar-thumb {
+	background: var(--hud-blue);
+}
+
+:global([data-hud-theme="glass-light"]) .sourceGridScroll::-webkit-scrollbar-thumb:hover {
 	background: var(--hud-accent);
 }

@@ -442,7 +442,7 @@ export const HudDeviceSettings = memo(function HudDeviceSettings({
 									className={styles.languageMenuItem}
 									onClick={() => onSelectHudTheme("glass-dark")}
 								>
-									{labels.hudThemeGlassDark ?? "Obsidian Glass"}
+									{labels.hudThemeGlassDark ?? "Graphite Pro"}
 								</button>
 							</div>
 						</>

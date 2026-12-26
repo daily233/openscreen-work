@@ -198,7 +198,7 @@ it("samples distinct lines in one read and falls back when pixels are unavailabl
 		throw Error("unreadable");
 	});
 	expect(sampleLineStyles(sourceCanvas, rect, lines, "glass-dark")[0]).toEqual({
-		bg: "#0f172a",
+		bg: "#161619",
 		ink: "#f8fafc",
 	});
 });
@@ -217,7 +217,7 @@ it("pairs unboxed originals with translations on the stacked card", () => {
 	expect(ctx.fillText.mock.calls.map(([text]) => text)).toEqual(["one", "一", "two", "二"]);
 	expect(ctx.roundRect).not.toHaveBeenCalled();
 	expect(ctx.drawImage).toHaveBeenCalledWith(options.sourceCanvas, 25, 20, 450, 180);
-	expect(ctx.fillStyle).toBe("#f1f5f9");
+	expect(ctx.fillStyle).toBe("#f4f4f5");
 });
 it("uses the whole result when line results are unavailable", () => {
 	const { ctx, options } = setup(500, 200);
