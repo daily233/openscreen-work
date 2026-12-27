@@ -22,6 +22,7 @@ const defaults: RecordingPrefs = {
 	camQuality: "2160p",
 	systemAudioEnabled: false,
 	cursorCaptureMode: "editable-overlay",
+	windowAudioOnlyEnabled: true,
 	hideDesktopIcons: false,
 	autoZoomEnabled: true,
 	captureFps: 60,
@@ -56,6 +57,13 @@ function start(
 }
 
 describe("recording preferences IPC", () => {
+	it("preserves the window audio scope across IPC sessions", () => {
+		const first = start();
+		expect(first.get().windowAudioOnlyEnabled).toBe(true);
+		first.set({ windowAudioOnlyEnabled: false });
+		expect(start().get().windowAudioOnlyEnabled).toBe(false);
+	});
+
 	it("restores toggles and device preferences on restart", () => {
 		const first = start();
 		expect(first.get().micEnabled).toBe(false);

@@ -20,6 +20,21 @@ Cross-agent change & handoff log for `daily233/openscreen-work` (Windows x64 for
 
 ---
 
+## [2026-12-27] v2.5.28 — Windows window audio isolation
+- **Agent / PR / Commit**: Codex · local review only · no PR or commit
+- **Summary & Why**: Window recordings default to the selected app's process tree to exclude unrelated audio. HUD Device Settings persists the scope. Windows CI now builds WGC and runs all seven native test binaries, including the previously omitted bitrate test.
+- **Files Changed**:
+  - `electron/native/wgc-capture/{CMakeLists.txt,src/main.cpp,src/wasapi_loopback_capture.cpp,src/wasapi_loopback_capture.h}` — process activation, hosted app PID, diagnostics and gap bound.
+  - `electron/{app-settings.ts,app-settings.test.ts,ipc/handlers.ts,ipc/recordingPrefs.test.ts,recording/nativeWindowsCaptureStop.ts,recording/nativeWindowsCaptureStop.test.ts}`, `src/lib/nativeWindowsRecording.ts` — persistence, helper config and start warning.
+  - `src/hooks/useScreenRecorder{.ts,.nativeStopFailure.test.tsx,.noCamera.test.tsx,.prefsRace.test.tsx}`, `src/components/ai-edition/v4/RecStage{.tsx,.test.tsx}`, `src/components/launch/{HudDeviceSettings.tsx,HudDeviceSettings.quality.test.tsx,LaunchWindow.tsx,LaunchWindow.test.tsx}` — state, toggle, toast and tests.
+  - `src/i18n/locales/{en,ja-JP,zh-CN}/{launch,editor}.json`, `.github/workflows/ci.yml`, `scripts/build-windows-wgc-helper.mjs`, `package.json`, `HANDOFF_LOG.md`.
+- **New Invariants / Do Not Regress**: Scope is process-tree wide, including sibling windows sharing that process. Process clients use explicit 48 kHz float/PCM16 and LOOPBACK alone. Keep the event alive beyond the 5 s timeout. Failed isolation warns before recording starts and resets before full-system fallback.
+- **Verification & Release**: Both TS checks, locale parity, changed-file Biome and Vitest passed (5,489 passed, 12 skipped on rerun after an MCP bad port). Repo lint reported 32 format errors in untouched files and 41 warnings. MSVC x64 rebuilt wgc-capture.exe, all seven test binaries passed (optional color file probe skipped without ffprobe/ffmpeg on PATH). Full NSIS update required. No remote CI or release.
+- **Desktop QA (Partial, Windows x64, v2.5.28 dev)**: Electron HUD default and both persisted choices verified in a temporary profile. Direct WGC captures retained parent/child tones at about −38 dBFS and reduced an unrelated tone from −38 to −148 dBFS in window mode. Checklist file absent in this checkout.
+- **Open Follow-ups**: Hosted UWP and unsupported OS fallback were not exercised live on this host. Warning covered by tests. Unrelated editor/export and release checks skipped for this capture-only pass.
+
+---
+
 ## [2026-12-26] v2.5.27 — Frosted Prism HUD
 - **Agent / PR / Commit**: Codex · local review only · no PR or commit
 - **Summary & Why**: Replace Graphite Pro with Frosted Prism (雾砂琉璃). The dark shell has a masked 1px rim, sky-violet highlights and a rose recording control. Existing dark preferences carry over.

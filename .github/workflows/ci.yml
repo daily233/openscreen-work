@@ -82,6 +82,8 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
+      - name: Build and test Windows WGC helper
+        run: npm run build:native:win
       # bindgen needs libclang. `crates/.cargo/config.toml` pins LIBCLANG_PATH to
       # C:\Program Files\LLVM\bin, which is where the windows-latest image already
       # has LLVM — so the pin resolves with no extra install.

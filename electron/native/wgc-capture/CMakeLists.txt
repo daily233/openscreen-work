@@ -73,6 +73,7 @@ target_compile_definitions(wgc-capture PRIVATE
   NOMINMAX
   WIN32_LEAN_AND_MEAN
   _WIN32_WINNT=0x0A00
+  NTDDI_VERSION=0x0A00000B
 )
 
 target_compile_options(wgc-capture PRIVATE /EHsc /W4 /utf-8)
@@ -86,6 +87,7 @@ target_link_libraries(wgc-capture PRIVATE
   mfplat
   mfreadwrite
   mfuuid
+  mmdevapi
   runtimeobject
   windowsapp
   winmm

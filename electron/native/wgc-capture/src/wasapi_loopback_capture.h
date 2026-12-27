@@ -29,6 +29,7 @@ public:
     WasapiLoopbackCapture(const WasapiLoopbackCapture&) = delete;
     WasapiLoopbackCapture& operator=(const WasapiLoopbackCapture&) = delete;
 
+    bool initializeProcessLoopback(DWORD processId);
     bool initializeSystemLoopback();
     bool initializeMicrophone(const std::wstring& deviceId, const std::wstring& deviceName);
     bool start(AudioCallback callback);
@@ -38,6 +39,7 @@ public:
     const std::wstring& selectedDeviceName() const;
 
 private:
+    void reset();
     bool initialize(WasapiCaptureEndpoint endpoint, const std::wstring& deviceId, const std::wstring& deviceName);
     bool resolveMicrophoneByName(const std::wstring& deviceName);
     void captureLoop();

@@ -78,6 +78,27 @@ function renderPanel(overrides: Partial<Parameters<typeof HudDeviceSettings>[0]>
 	return { onSelectCameraQuality };
 }
 
+it.each([
+	undefined,
+	false,
+	true,
+])("selects window audio scope with preference %s", (windowAudioOnlyEnabled) => {
+	const onSelectWindowAudioOnly = vi.fn();
+	renderPanel({ windowAudioOnlyEnabled, onSelectWindowAudioOnly });
+	const only = screen.getByTestId("window-audio-only");
+	const all = screen.getByTestId("window-audio-all");
+	expect(only.getAttribute("aria-checked")).toBe(String(windowAudioOnlyEnabled !== false));
+	expect(all.getAttribute("aria-checked")).toBe(String(windowAudioOnlyEnabled === false));
+	fireEvent.click(all);
+	fireEvent.click(only);
+	expect(onSelectWindowAudioOnly.mock.calls).toEqual([[false], [true]]);
+});
+
+it("omits the scope choice without a handler", () => {
+	renderPanel();
+	expect(screen.queryByTestId("window-audio-only")).toBeNull();
+});
+
 it("keeps the prism rim aligned when device settings scroll", () => {
 	renderPanel({ hudTheme: "glass-dark" });
 	const panel = screen.getByRole("dialog");

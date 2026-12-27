@@ -62,6 +62,23 @@ describe("app settings store", () => {
 		);
 	});
 
+	it("defaults legacy window audio to isolated and persists only boolean choices", () => {
+		const dir = temp();
+		const store = new AppSettingsStore(dir);
+		expect(store.getSnapshot().recording.windowAudioOnlyEnabled).toBe(true);
+		writeFileSync(path.join(dir, "recording-settings.json"), '{"micEnabled":true}');
+		expect(store.getSnapshot().recording.windowAudioOnlyEnabled).toBe(true);
+		for (const windowAudioOnlyEnabled of [false, true]) {
+			store.setRecordingPreferences({ windowAudioOnlyEnabled });
+			expect(new AppSettingsStore(dir).getSnapshot().recording.windowAudioOnlyEnabled).toBe(
+				windowAudioOnlyEnabled,
+			);
+		}
+		expect(() =>
+			store.setRecordingPreferences({ windowAudioOnlyEnabled: "false" as never }),
+		).toThrow(TypeError);
+	});
+
 	it("stores the last source beside the recording preferences", () => {
 		const dir = temp();
 		const store = new AppSettingsStore(dir);

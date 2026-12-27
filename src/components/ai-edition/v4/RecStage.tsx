@@ -38,6 +38,7 @@ interface RecordingPrefsState {
 	camDeviceName: string | null;
 	systemAudioEnabled: boolean;
 	cursorCaptureMode: "editable-overlay" | "system";
+	windowAudioOnlyEnabled: boolean;
 	hideDesktopIcons: boolean;
 	autoZoomEnabled: boolean;
 }
@@ -51,6 +52,7 @@ const DEFAULT_PREFS: RecordingPrefsState = {
 	camDeviceName: null,
 	systemAudioEnabled: false,
 	cursorCaptureMode: "editable-overlay",
+	windowAudioOnlyEnabled: true,
 	hideDesktopIcons: false,
 	autoZoomEnabled: true,
 };

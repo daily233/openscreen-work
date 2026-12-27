@@ -53,6 +53,7 @@ struct CaptureConfig {
     MonitorBounds bounds{};
     bool hasDisplayBounds = false;
     bool captureSystemAudio = false;
+    bool captureWindowAudioOnly = false;
     bool captureMic = false;
     bool captureCursor = false;
     bool webcamEnabled = false;
@@ -535,6 +536,44 @@ std::string parseWindowHandleFromSourceId(const std::string& sourceId) {
     return handle.empty() ? std::string{} : handle;
 }
 
+DWORD resolveWindowAudioProcessId(HWND window) {
+    DWORD topPid = 0;
+    GetWindowThreadProcessId(window, &topPid);
+    if (!topPid) return 0;
+
+    HANDLE process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, topPid);
+    if (!process) return topPid;
+    wchar_t path[32768];
+    DWORD length = ARRAYSIZE(path);
+    const BOOL queried = QueryFullProcessImageNameW(process, 0, path, &length);
+    CloseHandle(process);
+    if (!queried) return topPid;
+    const wchar_t* separator = wcsrchr(path, L'\\');
+    if (_wcsicmp(separator ? separator + 1 : path, L"ApplicationFrameHost.exe") != 0) {
+        return topPid;
+    }
+
+    struct HostedApp {
+        DWORD host;
+        DWORD candidate;
+    } app{topPid, 0};
+    EnumChildWindows(window, [](HWND child, LPARAM context) -> BOOL {
+        auto& hosted = *reinterpret_cast<HostedApp*>(context);
+        DWORD pid = 0;
+        GetWindowThreadProcessId(child, &pid);
+        if (!pid || pid == hosted.host) return TRUE;
+        wchar_t className[256];
+        if (GetClassNameW(child, className, ARRAYSIZE(className)) &&
+            wcscmp(className, L"Windows.UI.Core.CoreWindow") == 0) {
+            hosted.candidate = pid;
+            return FALSE;
+        }
+        if (!hosted.candidate) hosted.candidate = pid;
+        return TRUE;
+    }, reinterpret_cast<LPARAM>(&app));
+    return app.candidate ? app.candidate : topPid;
+}
+
 HWND parseWindowHandle(const std::string& value) {
     if (value.empty()) {
         return nullptr;
@@ -587,6 +626,7 @@ bool parseConfig(const std::string& json, CaptureConfig& config) {
     config.bounds.height = findInt(json, "displayH", 0);
     config.hasDisplayBounds = findBool(json, "hasDisplayBounds", false);
     config.captureSystemAudio = findBool(json, "captureSystemAudio", false);
+    config.captureWindowAudioOnly = findBool(json, "captureWindowAudioOnly", false);
     config.captureMic = findBool(json, "captureMic", false);
     config.captureCursor = findBool(json, "captureCursor", false);
     config.webcamEnabled = findBool(json, "webcamEnabled", false);
@@ -718,6 +758,7 @@ int wmain(int argc, wchar_t* argv[]) {
     DesktopIconCover desktopIconCover;
     CaptureSession session;
     HMONITOR capturedMonitor = nullptr;
+    HWND capturedWindow = nullptr;
     if (config.sourceType == "display") {
         HMONITOR monitor = findMonitorForCapture(
             config.displayId,
@@ -746,6 +787,7 @@ int wmain(int argc, wchar_t* argv[]) {
         }
         // A window is captured by whichever display it currently sits on, which
         // is the adapter that matters for the same reason a monitor's does.
+        capturedWindow = window;
         capturedMonitor = MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST);
         // A window source would otherwise lose every context menu and dropdown,
         // which are windows of their own (getopenscreen/openscreen#894). Windows 11
@@ -881,8 +923,19 @@ int wmain(int argc, wchar_t* argv[]) {
     AudioInputFormat encoderAudioFormat{};
     AudioInputFormat systemAudioFormat{};
     AudioInputFormat microphoneAudioFormat{};
+    bool usingWindowAudioOnly = false;
+    DWORD targetAudioPid = 0;
     if (config.captureSystemAudio) {
-        if (!loopbackCapture.initializeSystemLoopback()) {
+        if (config.sourceType == "window" && config.captureWindowAudioOnly && capturedWindow) {
+            targetAudioPid = resolveWindowAudioProcessId(capturedWindow);
+            usingWindowAudioOnly = targetAudioPid != 0 &&
+                loopbackCapture.initializeProcessLoopback(targetAudioPid);
+            if (!usingWindowAudioOnly) {
+                std::cout << R"({"event":"warning","code":"window-audio-fallback","message":"Per-window audio isolation is unavailable on this window or Windows version; capturing full system audio instead"})"
+                          << std::endl;
+            }
+        }
+        if (!usingWindowAudioOnly && !loopbackCapture.initializeSystemLoopback()) {
             std::cerr << "ERROR: Failed to initialize WASAPI loopback capture" << std::endl;
             return 1;
         }
@@ -907,6 +960,10 @@ int wmain(int argc, wchar_t* argv[]) {
                   << ",\"bitsPerSample\":" << audioFormat->bitsPerSample
                   << ",\"system\":" << (config.captureSystemAudio ? "true" : "false")
                   << ",\"microphone\":" << (config.captureMic ? "true" : "false");
+        std::cout << R"(,"audioScope":")" << (usingWindowAudioOnly ? "window" : "system") << '"';
+        if (usingWindowAudioOnly) {
+            std::cout << R"(,"targetProcessId":)" << targetAudioPid;
+        }
         if (config.captureMic) {
             std::cout << ",\"microphoneDeviceName\":\""
                       << jsonEscape(wideToUtf8(microphoneCapture.selectedDeviceName())) << "\"";

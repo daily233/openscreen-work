@@ -28,6 +28,7 @@ function prefs(micEnabled: boolean): RecordingPrefs {
 		camQuality: "2160p",
 		systemAudioEnabled: false,
 		cursorCaptureMode: "editable-overlay",
+		windowAudioOnlyEnabled: true,
 		hideDesktopIcons: false,
 		autoZoomEnabled: true,
 		captureFps: 60,
@@ -61,13 +62,14 @@ describe("useScreenRecorder prefs snapshot/event race", () => {
 		const view = renderHook(() => useScreenRecorder());
 		expect(onChange).toBeTypeOf("function");
 		act(() => {
-			onChange?.(prefs(true));
+			onChange?.({ ...prefs(true), windowAudioOnlyEnabled: false });
 		});
 		expect(view.result.current.microphoneEnabled).toBe(true);
 		await act(async () => {
 			resolveInitial(prefs(false));
 			await initial;
 		});
+		expect(view.result.current.windowAudioOnlyEnabled).toBe(false);
 		expect(view.result.current.microphoneEnabled).toBe(true);
 	});
 });

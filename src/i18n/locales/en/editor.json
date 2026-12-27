@@ -42,6 +42,7 @@
 		"failedCameraAccess": "Failed to request camera access.",
 		"cameraBlocked": "Camera access is blocked. Enable it in system settings to use the webcam.",
 		"systemAudioUnavailable": "System audio not available. Recording without system audio.",
+		"windowAudioFallback": "Per-window audio isolation is unavailable. Recording full system audio instead.",
 		"microphoneDenied": "Microphone access denied. Recording will continue without audio.",
 		"cameraDenied": "Camera access denied. Recording will continue without webcam.",
 		"cameraDisconnected": "Webcam disconnected.",
