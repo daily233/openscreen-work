@@ -82,6 +82,25 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
+      - name: Cache Rust workspace dependencies
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: "crates -> target"
+          cache-on-failure: false
+
+      - name: Cache FFmpeg SDK
+        uses: actions/cache@v4
+        with:
+          path: crates/thirdparty
+          key: win-x64-ffmpeg-sdk-${{ hashFiles('scripts/fetch-ffmpeg.mjs', 'crates/.cargo/config.toml') }}
+
+      - name: Cache WGC CMake build
+        uses: actions/cache@v4
+        with:
+          path: electron/native/wgc-capture/build
+          key: win-x64-wgc-build-${{ hashFiles('electron/native/wgc-capture/CMakeLists.txt', 'electron/native/wgc-capture/src/**') }}
+          restore-keys: win-x64-wgc-build-
+
       - name: Build and test Windows WGC helper
         run: npm run build:native:win
       # bindgen needs libclang. `crates/.cargo/config.toml` pins LIBCLANG_PATH to
@@ -96,16 +115,37 @@ jobs:
       # from there and links the import libs.
       - name: Vendor the pinned ffmpeg
         run: npm run fetch:ffmpeg
+      - name: Cache GDI capture binary
+        id: cache-snip-gdi
+        uses: actions/cache@v4
+        with:
+          path: snip-gdi.exe
+          key: win-x64-snip-gdi-${{ hashFiles('crates/snip-gdi.rs') }}
+
       - name: Compile and verify GDI capture
+        if: steps.cache-snip-gdi.outputs.cache-hit != 'true'
         shell: pwsh
         run: |
           rustc --edition=2021 -O crates/snip-gdi.rs -o snip-gdi.exe
           if (!(Test-Path snip-gdi.exe -PathType Leaf)) { throw "Missing GDI capture" }
+
+      - name: Cache offline RapidOCR runtime
+        id: cache-snip-ocr
+        uses: actions/cache@v4
+        with:
+          path: snip-ocr
+          key: win-x64-snip-ocr-${{ hashFiles('scripts/stage-snip-ocr.ps1', 'scripts/snip-worker.py') }}
+
       - uses: actions/setup-python@v5
+        if: steps.cache-snip-ocr.outputs.cache-hit != 'true'
         with:
           python-version: "3.11"
       - name: Stage isolated offline RapidOCR runtime and PP-OCRv5 Mobile models
+        if: steps.cache-snip-ocr.outputs.cache-hit != 'true'
         run: ./scripts/stage-snip-ocr.ps1
+      - name: Verify cached RapidOCR runtime
+        if: steps.cache-snip-ocr.outputs.cache-hit == 'true'
+        run: ./snip-ocr/python.exe snip-ocr/snip-worker.py --check
 
       - name: cargo check (compositor + napi addon)
         shell: bash
