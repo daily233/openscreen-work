@@ -2,6 +2,8 @@
 #include "realtime_scheduling.h"
 
 #include <Functiondiscoverykeys_devpkey.h>
+#include <audioclientactivationparams.h>
+#include <wrl/implements.h>
 #include <ksmedia.h>
 #include <propvarutil.h>
 
@@ -24,6 +26,23 @@ bool succeeded(HRESULT hr, const char* label) {
               << std::endl;
     return false;
 }
+
+// The operation retains the handler, so even a late callback after timeout
+// still owns a valid event.
+class ProcessLoopbackActivationHandler final : public Microsoft::WRL::RuntimeClass<
+    Microsoft::WRL::RuntimeClassFlags<Microsoft::WRL::ClassicCom>,
+    Microsoft::WRL::FtmBase, IActivateAudioInterfaceCompletionHandler> {
+public:
+    HANDLE completed = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+
+    ~ProcessLoopbackActivationHandler() {
+        if (completed) CloseHandle(completed);
+    }
+
+    HRESULT STDMETHODCALLTYPE ActivateCompleted(IActivateAudioInterfaceAsyncOperation*) override {
+        return SetEvent(completed) ? S_OK : HRESULT_FROM_WIN32(GetLastError());
+    }
+};
 
 GUID audioSubtypeFromFormat(WAVEFORMATEX* format) {
     if (format->wFormatTag == WAVE_FORMAT_IEEE_FLOAT) {
@@ -155,11 +174,78 @@ std::wstring getDeviceFriendlyName(IMMDevice* device) {
 } // namespace
 
 WasapiLoopbackCapture::~WasapiLoopbackCapture() {
+    reset();
+}
+
+void WasapiLoopbackCapture::reset() {
     stop();
+    callback_ = {};
+    captureClient_.Reset();
+    audioClient_.Reset();
+    device_.Reset();
+    deviceEnumerator_.Reset();
+    inputFormat_ = {};
+    selectedDeviceName_.clear();
     if (mixFormat_) {
         CoTaskMemFree(mixFormat_);
         mixFormat_ = nullptr;
     }
+}
+
+bool WasapiLoopbackCapture::initializeProcessLoopback(DWORD processId) {
+    reset();
+    if (!processId) return false;
+
+    AUDIOCLIENT_ACTIVATION_PARAMS activationParams{};
+    activationParams.ActivationType = AUDIOCLIENT_ACTIVATION_TYPE_PROCESS_LOOPBACK;
+    activationParams.ProcessLoopbackParams.TargetProcessId = processId;
+    activationParams.ProcessLoopbackParams.ProcessLoopbackMode =
+        PROCESS_LOOPBACK_MODE_INCLUDE_TARGET_PROCESS_TREE;
+    PROPVARIANT activateParams{};
+    activateParams.vt = VT_BLOB;
+    activateParams.blob.cbSize = sizeof(activationParams);
+    activateParams.blob.pBlobData = reinterpret_cast<BYTE*>(&activationParams);
+
+    auto handler = Microsoft::WRL::Make<ProcessLoopbackActivationHandler>();
+    if (!handler || !handler->completed) return false;
+    Microsoft::WRL::ComPtr<IActivateAudioInterfaceAsyncOperation> operation;
+    HRESULT hr = ActivateAudioInterfaceAsync(VIRTUAL_AUDIO_DEVICE_PROCESS_LOOPBACK,
+        __uuidof(IAudioClient), &activateParams, handler.Get(), &operation);
+    if (FAILED(hr) || WaitForSingleObject(handler->completed, 5000) != WAIT_OBJECT_0) {
+        return false;
+    }
+
+    HRESULT activateHr = E_FAIL;
+    Microsoft::WRL::ComPtr<IUnknown> activatedInterface;
+    if (FAILED(operation->GetActivateResult(&activateHr, &activatedInterface)) ||
+        FAILED(activateHr) || !activatedInterface) {
+        return false;
+    }
+    // From here on failures must release member state before system fallback.
+    auto fail = [this] {
+        reset();
+        return false;
+    };
+    if (FAILED(activatedInterface->QueryInterface(IID_PPV_ARGS(&audioClient_)))) return fail();
+
+    // Process loopback has no endpoint mix format and rejects AUTOCONVERTPCM.
+    mixFormat_ = static_cast<WAVEFORMATEX*>(CoTaskMemAlloc(sizeof(WAVEFORMATEX)));
+    if (!mixFormat_) return fail();
+    auto initializeStream = [this](WAVEFORMATEX format) {
+        *mixFormat_ = format;
+        return audioClient_->Initialize(AUDCLNT_SHAREMODE_SHARED, AUDCLNT_STREAMFLAGS_LOOPBACK,
+                                        BufferDurationHns, 0, mixFormat_, nullptr);
+    };
+    hr = initializeStream({WAVE_FORMAT_IEEE_FLOAT, 2, 48000, 384000, 8, 32, 0});
+    if (hr == AUDCLNT_E_UNSUPPORTED_FORMAT) {
+        hr = initializeStream({WAVE_FORMAT_PCM, 2, 48000, 192000, 4, 16, 0});
+    }
+    if (FAILED(hr) || !resolveInputFormat(mixFormat_) ||
+        FAILED(audioClient_->GetService(IID_PPV_ARGS(&captureClient_)))) {
+        return fail();
+    }
+    selectedDeviceName_ = L"Process Loopback (PID " + std::to_wstring(processId) + L")";
+    return true;
 }
 
 bool WasapiLoopbackCapture::initializeSystemLoopback() {
@@ -420,7 +506,9 @@ void WasapiLoopbackCapture::captureLoop() {
             (void)qpcPosition;
             if (hasLastDevicePosition_ && devicePosition > lastDevicePositionEnd_) {
                 const uint64_t gapFrames = devicePosition - lastDevicePositionEnd_;
-                if ((flags & AUDCLNT_BUFFERFLAGS_DATA_DISCONTINUITY) != 0 || gapFrames > framesAvailable) {
+                // Process positions can restart or jump after silence. Rebase on large jumps.
+                if (gapFrames <= inputFormat_.sampleRate * 5ULL &&
+                    ((flags & AUDCLNT_BUFFERFLAGS_DATA_DISCONTINUITY) != 0 || gapFrames > framesAvailable)) {
                     const int64_t gapTimestampHns =
                         static_cast<int64_t>((lastDevicePositionEnd_ * HnsPerSecond) / inputFormat_.sampleRate);
                     emitSilenceFrames(gapFrames, gapTimestampHns);

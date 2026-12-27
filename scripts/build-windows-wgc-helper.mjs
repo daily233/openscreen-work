@@ -183,3 +183,7 @@ if (!fs.existsSync(encoderColorTestPath)) {
 // ffprobe/ffmpeg are not on PATH.
 await run(encoderColorTestPath, [], { cwd: BUILD_DIR });
 console.log(`Passed ${encoderColorTestPath}`);
+
+const bitrateTestPath = path.join(BUILD_DIR, "capture_bitrate_test.exe");
+await run(bitrateTestPath, [], { cwd: BUILD_DIR });
+console.log(`Passed ${bitrateTestPath}`);

@@ -12,6 +12,7 @@ import {
 	readStoppedPath,
 	readWebcamFormat,
 	readWebcamUnavailable,
+	readWindowAudioFallback,
 	terminateNativeWindowsCapture,
 	waitForNativeWindowsCaptureStop,
 } from "./nativeWindowsCaptureStop";
@@ -83,6 +84,16 @@ describe("readStoppedPath", () => {
 			null,
 		);
 	});
+});
+
+it("reports a fallback only for an isolated take with a helper warning", () => {
+	const start = '{"event":"audio-format","audioScope":"system"}\n{"event":"recording-started"}';
+	const warned = '{"event":"warning","code":"window-audio-fallback"}\n' + start;
+	const config = { captureSystemAudio: true, captureWindowAudioOnly: true };
+	expect(readWindowAudioFallback(start, config)).toBe(false);
+	expect(readWindowAudioFallback(warned, config)).toBe(true);
+	expect(readWindowAudioFallback(warned, { ...config, captureWindowAudioOnly: false })).toBe(false);
+	expect(readWindowAudioFallback(warned, { ...config, captureSystemAudio: false })).toBe(false);
 });
 
 describe("readWebcamUnavailable", () => {

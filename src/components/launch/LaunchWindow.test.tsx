@@ -62,6 +62,7 @@ const recorderState = vi.hoisted(() => ({
 		lastSavedTake: null as { path: string } | null,
 		clearLastSavedTake: vi.fn(),
 		recordingAudioFormat: "mp3",
+		setWindowAudioOnlyEnabled: vi.fn(),
 		renameLastSavedTake: vi.fn(
 			async (_name: string): Promise<{ success: boolean; path?: string; message?: string }> => ({
 				success: true,
@@ -429,6 +430,17 @@ describe("LaunchWindow record button", () => {
 	afterEach(() => {
 		cleanup();
 		vi.unstubAllGlobals();
+	});
+
+	it("persists the selected Windows audio scope", async () => {
+		platformState.value = "win32";
+		renderLaunchWindow();
+		fireEvent.click(await screen.findByTestId("launch-device-settings-button"));
+		fireEvent.click(await screen.findByTestId("window-audio-all"));
+		expect(recorderState.value.setWindowAudioOnlyEnabled).toHaveBeenCalledWith(false);
+		expect(window.electronAPI.setRecordingPrefs).toHaveBeenCalledWith({
+			windowAudioOnlyEnabled: false,
+		});
 	});
 
 	it("opens the Windows picker inline and cancels pending auto-start on dismissal", async () => {

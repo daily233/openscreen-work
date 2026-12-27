@@ -166,6 +166,7 @@ import {
 	readSecondaryWindowsApplied,
 	readWebcamFormat,
 	readWebcamUnavailable,
+	readWindowAudioFallback,
 	terminateNativeWindowsCapture,
 	waitForNativeWindowsCaptureStop,
 } from "../recording/nativeWindowsCaptureStop";
@@ -756,6 +757,7 @@ export interface RecordingPrefs {
 	recordingAudioFormat: RecordingAudioFormat;
 	systemAudioEnabled: boolean;
 	cursorCaptureMode: CursorCaptureMode;
+	windowAudioOnlyEnabled: boolean;
 	hideDesktopIcons: boolean;
 	/** Whether a fresh take gets automatic zooms on import. Persisted; defaults on. */
 	autoZoomEnabled: boolean;
@@ -772,6 +774,7 @@ const defaultRecordingPrefs: RecordingPrefs = {
 	recordingAudioFormat: DEFAULT_RECORDING_AUDIO_FORMAT,
 	systemAudioEnabled: false,
 	cursorCaptureMode: "editable-overlay",
+	windowAudioOnlyEnabled: true,
 	hideDesktopIcons: false,
 	autoZoomEnabled: true,
 };
@@ -3334,6 +3337,9 @@ export function registerIpcHandlers(
 					cropWidth: regionCrop?.width ?? 0,
 					cropHeight: regionCrop?.height ?? 0,
 					captureSystemAudio: request.audio.system.enabled,
+					captureWindowAudioOnly:
+						request.source.type === "window" &&
+						appSettings.getSnapshot().recording.windowAudioOnlyEnabled,
 					captureMic: request.audio.microphone.enabled,
 					microphoneDeviceId: request.audio.microphone.deviceId ?? null,
 					microphoneDeviceName: request.audio.microphone.deviceName ?? null,
@@ -3487,6 +3493,7 @@ export function registerIpcHandlers(
 					videoEncoderRuntime: encoderSelection?.videoEncoderRuntime ?? null,
 					webcamUnavailable,
 					microphoneDefaulted,
+					windowAudioFallback: readWindowAudioFallback(nativeWindowsCaptureOutput, config),
 				};
 			} catch (error) {
 				console.error("Failed to start native Windows recording:", error);

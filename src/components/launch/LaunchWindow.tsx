@@ -473,6 +473,8 @@ export function LaunchWindow() {
 		setWebcamQuality,
 		captureFps,
 		setCaptureFps,
+		windowAudioOnlyEnabled,
+		setWindowAudioOnlyEnabled,
 		recordingAudioFormat,
 		setRecordingAudioFormat,
 		lastSavedTake,
@@ -1880,6 +1882,7 @@ export function LaunchWindow() {
 			camDeviceName?: string;
 			camQuality?: WebcamQualityId;
 			captureFps?: CaptureFps;
+			windowAudioOnlyEnabled?: boolean;
 			recordingAudioFormat?: RecordingAudioFormat;
 			micEnabled?: boolean;
 			micDeviceId?: string;
@@ -1986,6 +1989,15 @@ export function LaunchWindow() {
 	// The same mid-take lock the other recording settings carry: the frame rate is read
 	// when a take starts, so changing it now would only affect the *next* one — which is
 	// exactly the kind of silent no-op that makes a settings panel feel broken.
+	const handleSelectWindowAudioOnly = useCallback(
+		(next: boolean) => {
+			if (controlsLocked) return;
+			setWindowAudioOnlyEnabled(next);
+			persistRecordingPrefs({ windowAudioOnlyEnabled: next });
+		},
+		[controlsLocked, persistRecordingPrefs, setWindowAudioOnlyEnabled],
+	);
+
 	const handleSelectCaptureFps = useCallback(
 		(fps: CaptureFps) => {
 			if (controlsLocked) return;
@@ -2274,6 +2286,10 @@ export function LaunchWindow() {
 			previewUnavailable: t("deviceSettings.previewUnavailable"),
 			about: t("deviceSettings.about"),
 			cameraQuality: t("webcam.quality"),
+			windowAudioOnly: t("deviceSettings.windowAudioOnly"),
+			windowAudioOnlyWindow: t("deviceSettings.windowAudioOnlyWindow"),
+			windowAudioOnlyAll: t("deviceSettings.windowAudioOnlyAll"),
+			windowAudioOnlyHint: t("deviceSettings.windowAudioOnlyHint"),
 			captureFps: t("deviceSettings.captureFps"),
 			captureFpsOptions: {
 				30: t("deviceSettings.captureFps30"),
@@ -2605,6 +2621,8 @@ export function LaunchWindow() {
 								cameraQuality={webcamQuality}
 								captureFps={captureFps}
 								onSelectCaptureFps={handleSelectCaptureFps}
+								windowAudioOnlyEnabled={windowAudioOnlyEnabled}
+								onSelectWindowAudioOnly={windowsHud ? handleSelectWindowAudioOnly : undefined}
 								recordingAudioFormat={recordingAudioFormat}
 								hudTheme={hudTheme}
 								onSelectHudTheme={setHudTheme}

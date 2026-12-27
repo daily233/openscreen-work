@@ -118,6 +118,8 @@ type UseScreenRecorderReturn = {
 	/** Frame rate a new take records at. Persisted in the recording prefs. */
 	captureFps: CaptureFps;
 	setCaptureFps: (fps: CaptureFps) => void;
+	windowAudioOnlyEnabled: boolean;
+	setWindowAudioOnlyEnabled: (enabled: boolean) => void;
 	/** Whether each take also writes a WAV of its audio beside the video. */
 	recordingAudioFormat: RecordingAudioFormat;
 	setRecordingAudioFormat: (format: RecordingAudioFormat) => void;
@@ -296,6 +298,7 @@ export function useScreenRecorder(): UseScreenRecorderReturn {
 	const [softwareEncoderFallbackNoticeVisible, setSoftwareEncoderFallbackNoticeVisible] =
 		useState(false);
 	const [recordingPrefsLoaded, setRecordingPrefsLoaded] = useState(false);
+	const [windowAudioOnlyEnabled, setWindowAudioOnlyEnabled] = useState(true);
 	// The capture frame rate is read through a ref at request-build time: a take must use
 	// the rate current when it starts, not the one baked into whatever closure the click
 	// happened to run in (the start paths are long async chains, and the HUD can be
@@ -366,6 +369,7 @@ export function useScreenRecorder(): UseScreenRecorderReturn {
 			camDeviceName?: string | null;
 			camQuality?: WebcamQualityId | null;
 			captureFps?: CaptureFps | null;
+			windowAudioOnlyEnabled?: boolean;
 			recordingAudioFormat?: RecordingAudioFormat | null;
 			systemAudioEnabled: boolean;
 			cursorCaptureMode: CursorCaptureMode;
@@ -374,6 +378,7 @@ export function useScreenRecorder(): UseScreenRecorderReturn {
 			const nextCaptureFps = captureFpsFrom(prefs.captureFps);
 			captureFpsRef.current = nextCaptureFps;
 			setCaptureFps(nextCaptureFps);
+			setWindowAudioOnlyEnabled(prefs.windowAudioOnlyEnabled !== false);
 			setRecordingAudioFormat(recordingAudioFormatFrom(prefs.recordingAudioFormat));
 			// Not applied where a take cannot record the microphone (#700): it would ask
 			// for the microphone, for a take that comes out without it.
@@ -1337,6 +1342,9 @@ export function useScreenRecorder(): UseScreenRecorderReturn {
 				throw new Error(result.error ?? "Native Windows capture failed.");
 			}
 
+			if (result.windowAudioFallback) {
+				toast.warning(tRef.current("recording.windowAudioFallback"));
+			}
 			// The take goes on without the camera rather than failing, so this is the
 			// only moment the user can learn about it while it is still cheap to stop
 			// and retry. Left unsaid, the camera's absence was discovered in the
@@ -2526,6 +2534,8 @@ export function useScreenRecorder(): UseScreenRecorderReturn {
 		setWebcamQuality,
 		captureFps,
 		setCaptureFps: changeCaptureFps,
+		windowAudioOnlyEnabled,
+		setWindowAudioOnlyEnabled,
 		recordingAudioFormat,
 		setRecordingAudioFormat,
 		lastSavedTake,

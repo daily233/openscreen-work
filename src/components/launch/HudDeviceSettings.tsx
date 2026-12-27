@@ -47,6 +47,10 @@ export interface HudDeviceSettingsLabels {
 	cameraQuality: string;
 	cameraQualityOptions: Record<WebcamQualityId, string>;
 	captureFps: string;
+	windowAudioOnly?: string;
+	windowAudioOnlyWindow?: string;
+	windowAudioOnlyAll?: string;
+	windowAudioOnlyHint?: string;
 	captureFpsOptions: Record<CaptureFps, string>;
 	hudTheme?: string;
 	hudThemeGlassLight?: string;
@@ -135,6 +139,8 @@ export const HudDeviceSettings = memo(function HudDeviceSettings({
 	cameraQuality,
 	onSelectCameraQuality,
 	captureFps,
+	windowAudioOnlyEnabled,
+	onSelectWindowAudioOnly,
 	onSelectCaptureFps,
 	recordingAudioFormat,
 	onSelectRecordingAudioFormat,
@@ -169,6 +175,8 @@ export const HudDeviceSettings = memo(function HudDeviceSettings({
 	cameraQuality: WebcamQualityId;
 	onSelectCameraQuality: (quality: WebcamQualityId) => void;
 	captureFps: CaptureFps;
+	windowAudioOnlyEnabled?: boolean;
+	onSelectWindowAudioOnly?: (enabled: boolean) => void;
 	onSelectCaptureFps: (fps: CaptureFps) => void;
 	appIconStyle?: "glass" | "classic";
 	onSelectAppIconStyle?: (style: "glass" | "classic") => void;
@@ -364,6 +372,42 @@ export const HudDeviceSettings = memo(function HudDeviceSettings({
 							);
 						})}
 					</div>
+
+					{onSelectWindowAudioOnly && (
+						<>
+							<div className={styles.hudMenuSectionLabel}>
+								{labels.windowAudioOnly ?? "Window audio capture"}
+							</div>
+							<div className={styles.segments}>
+								{[true, false].map((enabled) => {
+									const active = enabled
+										? windowAudioOnlyEnabled !== false
+										: windowAudioOnlyEnabled === false;
+									return (
+										<button
+											key={String(enabled)}
+											type="button"
+											role="menuitemradio"
+											aria-checked={active}
+											data-testid={enabled ? "window-audio-only" : "window-audio-all"}
+											onClick={() => onSelectWindowAudioOnly(enabled)}
+											className={`${styles.languageMenuItem} ${active ? styles.languageMenuItemActive : ""}`}
+										>
+											<span className="truncate">
+												{enabled
+													? (labels.windowAudioOnlyWindow ?? "Window only")
+													: (labels.windowAudioOnlyAll ?? "All system")}
+											</span>
+											{active ? <Check size={11} /> : null}
+										</button>
+									);
+								})}
+							</div>
+							{labels.windowAudioOnlyHint && (
+								<div className={styles.hudModalHint}>{labels.windowAudioOnlyHint}</div>
+							)}
+						</>
+					)}
 
 					{/* A property of the take, like the frame rate above it: the WAV is written when the
 			    take stops, so choosing it here is what "record me a WAV" means. */}

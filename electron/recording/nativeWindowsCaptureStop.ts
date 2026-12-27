@@ -109,6 +109,17 @@ export function readWebcamUnavailable(output: string) {
 	return output.includes('"code":"webcam-unavailable"');
 }
 
+export function readWindowAudioFallback(
+	output: string,
+	config: { captureSystemAudio: boolean; captureWindowAudioOnly: boolean },
+) {
+	return (
+		config.captureSystemAudio &&
+		config.captureWindowAudioOnly &&
+		output.includes('"code":"window-audio-fallback"')
+	);
+}
+
 /**
  * Did the helper record the Windows default input instead of the microphone
  * that was asked for?

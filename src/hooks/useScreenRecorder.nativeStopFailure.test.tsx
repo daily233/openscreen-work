@@ -79,6 +79,19 @@ afterEach(() => {
 	vi.restoreAllMocks();
 });
 
+it("warns without interrupting a Windows take that fell back to system audio", async () => {
+	api.getSelectedSource.mockResolvedValue({ ...SOURCE, id: "window:123:0" });
+	api.startNativeWindowsRecording.mockResolvedValue({
+		success: true,
+		recordingId: 7,
+		windowAudioFallback: true,
+	});
+	const view = renderHook(() => useScreenRecorder());
+	await startNativeRecording(view);
+	expect(toast.warning).toHaveBeenCalledWith("recording.windowAudioFallback");
+	view.unmount();
+});
+
 describe("useScreenRecorder native Windows stop failure", () => {
 	/**
 	 * Issue #252's second symptom. When the helper wedges, the main process

@@ -33,6 +33,7 @@ function prefs(camEnabled: boolean): RecordingPrefs {
 		camQuality: "2160p",
 		systemAudioEnabled: false,
 		cursorCaptureMode: "editable-overlay",
+		windowAudioOnlyEnabled: true,
 		hideDesktopIcons: false,
 		autoZoomEnabled: true,
 		captureFps: 60,

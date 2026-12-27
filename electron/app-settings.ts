@@ -32,6 +32,7 @@ export interface RecordingPreferences {
 	camQuality: WebcamQualityId;
 	systemAudioEnabled: boolean;
 	cursorCaptureMode: CursorCaptureMode;
+	windowAudioOnlyEnabled: boolean;
 	/** Display captures on macOS and Windows. Opt-in: on Windows the icons also leave the real desktop while recording. */
 	hideDesktopIcons: boolean;
 	/** Frame rate new takes are captured at. Persisted, so a 30 fps choice outlives the window. */
@@ -60,6 +61,7 @@ export const DEFAULT_RECORDING_PREFERENCES: RecordingPreferences = {
 	recordingAudioFormat: DEFAULT_RECORDING_AUDIO_FORMAT,
 	systemAudioEnabled: false,
 	cursorCaptureMode: "editable-overlay",
+	windowAudioOnlyEnabled: true,
 	hideDesktopIcons: false,
 	autoZoomEnabled: true,
 };
@@ -145,6 +147,10 @@ function parseRecording(raw: RawSettings): RecordingPreferences {
 			raw.cursorCaptureMode === "system" || raw.cursorCaptureMode === "editable-overlay"
 				? raw.cursorCaptureMode
 				: DEFAULT_RECORDING_PREFERENCES.cursorCaptureMode,
+		windowAudioOnlyEnabled: bool(
+			raw.windowAudioOnlyEnabled,
+			DEFAULT_RECORDING_PREFERENCES.windowAudioOnlyEnabled,
+		),
 		hideDesktopIcons: bool(raw.hideDesktopIcons, DEFAULT_RECORDING_PREFERENCES.hideDesktopIcons),
 		autoZoomEnabled: bool(raw.autoZoomEnabled, DEFAULT_RECORDING_PREFERENCES.autoZoomEnabled),
 	};
