@@ -3,8 +3,6 @@ name: Build Windows x64
 on:
   workflow_dispatch:
   push:
-    branches:
-      - main
     tags:
       - "v*"
 
@@ -24,8 +22,36 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v4
 
+      - name: Cache Electron and electron-builder downloads
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/AppData/Local/electron/Cache
+            ~/AppData/Local/electron-builder/Cache
+          key: win-x64-electron-${{ hashFiles('package-lock.json') }}
+          restore-keys: win-x64-electron-
+
       - name: Setup Node.js & Rust
         uses: ./.github/actions/setup
+
+      - name: Cache Rust workspace dependencies
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: "crates -> target"
+          cache-on-failure: false
+
+      - name: Cache FFmpeg SDK
+        uses: actions/cache@v4
+        with:
+          path: crates/thirdparty
+          key: win-x64-ffmpeg-sdk-${{ hashFiles('scripts/fetch-ffmpeg.mjs', 'crates/.cargo/config.toml') }}
+
+      - name: Cache WGC CMake build
+        uses: actions/cache@v4
+        with:
+          path: electron/native/wgc-capture/build
+          key: win-x64-wgc-build-${{ hashFiles('electron/native/wgc-capture/CMakeLists.txt', 'electron/native/wgc-capture/src/**') }}
+          restore-keys: win-x64-wgc-build-
 
       - name: Stage required whisper-stt binaries
         shell: bash
@@ -33,16 +59,37 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: bash scripts/stage-whisper-stt.sh win32-x64
 
+      - name: Cache GDI capture binary
+        id: cache-snip-gdi
+        uses: actions/cache@v4
+        with:
+          path: snip-gdi.exe
+          key: win-x64-snip-gdi-${{ hashFiles('crates/snip-gdi.rs') }}
+
       - name: Compile and verify GDI capture
+        if: steps.cache-snip-gdi.outputs.cache-hit != 'true'
         shell: pwsh
         run: |
           rustc --edition=2021 -O crates/snip-gdi.rs -o snip-gdi.exe
           if (!(Test-Path snip-gdi.exe -PathType Leaf)) { throw "Missing GDI capture" }
+
+      - name: Cache offline RapidOCR runtime
+        id: cache-snip-ocr
+        uses: actions/cache@v4
+        with:
+          path: snip-ocr
+          key: win-x64-snip-ocr-${{ hashFiles('scripts/stage-snip-ocr.ps1', 'scripts/snip-worker.py') }}
+
       - uses: actions/setup-python@v5
+        if: steps.cache-snip-ocr.outputs.cache-hit != 'true'
         with:
           python-version: "3.11"
       - name: Stage isolated offline RapidOCR runtime and PP-OCRv5 Mobile models
+        if: steps.cache-snip-ocr.outputs.cache-hit != 'true'
         run: ./scripts/stage-snip-ocr.ps1
+      - name: Verify cached RapidOCR runtime
+        if: steps.cache-snip-ocr.outputs.cache-hit == 'true'
+        run: ./snip-ocr/python.exe snip-ocr/snip-worker.py --check
 
       - name: Build Windows app (x64)
         run: npm run build:win -- --x64 --publish never

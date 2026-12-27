@@ -20,6 +20,18 @@ Cross-agent change & handoff log for `daily233/openscreen-work` (Windows x64 for
 
 ---
 
+## [2026-12-27] Unreleased (CI & Docs) — Windows build caches and local launch restrictions
+- **Agent / PR / Commit**: Codex · local review only · no PR or commit
+- **Summary & Why**: Avoid duplicate installers on main pushes and reuse Windows build inputs across runs.
+- **Files Changed**:
+  - `.github/workflows/build.yml`, `.github/workflows/ci.yml` — cache Rust dependencies, FFmpeg SDK, WGC build files, OCR and GDI. Cache Electron downloads for packaging only.
+  - `AGENTS.md`, `HANDOFF_LOG.md` — prohibit local GUI and capture launches and record the change.
+- **New Invariants / Do Not Regress**: Keep tag and manual builds, all five release assets and six CI job names. Always stage native binaries fresh and smoke-test restored OCR.
+- **Verification & Release**: Local YAML and workflow assertions plus `git diff --check` passed. No native builds, GUI tests, remote CI, version bump or release.
+- **Open Follow-ups**: Confirm cache hits and timings in GitHub Actions.
+
+---
+
 ## [2026-12-27] v2.5.28 — Windows window audio isolation
 - **Agent / PR / Commit**: Codex · local review only · no PR or commit
 - **Summary & Why**: Window recordings default to the selected app's process tree to exclude unrelated audio. HUD Device Settings persists the scope. Windows CI now builds WGC and runs all seven native test binaries, including the previously omitted bitrate test.
